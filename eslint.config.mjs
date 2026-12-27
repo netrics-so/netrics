@@ -453,91 +453,148 @@ export const WEB_RESTRICTED_IMPORT_PATHS = [
   },
 ];
 
-/** The Studio's folders under apps/web/src/components/studio-editor. */
+/** The Studio: apps/web/src/components/studio-editor. */
 const STUDIO_EDITOR = "apps/web/src/components/studio-editor";
 const STUDIO_REGIONS = ["bar", "rail", "stage", "inspector", "play", "phone"];
 
-/** An import of one of `folders` of the Studio, relative or by alias. */
-function studioFolderImport(folders) {
-  const names = folders.join("|");
-  return `^(?:(?:\\.\\./)+|@/components/studio-editor/)(?:${names})(?:/|$)`;
-}
+/**
+ * Every folder of the Studio, each with a block below
+ * (eslint.layering.test.ts fails for a folder that is not listed).
+ */
+export const STUDIO_FOLDERS = [
+  "shared",
+  "context",
+  "session",
+  ...STUDIO_REGIONS,
+];
 
-/** An import of the Studio's root, which composes everything. */
-const STUDIO_ROOT_IMPORT =
-  "^(?:(?:\\.\\./)+|@/components/)studio-editor(?:/studio-editor)?$";
+/** The deepest a file sits below a folder of the Studio (tested). */
+export const STUDIO_DEPTH = 5;
+
+/** The test helpers: only tests import them. */
+const STUDIO_TEST_HELPERS = [
+  "test-hook.tsx",
+  "inspector/test-studio.tsx",
+  "inspector/fields/family-test-harness.tsx",
+];
+
+/** Escapes a string for a regular expression. */
+const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * One `no-restricted-imports` block per folder of the Studio (see the
- * comment where they are spread). Test files and the test helpers render
- * the whole Studio and are left out, as the flyout block leaves out tests.
+ * The `no-restricted-imports` blocks of the Studio's boundary (see the
+ * comment where they are spread). Each folder's block is an allowlist
+ * inside studio-editor/: an import that reaches any other folder (or a
+ * file at the root) is refused, relative at its file's depth or by the
+ * alias. A path spelt with redundant segments (`./..`, `name/..`, `/./`)
+ * or that leaves studio-editor/ and comes back is refused in every block,
+ * so the plain spelling is the only one. Files in a folder no block
+ * places are held by a catch-all block. Test files and the test helpers
+ * are left out; nothing else may import the helpers.
  */
 function studioBoundaryBlocks() {
   const ignores = [
     "**/*.test.{ts,tsx}",
-    `${STUDIO_EDITOR}/test-hook.tsx`,
-    `${STUDIO_EDITOR}/inspector/test-studio.tsx`,
+    ...STUDIO_TEST_HELPERS.map((helper) => `${STUDIO_EDITOR}/${helper}`),
   ];
-  const block = (folder, patterns) => ({
-    files: [`${STUDIO_EDITOR}/${folder}/**/*.{ts,tsx}`],
+  const common = [
+    {
+      regex:
+        "^\\./\\.|/\\.(?:/|$)|(?:^|/)(?!\\.\\.?(?:/|$))[^/]+/\\.\\.(?:/|$)|//",
+      message:
+        "Studio boundary: spell an import's path plainly (no ./.., name/.. or /./), so the boundary can read it.",
+    },
+    {
+      regex:
+        "^\\.\\.?/(?:.*/)?studio-editor(?:/|$)|^@/components/studio-editor(?:/studio-editor)?$",
+      message:
+        "Studio boundary: no path leaves studio-editor/ and comes back, and nothing imports studio-editor.tsx, which composes the Studio.",
+    },
+    {
+      regex: `(?:^|/)(?:${STUDIO_TEST_HELPERS.map((helper) =>
+        literal(helper.replace(/^.*\//, "").replace(/\.tsx$/, "")),
+      ).join("|")})$`,
+      message: "Studio boundary: only tests import the Studio's test helpers.",
+    },
+  ];
+  const block = (files, patterns) => ({
+    files,
     ignores,
     rules: {
       "no-restricted-imports": [
         "error",
-        { paths: [...WEB_RESTRICTED_IMPORT_PATHS], patterns },
+        {
+          paths: [...WEB_RESTRICTED_IMPORT_PATHS],
+          patterns: [...common, ...patterns],
+        },
       ],
     },
   });
-  const root = (message) => ({ regex: STUDIO_ROOT_IMPORT, message });
-  const shared = block("shared", [
-    {
-      // Up into studio-editor/ and anywhere but shared/.
-      regex:
-        "^(?:\\.\\./(?!\\.\\./|shared(?:/|$))|@/components/studio-editor/(?!shared/))",
-      message:
-        "Studio boundary: shared/ imports nothing else of the Studio (only @/lib, @netrics/ui and other components).",
-    },
-  ]);
-  const context = block("context", [
-    {
-      regex: studioFolderImport(STUDIO_REGIONS),
-      message:
-        "Studio boundary: context/ imports shared/, never a region; a region reads the context.",
-    },
-    {
-      regex: studioFolderImport(["session"]),
-      allowTypeImports: true,
-      message:
-        "Studio boundary: context/ imports shared/ and only the types of session/ (the session's hooks read the context).",
-    },
-    root(
-      "Studio boundary: nothing imports studio-editor.tsx, which composes the Studio.",
-    ),
-  ]);
-  const session = block("session", [
-    {
-      regex: studioFolderImport(STUDIO_REGIONS),
-      message:
-        "Studio boundary: session/ imports context/ and shared/, never a region; studio-editor.tsx hands a region's part down as a slot.",
-    },
-    root(
-      "Studio boundary: nothing imports studio-editor.tsx, which composes the Studio.",
-    ),
-  ]);
-  const regions = STUDIO_REGIONS.map((region) =>
-    block(region, [
-      {
-        regex: studioFolderImport(
-          STUDIO_REGIONS.filter((other) => other !== region),
-        ),
-        message: `Studio boundary: ${region}/ imports shared/, context/ and session/, never another region; studio-editor.tsx hands another region's part down as a slot.`,
-      },
-      root(
-        "Studio boundary: nothing imports studio-editor.tsx, which composes the Studio.",
+  /** The files `depth` folders below the Studio's `folder`. */
+  const filesAt = (folder, depth) =>
+    `${STUDIO_EDITOR}/${folder}/${"*/".repeat(depth - 1)}*.{ts,tsx}`;
+  /** An import into studio-editor/ but not into `allowed`, from `depth`. */
+  const outside = (allowed, depth) => {
+    const names = allowed.join("|");
+    return `^(?:\\.\\./){${depth}}(?!\\.\\./)(?!(?:${names})/)|^@/components/studio-editor/(?!(?:${names})/)`;
+  };
+  /** An import of `folder` (by its plain spelling) from `depth`. */
+  const into = (folder, depth) =>
+    `^(?:\\.\\./){${depth}}${folder}/|^@/components/studio-editor/${folder}/`;
+  const placed = (folder, allowed, message, extra = () => []) =>
+    Array.from({ length: STUDIO_DEPTH }, (_, index) =>
+      block(
+        [filesAt(folder, index + 1)],
+        [{ regex: outside(allowed, index + 1), message }, ...extra(index + 1)],
       ),
-    ]),
-  );
-  return [shared, context, session, ...regions];
+    );
+  const regionMessage = (region) =>
+    `Studio boundary: ${region}/ imports shared/, context/, session/ and its own files, never another region or another folder of studio-editor/; studio-editor.tsx hands another region's part down as a slot.`;
+  return [
+    // A folder no block below places: nothing of the Studio outside it.
+    block(
+      [`${STUDIO_EDITOR}/*/**/*.{ts,tsx}`],
+      [
+        {
+          regex: "^\\.\\./|^@/components/studio-editor/",
+          message:
+            "Studio boundary: this folder has no place in the boundary; add it to STUDIO_FOLDERS in eslint.config.mjs with its own rule.",
+        },
+      ],
+    ),
+    // The root composes every folder; it imports no test helper.
+    block([`${STUDIO_EDITOR}/*.{ts,tsx}`], []),
+    ...placed(
+      "shared",
+      ["shared"],
+      "Studio boundary: shared/ imports nothing else of the Studio (only @/lib, @netrics/ui and other components).",
+    ),
+    ...placed(
+      "context",
+      ["shared", "context", "session"],
+      "Studio boundary: context/ imports shared/ (and session/'s types), never a region or another folder of studio-editor/; a region reads the context.",
+      (depth) => [
+        {
+          regex: into("session", depth),
+          allowTypeImports: true,
+          message:
+            "Studio boundary: context/ imports shared/ and only the types of session/ (the session's hooks read the context).",
+        },
+      ],
+    ),
+    ...placed(
+      "session",
+      ["shared", "context", "session"],
+      "Studio boundary: session/ imports context/ and shared/, never a region or another folder of studio-editor/; studio-editor.tsx hands a region's part down as a slot.",
+    ),
+    ...STUDIO_REGIONS.flatMap((region) =>
+      placed(
+        region,
+        ["shared", "context", "session", region],
+        regionMessage(region),
+      ),
+    ),
+  ];
 }
 
 /**
@@ -646,9 +703,10 @@ const layering = [
   // of the Studio; context/ imports shared/ (and session/'s types: the
   // context's value holds the session); session/ imports context/ and
   // shared/; a region (bar/, rail/, stage/, inspector/, play/, phone/)
-  // imports shared/, context/ and session/, never another region; only
-  // studio-editor.tsx, which composes them, imports the regions, and
-  // nothing imports it. Each block spreads the web app's own paths.
+  // imports shared/, context/, session/ and its own files, never another
+  // region; only studio-editor.tsx, which composes them, imports the
+  // regions, and nothing imports it. Each block is an allowlist and
+  // spreads the web app's own paths.
   ...studioBoundaryBlocks(),
 
   // Route files stay thin: queries live in @netrics/database, use cases in

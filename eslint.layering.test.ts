@@ -5,7 +5,11 @@ import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
 import { SHADOW_TOKENS } from "./eslint.config.mjs";
-import { WEB_RESTRICTED_IMPORT_PATHS } from "./eslint.config.mjs";
+import {
+  STUDIO_DEPTH,
+  STUDIO_FOLDERS,
+  WEB_RESTRICTED_IMPORT_PATHS,
+} from "./eslint.config.mjs";
 
 // The package layering rule in eslint.config.mjs (#39), exercised on source
 // text placed in each package.
@@ -625,11 +629,11 @@ describe("the Studio's regions (studio-editor/)", () => {
       `${se}/inspector/fields/x.tsx`,
       importing("../../studio-editor"),
     );
-    expect(errors).toEqual([
+    expect(errors).toContainEqual(
       expect.objectContaining({
         message: expect.stringContaining("composes the Studio"),
       }),
-    ]);
+    );
   });
 
   it("refuses an import of another region by its full path", async () => {
@@ -662,5 +666,125 @@ describe("the Studio's regions (studio-editor/)", () => {
     expect(WEB_RESTRICTED_IMPORT_PATHS.map((entry) => entry.name)).toEqual(
       expect.arrayContaining(["cn", "@netrics/ui/components/flyout"]),
     );
+  });
+
+  // The blocks are allowlists inside studio-editor/: a path that leaves
+  // the folder and comes back, a redundant segment, a subfolder, a folder
+  // no block places and the test helpers are refused too.
+  it.each([
+    [`${se}/rail/x.tsx`, "../../studio-editor/stage/stage"],
+    [`${se}/rail/x.tsx`, "./../stage/stage"],
+    [`${se}/rail/x.tsx`, ".././stage/stage"],
+    [`${se}/rail/x.tsx`, "../rail/../stage/stage"],
+    [
+      `${se}/rail/x.tsx`,
+      "@/components/studio-editor/../studio-editor/stage/stage",
+    ],
+    [`${se}/rail/x.tsx`, "@/components/studio-editor/./stage/stage"],
+    [`${se}/rail/x.tsx`, "../newfolder/x"],
+    [`${se}/rail/x.tsx`, "@/components/studio-editor/newfolder/x"],
+    [`${se}/rail/x.tsx`, "../test-hook"],
+    [`${se}/rail/x.tsx`, "../inspector/test-studio"],
+    [`${se}/inspector/x.tsx`, "./test-studio"],
+    [`${se}/inspector/fields/x.tsx`, "../test-studio"],
+    [`${se}/inspector/x.tsx`, "./fields/family-test-harness"],
+    [`${se}/studio-editor.tsx`, "./test-hook"],
+    [`${se}/shared/x.ts`, "../../studio-editor/context/studio-context"],
+    [`${se}/shared/sub/x.ts`, "../../context/studio-context"],
+    [`${se}/shared/sub/x.ts`, "../../stage/stage"],
+    [`${se}/inspector/fields/deeper/x.tsx`, "../../../stage/stage"],
+    [`${se}/newfolder/x.tsx`, "../stage/stage"],
+    [`${se}/newfolder/x.tsx`, "@/components/studio-editor/shared/x"],
+  ])("refuses %s importing %s (every spelling)", async (filePath, from) => {
+    // One error per rule the path breaks (a redundant spelling into
+    // another region breaks two).
+    const errors = await layeringErrors(filePath, importing(from));
+    expect(errors.length).toBeGreaterThan(0);
+    expect(
+      errors.every((error) => error.message.includes("Studio boundary")),
+    ).toBe(true);
+  });
+
+  it.each([
+    [`${se}/rail/x.tsx`, "./slide-row"],
+    [`${se}/rail/x.tsx`, "@/components/studio-editor/shared/x"],
+    [`${se}/rail/x.tsx`, "../../studio/slide-canvas"],
+    [`${se}/rail/x.tsx`, "@/components/confirm-dialog"],
+    [`${se}/inspector/fields/x.tsx`, "../../shared/x"],
+    [`${se}/inspector/fields/x.tsx`, "../image-field"],
+    [`${se}/inspector/fields/x.tsx`, "../../context/studio-context"],
+    [`${se}/inspector/fields/deeper/x.tsx`, "../../../shared/x"],
+    [`${se}/shared/sub/x.ts`, "../x"],
+    [`${se}/shared/sub/x.ts`, "../../shared/x"],
+    [`${se}/shared/sub/x.ts`, "@/lib/studio-keys"],
+    [`${se}/studio-editor.tsx`, "./phone/review-mode"],
+    [`${se}/inspector/test-studio.tsx`, "../test-hook"],
+  ])("allows %s importing %s", async (filePath, from) => {
+    expect(await layeringErrors(filePath, importing(from))).toEqual([]);
+  });
+
+  it("places every folder under studio-editor/ in a block", () => {
+    const folders = readdirSync(se, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+    expect([...STUDIO_FOLDERS].sort()).toEqual(folders);
+  });
+
+  it("has no file deeper than the blocks reach", () => {
+    const depths = readdirSync(se, { recursive: true, encoding: "utf8" })
+      .filter((file) => /\.tsx?$/.test(file))
+      .map((file) => file.split(sep).length - 1);
+    expect(Math.max(...depths)).toBeLessThanOrEqual(STUDIO_DEPTH);
+  });
+
+  // no-restricted-imports sees static imports only: each `import("…")`
+  // (a dynamic import or a type query) is linted as a static import from
+  // the same file.
+  async function dynamicImportErrors(filePath: string, source: string) {
+    const specs = [...source.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)];
+    const errors = [];
+    for (const [, spec] of specs)
+      errors.push(...(await layeringErrors(filePath, importing(spec!))));
+    return errors;
+  }
+
+  it("refuses a dynamic import or a type query across the boundary", async () => {
+    const file = `${se}/rail/x.tsx`;
+    expect(
+      await dynamicImportErrors(
+        file,
+        'export const load = () => import("../stage/stage");\n',
+      ),
+    ).toHaveLength(1);
+    expect(
+      await dynamicImportErrors(
+        file,
+        'export type T = import("../inspector/inspector").X;\n',
+      ),
+    ).toHaveLength(1);
+    expect(
+      await dynamicImportErrors(
+        file,
+        'export type T = import("@/lib/studio-document").StudioAction;\n',
+      ),
+    ).toEqual([]);
+  });
+
+  it("finds no dynamic import across the boundary in the Studio", async () => {
+    const files = readdirSync(se, { recursive: true, encoding: "utf8" })
+      .map((file) => file.split(sep).join("/"))
+      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file));
+    expect(files.length).toBeGreaterThan(50);
+    const found = [];
+    for (const file of files) {
+      const path = `${se}/${file}`;
+      const errors = await dynamicImportErrors(
+        path,
+        readFileSync(path, "utf8"),
+      );
+      found.push(...errors.map((error) => `${file}: ${error.message}`));
+    }
+    expect(found).toEqual([]);
   });
 });

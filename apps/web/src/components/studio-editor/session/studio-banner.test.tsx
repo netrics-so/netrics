@@ -35,9 +35,10 @@ import { useStudioSave } from "./use-studio-save";
 /** The problems list the Studio hands the banner. */
 const problemsList: ProblemsSlot = (input) => <StudioProblems {...input} />;
 
-// The Studio's one banner (spec "The banner slot", call 9): one at a time, by priority; a server's refusal
-// in the reader's language (#24); the store-template update (11E, moved
-// here from store-update.test.tsx, its cases unchanged in meaning).
+// The Studio's one banner (spec "The banner slot", call 9): one at a time, by
+// priority; a server's refusal in the reader's language (#24); the
+// store-template update (11E, moved here from store-update.test.tsx, its cases
+// unchanged in meaning).
 
 const api = vi.hoisted(() => ({ saveDashboard: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({

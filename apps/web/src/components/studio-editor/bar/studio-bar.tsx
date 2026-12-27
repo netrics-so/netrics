@@ -404,12 +404,12 @@ function TemplateUpdateItem({ href }: { href: string }) {
 }
 
 /**
- * The layers the bar opens (spec "Layers"): Play, full screen, and "Show on screens", the Build area's flyout
- * with the Studio's dashboard (its saved name) and, while the draft is
- * unsaved, the line that screens show the saved version. A save there
- * reads the devices again, so the live indicator and the count follow.
- * Rendered beside the frame, not in the bar: both are portalled, and
- * events in them then bubble through no region's handlers.
+ * The layers the bar opens (spec "Layers"): Play, full screen, and "Show on
+ * screens", the Build area's flyout with the Studio's dashboard (its saved
+ * name) and, while the draft is unsaved, the line that screens show the saved
+ * version. A save there reads the devices again, so the live indicator and the
+ * count follow. Rendered beside the frame, not in the bar: both are portalled,
+ * and events in them then bubble through no region's handlers.
  */
 export function StudioLayers({
   play,

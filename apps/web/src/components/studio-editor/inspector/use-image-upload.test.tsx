@@ -16,9 +16,9 @@ import {
   useImageUpload,
 } from "./use-image-upload";
 
-// Images in the Studio (#226, #1022, #1035): uploads checked first and dropped when their target changed,
-// deleting with the server's refusal for an image in use, and app icons
-// joining the editor's images.
+// Images in the Studio (#226, #1022, #1035): uploads checked first and dropped
+// when their target changed, deleting with the server's refusal for an image in
+// use, and app icons joining the editor's images.
 
 const api = vi.hoisted(() => ({
   uploadImage: vi.fn(),

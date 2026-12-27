@@ -14,14 +14,14 @@ import { BREAKPOINTS, REVIEW_HEIGHT } from "@netrics/ui/lib/breakpoints";
 import { isTypingFocus } from "@/lib/studio-keys";
 
 /*
- * Review mode (spec "Phone, below 720 px: review mode"): a window narrower than 720 px or lower than 540 px
- * shows the Studio's review mode instead of the editor. The first paint
- * is CSS (the package's `review:` variant), right on a phone; from
- * hydration on, `useReviewModeValue` decides, once per Studio, and the
- * hooks below read it (which tree the client keeps, which keys work,
- * where a problem's link leads). The draft, the history and the
- * unfinished-text registry live above both trees, in `StudioEditor`, so
- * the switch never remounts them.
+ * Review mode (spec "Phone, below 720 px: review mode"): a window narrower than
+ * 720 px or lower than 540 px shows the Studio's review mode instead of the
+ * editor. The first paint is CSS (the package's `review:` variant), right on a
+ * phone; from hydration on, `useReviewModeValue` decides, once per Studio, and
+ * the hooks below read it (which tree the client keeps, which keys work, where
+ * a problem's link leads). The draft, the history and the unfinished-text
+ * registry live above both trees, in `useStudioValue`, so the switch never
+ * remounts them.
  *
  * The width rule is immediate. The height rule waits while a field that
  * takes typing has the focus, any such field on the page (the Studio

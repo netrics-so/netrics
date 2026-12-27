@@ -136,9 +136,10 @@ export type StudioContextValue = StudioModel & {
 const StudioContext = createContext<StudioContextValue | null>(null);
 
 /**
- * Gives the Studio's regions what they work with (StudioEditor provides
- * it, from `useStudioValue`). Memoised on what it holds: a value whose members are all the same
- * as before keeps the context as it was, so no reader renders for it.
+ * Gives the Studio's regions what they work with (StudioEditor provides it,
+ * from `useStudioValue`). Memoised on what it holds: a value whose members are
+ * all the same as before keeps the context as it was, so no reader renders for
+ * it.
  */
 export function StudioProvider({
   value,
