@@ -3,6 +3,7 @@
 import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { NumberField } from "@netrics/ui/components/number-field";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { Select } from "@netrics/ui/components/select";
@@ -171,7 +172,7 @@ export function StateDataFields({
   );
   return (
     <>
-      <p className="m-0 text-[13px] leading-5 text-ink-muted">{t("help")}</p>
+      <InlineMessage tone="muted">{t("help")}</InlineMessage>
       <ModelField
         label={t("model")}
         value={widget.binding.modelId}
@@ -331,9 +332,7 @@ export function StateStyleFields({
       />
       {widget.options.layout === "single" ? (
         // The item is a data choice (spec "Per type"): say where it is.
-        <p className="m-0 text-[13px] leading-5 text-ink-muted">
-          {own("itemOnData")}
-        </p>
+        <InlineMessage tone="muted">{own("itemOnData")}</InlineMessage>
       ) : null}
       {widget.options.layout === "list" ? (
         <Field
@@ -364,9 +363,7 @@ export function StateStyleFields({
         />
       ) : (
         // Its field is a data choice: say where it is.
-        <p className="m-0 text-[13px] leading-5 text-ink-muted">
-          {own("changedOnData")}
-        </p>
+        <InlineMessage tone="muted">{own("changedOnData")}</InlineMessage>
       )}
     </>
   );

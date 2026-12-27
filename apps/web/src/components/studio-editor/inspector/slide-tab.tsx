@@ -2,6 +2,7 @@
 
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { Input } from "@netrics/ui/components/input";
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
 import { NumberField } from "@netrics/ui/components/number-field";
@@ -204,10 +205,10 @@ export function SlideTab({
           />
         ) : (
           <div className="flex min-w-0 flex-col items-start gap-2">
-            <p className="m-0 text-[13px] leading-5 text-ink-muted">
+            <InlineMessage tone="muted">
               {/* Review mode has no Filters tab. */}
               {onShowFilters ? t("noFilters") : review("noFilters")}
-            </p>
+            </InlineMessage>
             {onShowFilters ? (
               <Button
                 variant="ghost"
