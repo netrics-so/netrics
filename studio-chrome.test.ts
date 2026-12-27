@@ -589,3 +589,193 @@ describe("the old Studio CSS stays gone", () => {
     expect(existsSync("apps/web/src/app/styles")).toBe(false);
   });
 });
+
+// The Studio's lines and chrome come from the package (#1468, #1469): a
+// note, a warning or an error under a field or in a panel is an
+// InlineMessage, never a hand-built line with its own role and type, and
+// an icon link or a stand-in icon button is an IconButton. These guards
+// read the parser's nodes, so a comment never counts.
+
+/** The words a role attribute can give: its string, or any string in its expression. */
+function roleWords(initializer: ts.JsxAttributeValue | undefined): string[] {
+  if (!initializer) return [];
+  if (ts.isStringLiteral(initializer)) return [initializer.text];
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isStringLiteralLike(node)) found.push(node.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(initializer);
+  return found;
+}
+
+/** Whether an element's className holds the word `sr-only` (a hidden announcer). */
+function screenReaderOnly(
+  attributes: ts.JsxAttributes,
+  source: ts.SourceFile,
+): boolean {
+  return attributes.properties.some(
+    (attribute) =>
+      ts.isJsxAttribute(attribute) &&
+      attribute.name.getText(source) === "className" &&
+      attribute.initializer !== undefined &&
+      roleWords(attribute.initializer).some((value) =>
+        value.split(/\s+/).includes("sr-only"),
+      ),
+  );
+}
+
+/**
+ * The native elements (`<p>`, `<span>`, `<div>`) a file gives the role
+ * "alert" or "status", as a string or a branch of its expression
+ * (`role={cut ? "status" : undefined}`): a hand-built live line. A hidden
+ * announcer (`sr-only`, it shows nothing) is not a line. A role a
+ * variable carries (`role={role}`) cannot be seen here.
+ */
+function handBuiltLiveLines(file: string, text: string): string[] {
+  const source = parse(file, text);
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = node.tagName.getText(source);
+      if (/^[a-z]/.test(tag) && !screenReaderOnly(node.attributes, source))
+        for (const attribute of node.attributes.properties)
+          if (
+            ts.isJsxAttribute(attribute) &&
+            attribute.name.getText(source) === "role"
+          )
+            for (const word of roleWords(attribute.initializer))
+              if (word === "alert" || word === "status")
+                found.push(`<${tag} role="${word}">`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+/**
+ * The raw 13 px and 11 px type a file names in its strings and templates
+ * (`text-[13px]`, `max-phone:text-[11px]`): the sizes the Studio styled
+ * its lines and chrome with by hand. A line is an InlineMessage (12 px);
+ * other text takes a step of the package's type scale (`text-xs`,
+ * `text-sm`, `text-2xs`) or the package part that sets it.
+ */
+function rawSmallType(file: string, text: string): string[] {
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isStringLiteralLike(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    )
+      for (const match of node.text.matchAll(
+        /(?:^|[\s:])(text-\[1[13]px\])(?=\s|$)/g,
+      ))
+        found.push(match[1]!);
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(file, text));
+  return found;
+}
+
+/** Where a source names `iconButtonClasses` in its code (an import, a call). */
+function namesIconButtonClasses(file: string, text: string): number {
+  let count = 0;
+  const visit = (node: ts.Node) => {
+    if (ts.isIdentifier(node) && node.text === "iconButtonClasses") count++;
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(file, text));
+  return count;
+}
+
+describe("the Studio's lines and chrome are the package's", () => {
+  it("no hand-built paragraph with role alert or status in se/", () => {
+    const found = files.flatMap((file) =>
+      handBuiltLiveLines(file, readFileSync(file, "utf8")).map(
+        (line) => `${file}: ${line}`,
+      ),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("finds a hand-built live line where it is", () => {
+    expect(
+      handBuiltLiveLines(
+        "x.tsx",
+        [
+          '// <p role="alert">x</p>',
+          'const a = <p role="alert" className="text-bad">x</p>;',
+          "const b = <span\n  role='status'\n/>;",
+          'const c = <div role={cut ? "status" : undefined}>x</div>;',
+          'const d = <p role="status" className="sr-only">{said}</p>;',
+          'const e = <InlineMessage tone="bad" live="alert">x</InlineMessage>;',
+          'const f = <Banner role="status" title="x" />;',
+          'const g = <div role="group" aria-label="x" />;',
+          "const h = <p role={role}>x</p>;",
+          'const i = <p className={cn("m-0", "sr-only")} role="status" />;',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      '<p role="alert">',
+      '<span role="status">',
+      '<div role="status">',
+    ]);
+  });
+
+  it("no text-[13px] or text-[11px] in se/", () => {
+    const found = sources(STUDIO, false).flatMap((file) =>
+      rawSmallType(file, readFileSync(file, "utf8")).map(
+        (size) => `${file}: ${size}`,
+      ),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("finds raw 13 px and 11 px type where it is", () => {
+    expect(
+      rawSmallType(
+        "x.tsx",
+        [
+          "// text-[13px] in a comment",
+          'const a = <p className="m-0 text-[13px] text-ink-muted" />;',
+          "const b = cn(TILE, `h-auto ${x} max-phone:text-[11px]`);",
+          'const c = { className: "text-[11px] leading-4" };',
+          'const d = <p className="text-xs text-2xs text-[12px] text-[130px]" />;',
+          "const e = <p>Use text-[13px] here</p>;",
+        ].join("\n"),
+      ),
+    ).toEqual(["text-[13px]", "text-[11px]", "text-[11px]"]);
+  });
+
+  it("iconButtonClasses is used only inside the package", () => {
+    const found = [...sources("apps/web/src", true), ...sources("e2e", true)]
+      .filter((file) =>
+        namesIconButtonClasses(file, readFileSync(file, "utf8")),
+      )
+      .map((file) => file);
+    expect(found).toEqual([]);
+  });
+
+  it("finds iconButtonClasses where it is named", () => {
+    expect(
+      namesIconButtonClasses(
+        "x.tsx",
+        [
+          'import { IconButton, iconButtonClasses } from "@netrics/ui/components/icon-button";',
+          "// iconButtonClasses in a comment",
+          'const a = <Link className={iconButtonClasses("ghost")} />;',
+          'const b = "iconButtonClasses";',
+        ].join("\n"),
+      ),
+    ).toBe(2);
+    expect(
+      namesIconButtonClasses(
+        "x.tsx",
+        'const a = <IconButton asChild icon="chevron-left" label="Back"><Link href="/" /></IconButton>;\n',
+      ),
+    ).toBe(0);
+  });
+});
