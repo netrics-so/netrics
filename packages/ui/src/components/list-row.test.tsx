@@ -43,7 +43,7 @@ describe("ListRow", () => {
       "before:hidden",
       "aria-[current]:before:block",
       "before:bg-ink",
-      "before:w-1",
+      "before:w-0.75",
       "before:rounded-full",
     ])
       expect(classes).toContain(part);

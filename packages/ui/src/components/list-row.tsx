@@ -38,12 +38,13 @@ export type ListRowProps = NativeAttributes & {
  * link to) reach the button, or without `onSelect` the row's content.
  */
 const MAIN = cn(
-  "relative flex min-w-0 flex-1 items-center gap-3 rounded-small p-1.5 text-start text-ink outline-none aria-[current]:bg-subtle",
+  "relative flex min-w-0 flex-1 items-center gap-3 rounded-small p-1.5 ps-2.5 text-start text-ink outline-none aria-[current]:bg-subtle",
   // The current row is told by a shape too, not by its faint ground
   // alone (about 1.04:1 on the surface): a bar of ink at its start, in
-  // the row's padding (about 16:1, WCAG 1.4.11). Forced colours replace
+  // the row's wider start padding, clear of a leading picture (about
+  // 16:1, WCAG 1.4.11). Forced colours replace
   // grounds; the bar keeps the system's selection colour.
-  "before:absolute before:inset-y-2 before:start-0 before:hidden before:w-1 before:rounded-full before:bg-ink aria-[current]:before:block",
+  "before:absolute before:inset-y-2 before:start-0.5 before:hidden before:w-0.75 before:rounded-full before:bg-ink aria-[current]:before:block",
   "forced-colors:before:[forced-color-adjust:none] forced-colors:before:bg-system-selected",
 );
 
