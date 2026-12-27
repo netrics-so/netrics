@@ -12,7 +12,7 @@ import { STUDIO_LIMITS, parseTextWidget } from "@netrics/domain";
 import { Spans } from "@/components/studio/text-widget";
 import { useT } from "@/lib/i18n/client";
 
-import { useStudioModelContext } from "../../context/studio-model";
+import { useStudio } from "../../context/studio-context";
 import { useHeldText } from "../use-held-text";
 import type { WidgetPanelProps } from "./widget-fields-props";
 
@@ -38,7 +38,7 @@ export function TextDataFields({
   dispatch,
 }: Pick<WidgetPanelProps, "dispatch"> & { widget: TextWidget }) {
   const t = useT("studio.fields.text");
-  const { slide } = useStudioModelContext();
+  const { slide } = useStudio();
   const id = textFieldId(widget.id);
   const max = STUDIO_LIMITS.textLength;
   const text = useHeldText({

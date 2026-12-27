@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
+  type RefObject,
 } from "react";
 import type { DashboardSettings, DashboardWidget } from "@netrics/contracts";
 import {
@@ -97,6 +98,7 @@ export function EditorCanvas({
   fit = null,
   onAddWidget,
   removed = noNotice,
+  overlayRef: givenOverlayRef,
 }: {
   slide: StudioSlide;
   dashboardName: string;
@@ -121,7 +123,7 @@ export function EditorCanvas({
   /** "1/2" in the header for a layout on several pages. */
   pageLabel?: string | null;
   /**
-   * The canvas box's size in the stage (`useStageFit`, Task 11): set on
+   * The canvas box's size in the stage (`useStageFit`): set on
    * the box, never on `.editor-canvas`. Without it the box takes the
    * width it is given, as the harness and today's views give it.
    */
@@ -137,6 +139,11 @@ export function EditorCanvas({
    * inspector's Delete does. The harness shows none.
    */
   removed?: RemovalNotice;
+  /**
+   * The overlay group, for the stage's handle (its focus and its box):
+   * the stage passes its ref; without it the canvas keeps its own.
+   */
+  overlayRef?: RefObject<HTMLDivElement | null>;
 }) {
   const locale = useLocale();
   const t = useT("studio.canvas");
@@ -166,7 +173,8 @@ export function EditorCanvas({
   const grid = SCREEN_FORMATS[format];
   const geometry = canvasGeometry(null, format, settings.showHeader);
   const boxOf = (placement: StudioPlacement) => geometry.widget(placement).box;
-  const overlayRef = useRef<HTMLDivElement>(null);
+  const ownOverlayRef = useRef<HTMLDivElement>(null);
+  const overlayRef = givenOverlayRef ?? ownOverlayRef;
   const [drag, setDrag] = useState<CanvasDrag | null>(initialDrag);
   /** The element holding pointer capture during a drag. */
   const captureRef = useRef<HTMLElement | null>(null);
@@ -317,7 +325,7 @@ export function EditorCanvas({
         marginInline: "auto",
       };
 
-  // The box's own size in the stage (Task 11): the fit's width; a format
+  // The box's own size in the stage: the fit's width; a format
   // other than 16:9 keeps the canvas's height cap, so the box and the
   // canvas stay one box where the cap is the smaller.
   const box: CSSProperties = fit
@@ -327,7 +335,7 @@ export function EditorCanvas({
     : shape;
 
   return (
-    // The canvas box (web UI redesign, stage 5, Task 9): chrome around two
+    // The canvas box (web UI redesign, stage 5): chrome around two
     // siblings, the unchanged surface (`.editor-canvas` with its class,
     // inline theme style and inline sizing) and the editing overlay over
     // it at exactly its box, so nothing of the overlay lies under a

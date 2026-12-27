@@ -175,7 +175,6 @@ function useEditor() {
     dispatch,
     problems: [],
     unfinished,
-    setSavedSlides: () => undefined,
     catalog: { models: [] },
     tableCatalog: { tables },
     dirty:

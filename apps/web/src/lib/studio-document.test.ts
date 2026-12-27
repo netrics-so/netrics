@@ -5,6 +5,7 @@ import {
   createDashboardRequestSchema,
   type Dashboard,
   type DashboardWidget,
+  type FormatWarning,
 } from "@netrics/contracts";
 import { STUDIO_LIMITS, slideLayoutProblem } from "@netrics/domain";
 
@@ -19,6 +20,7 @@ import {
   insertionIndex,
   isDirty,
   reorderTarget,
+  savedDocument,
   selectedSlide,
   toCopyRequest,
   toReplaceRequest,
@@ -360,6 +362,52 @@ describe("studio document reducer", () => {
     );
     // Nothing to undo: no change.
     expect(step({ type: "undo" })).toBe(0);
+  });
+
+  it("`saved` and `reload` both refresh the formats to check", () => {
+    const warning = (format: "4x3" | "9x16"): FormatWarning => ({
+      format,
+      code: "label_cut",
+      severity: "attention",
+      widgetId: ID(11),
+      pages: null,
+      rows: null,
+    });
+    const withWarnings = (version: number, format: "4x3" | "9x16") =>
+      dashboard({
+        version,
+        slides: [
+          { ...dashboard().slides[0]!, formatWarnings: [warning(format)] },
+        ],
+      });
+    const formats = (state: StudioState) =>
+      [...state.saved.slideWarnings.values()].flatMap((warnings) =>
+        warnings.map((entry) => entry.format),
+      );
+    let state = initialStudioState(withWarnings(3, "4x3"), "en");
+    expect(formats(state)).toEqual(["4x3"]);
+    expect(isDirty(state)).toBe(false);
+    // A save's answer: the server's warnings of the version saved.
+    state = run(
+      state,
+      { type: "rename", name: "Mine" },
+      { type: "saved", dashboard: withWarnings(4, "9x16") },
+    );
+    expect(formats(state)).toEqual(["9x16"]);
+    expect(isDirty(state)).toBe(false);
+    // Load theirs: the warnings of their version.
+    state = run(
+      state,
+      { type: "rename", name: "Mine again" },
+      { type: "reload", dashboard: dashboard({ version: 5 }) },
+    );
+    expect(formats(state)).toEqual([]);
+    expect([...state.saved.slideWarnings.keys()]).toEqual([ID(2)]);
+    expect(isDirty(state)).toBe(false);
+    // Discard goes back to the saved document, clean, warnings kept.
+    state = run(state, { type: "rename", name: "Other" }, { type: "discard" });
+    expect(isDirty(state)).toBe(false);
+    expect(state.draft).not.toHaveProperty("slideWarnings");
   });
 
   it("reloads the server copy after a conflict", () => {
@@ -1135,7 +1183,7 @@ describe("rows widgets in the Studio (review of #1021)", () => {
       { type: "freeze", frozen: false },
     );
     expect(saved.version).toBe(4);
-    expect(saved.draft).toEqual(saved.saved);
+    expect(saved.draft).toEqual(savedDocument(saved.saved));
     expect(isDirty(saved)).toBe(false);
     expect(saved.draft.slides[0]!.widgets[1]).toMatchObject({
       id: ID(500),

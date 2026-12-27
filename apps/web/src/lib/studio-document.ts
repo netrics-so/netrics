@@ -6,6 +6,7 @@ import type {
   DashboardSlideInput,
   DashboardWidget,
   DashboardWidgetInput,
+  FormatWarning,
   ReplaceDashboardRequest,
   SlideLayout,
 } from "@netrics/contracts";
@@ -98,12 +99,41 @@ export function primaryOf(document: Pick<StudioDocument, "primaryFormat">) {
   return document.primaryFormat ?? "16x9";
 }
 
+/** A saved slide's readability warnings per format, by slide id. */
+export type SlideWarnings = ReadonlyMap<string, readonly FormatWarning[]>;
+
+/**
+ * The document as last loaded or saved, with its slides' format warnings
+ * as the server computed them for that version (ADR 0017 §6, #280: the
+ * bar's "formats to check"). Only the `saved` and `reload` actions set it.
+ */
+export type SavedDocument = StudioDocument & { slideWarnings: SlideWarnings };
+
+/** The saved version as a document (its warnings left out). */
+export function savedDocument(saved: SavedDocument): StudioDocument {
+  const { slideWarnings: _warnings, ...document } = saved;
+  return document;
+}
+
+/** The saved version of `dashboard`, its draft document `document`. */
+function toSaved(
+  dashboard: Dashboard,
+  document: StudioDocument,
+): SavedDocument {
+  return {
+    ...document,
+    slideWarnings: new Map(
+      dashboard.slides.map((slide) => [slide.id, slide.formatWarnings]),
+    ),
+  };
+}
+
 export interface StudioState {
   dashboardId: string;
   /** The server version the draft is based on (sent with Save). */
   version: number;
-  /** The document as last loaded or saved. */
-  saved: StudioDocument;
+  /** The document as last loaded or saved, with its format warnings. */
+  saved: SavedDocument;
   draft: StudioDocument;
   selectedSlideId: string;
   /** Null: the slide (and dashboard settings) are being edited. */
@@ -400,7 +430,7 @@ export function initialStudioState(
   return {
     dashboardId: dashboard.id,
     version: dashboard.version,
-    saved: document,
+    saved: toSaved(dashboard, document),
     draft: document,
     selectedSlideId: document.slides[0]?.id ?? "",
     selectedWidgetId: null,
@@ -445,11 +475,21 @@ export function documentsEqual(a: StudioDocument, b: StudioDocument) {
   return stableStringify(a) === stableStringify(b);
 }
 
+/** The keys of a document, for the cheap check before the deep one. */
+const DOCUMENT_KEYS = [
+  "name",
+  "projectId",
+  "settings",
+  "slides",
+  "primaryFormat",
+] as const satisfies ReadonlyArray<keyof StudioDocument>;
+
 /** Unsaved changes: the draft differs from the last loaded or saved copy. */
-export function isDirty(state: StudioState): boolean {
-  return (
-    state.draft !== state.saved && !documentsEqual(state.draft, state.saved)
-  );
+export function isDirty(state: Pick<StudioState, "draft" | "saved">): boolean {
+  const { draft, saved } = state;
+  // The saved version's own parts (loaded, saved, discarded to): clean.
+  if (DOCUMENT_KEYS.every((key) => draft[key] === saved[key])) return false;
+  return !documentsEqual(draft, savedDocument(saved));
 }
 
 export function selectedSlide(state: StudioState): StudioSlide | undefined {
@@ -1723,7 +1763,7 @@ function studioReducerOf(newId: () => string) {
         return announce(
           {
             ...state,
-            draft: state.saved,
+            draft: savedDocument(state.saved),
             past: [],
             future: [],
             lastEditKey: null,
@@ -1748,7 +1788,7 @@ function studioReducerOf(newId: () => string) {
           {
             ...state,
             version: action.dashboard.version,
-            saved: document,
+            saved: toSaved(action.dashboard, document),
             draft: document,
             // Undo does not reach across a save: the server's copy has its
             // own ids and may have re-based the primary format.
@@ -1770,7 +1810,7 @@ function studioReducerOf(newId: () => string) {
           {
             ...state,
             version: action.dashboard.version,
-            saved: document,
+            saved: toSaved(action.dashboard, document),
             draft: document,
             past: [],
             future: [],

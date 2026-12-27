@@ -22,7 +22,6 @@ import { useT } from "@/lib/i18n/client";
 import type { StudioSlide } from "@/lib/studio-document";
 
 import { useStudio } from "../context/studio-context";
-import { useStudioModelContext } from "../context/studio-model";
 import { ImageField } from "./image-field";
 import { useNumberText } from "./use-number-text";
 
@@ -40,7 +39,7 @@ function restricts(value: DashboardFilterValue): boolean {
 
 /*
  * The slide's own settings (spec "The slide inspector", "Slide tab"; web
- * UI redesign, stage 5, Task 13): its name, how long it shows (empty: the
+ * UI redesign, stage 5): its name, how long it shows (empty: the
  * dashboard's default), whether screens show it, its background with the
  * dim, its logo (its own or the dashboard's) and its scope per shared
  * filter (#707), read at the versions the draft's widgets pin.
@@ -54,7 +53,7 @@ export function SlideTab({
   index: number;
   /**
    * "Open the Filters tab": shows it and gives it the focus. None in
-   * review mode, which has no Filters tab (Task 20).
+   * review mode, which has no Filters tab.
    */
   onShowFilters?: () => void;
 }) {
@@ -63,7 +62,7 @@ export function SlideTab({
   const rail = useT("studio.rail");
   const inspector = useT("studio.inspector");
   const { workspaceId, dashboardId } = useStudio();
-  const { draft, dispatch } = useStudioModelContext();
+  const { draft, dispatch } = useStudio();
   const update = (patch: Parameters<typeof updateSlide>[0]) =>
     dispatch(updateSlide(patch, slide.id));
   const defaultSeconds = draft.settings.defaultSlideSeconds;
@@ -203,7 +202,7 @@ export function SlideTab({
         ) : (
           <div className="flex min-w-0 flex-col items-start gap-2">
             <p className="m-0 text-[13px] leading-5 text-ink-muted">
-              {/* Review mode has no Filters tab (fix round 1, M4). */}
+              {/* Review mode has no Filters tab. */}
               {onShowFilters ? t("noFilters") : review("noFilters")}
             </p>
             {onShowFilters ? (

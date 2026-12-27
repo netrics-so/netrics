@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type KeyboardEvent } from "react";
+import { useMemo, useRef, type KeyboardEvent } from "react";
 
 import { SCREEN_FORMATS, type ScreenFormat } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
@@ -18,7 +18,11 @@ import { useT } from "@/lib/i18n/client";
 import { builtinThemeName } from "@/lib/theme-name";
 
 import { useStudio } from "../context/studio-context";
-import { useStudioModelContext } from "../context/studio-model";
+import { useIncoming } from "../context/use-pointer-store";
+import {
+  useRegisterStageHandle,
+  type StageHandle,
+} from "../context/use-stage-handle";
 import { useRemovalNotice } from "../session/use-removal-notice";
 import { CustomFormatEditor } from "./custom-format";
 import { EditorCanvas } from "./editor-canvas";
@@ -30,6 +34,9 @@ import { CanvasLine, ClipboardGroup, StatusLine } from "./status-line";
 import { StudioFilterBar } from "./studio-filter-bar";
 import { useStageFit } from "./use-stage-fit";
 
+/** The whole drop outline, as the canvas draws it. */
+const wholeOutline = <T,>(incoming: T) => incoming;
+
 /** Whether a key goes to a text field, which keeps its own Escape. */
 function isTyping(target: EventTarget | null): boolean {
   return (
@@ -40,7 +47,7 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 /**
- * The frame's stage (web UI redesign, stage 5, Tasks 8, 11 and 12; spec
+ * The frame's stage (web UI redesign, stage 5; spec
  * "The stage"): the Studio's filter bar at its top, then the stage head
  * (the format tabs; on a preview the device choice ("Shown on") and
  * Customize; Make primary on a format other than the primary; a page
@@ -54,15 +61,29 @@ function isTyping(target: EventTarget | null): boolean {
  * lines above and below the canvas give their height to it: the widget
  * clipboard moves into the head, the rest is said elsewhere (the slide's
  * name in the sheet's title, its marks in the rail, the look in the
- * Dashboard tab; Task 20). Escape
+ * Dashboard tab). Escape
  * deselects while the focus is in the stage, never from the inspector,
  * the rail or the bar (call 30).
  */
 export function StageRegion() {
   const formatsT = useT("studio.formats");
   const t = useT("studio.stage");
-  const { locale, incoming } = useStudio();
-  const model = useStudioModelContext();
+  const model = useStudio();
+  const { locale } = model;
+  // The palette drag's outline: this region alone renders with each move.
+  const incoming = useIncoming(wholeOutline);
+  // The canvas group shown (the primary format's or a custom format's),
+  // which the other regions reach through the stage's handle (a
+  // deletion's focus, the palette's drop).
+  const overlay = useRef<HTMLDivElement>(null);
+  const handle = useMemo(
+    (): StageHandle => ({
+      focusCanvas: () => overlay.current?.focus(),
+      canvasRect: () => overlay.current?.getBoundingClientRect() ?? null,
+    }),
+    [],
+  );
+  useRegisterStageHandle(handle);
   const {
     state,
     draft,
@@ -174,9 +195,7 @@ export function StageRegion() {
       return;
     event.preventDefault();
     dispatch({ type: "selectWidget", widgetId: null });
-    event.currentTarget
-      .querySelector<HTMLElement>("[data-editor-overlay]")
-      ?.focus();
+    handle.focusCanvas();
   }
 
   return (
@@ -343,6 +362,7 @@ export function StageRegion() {
                 notifyRemoval={removed}
                 onShowElsewhere={showWarning}
                 blockers={blockerList}
+                overlayRef={overlay}
               />
             ) : editing ? (
               <div
@@ -386,6 +406,7 @@ export function StageRegion() {
                   fit={fit}
                   onAddWidget={model.askAddWidget}
                   removed={removed}
+                  overlayRef={overlay}
                 />
                 <div
                   ref={below}

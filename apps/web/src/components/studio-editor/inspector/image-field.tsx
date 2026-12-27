@@ -23,7 +23,7 @@ import { GuardedFlyout } from "@/components/guarded-flyout";
 import { useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 
-import { useStudioModelContext } from "../context/studio-model";
+import { useStudio } from "../context/studio-context";
 import type { PickableImage } from "../studio-types";
 import {
   sourceKey,
@@ -37,7 +37,7 @@ type ImageOption = { label: string; value: "dashboard" };
 
 /*
  * An image setting of the inspector (spec "Layers", "Choose image"; web
- * UI redesign, stage 5, Task 13): the chosen image with its name and size,
+ * UI redesign, stage 5): the chosen image with its name and size,
  * "Change" (the Choose image flyout) and "Remove". An id the library does
  * not hold (deleted elsewhere) shows as unavailable, never blank, and can
  * be removed (Review Focus 5). With `option`, null is that choice (a
@@ -72,7 +72,7 @@ export function ImageField({
 }): ReactElement {
   const t = useT("studio.images");
   const labelId = useId();
-  const { pickable, widget, slide } = useStudioModelContext();
+  const { pickable, widget, slide } = useStudio();
   const [open, setOpen] = useState(false);
   const change = useRef<HTMLButtonElement>(null);
   const current =
@@ -214,8 +214,7 @@ function ChooseImage({
   const t = useT("studio.images");
   const common = useT("common");
   const notify = useNotify();
-  const { pickable, onUploadImage, onDeleteImage, imagesInUse } =
-    useStudioModelContext();
+  const { pickable, onUploadImage, onDeleteImage, imagesInUse } = useStudio();
   // A refusal of the server (or the network) for the file sent, shown in
   // the drop field (spec "Layers": "the refusal as the drop's error").
   const [failure, setFailure] = useState<string | null>(null);

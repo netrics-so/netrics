@@ -20,6 +20,7 @@ import {
 import { dropPlacement, gridMetrics } from "@/lib/studio-grid";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useStageHandle } from "../context/use-stage-handle";
 import type { CanvasOutline } from "../studio-types";
 
 /** Pixels a pointer travels before a press becomes a drag (not a click). */
@@ -100,6 +101,8 @@ export function useAddWidgetDrag({
   const locale = useLocale();
   const documentText = useT("studio.document");
   const drag = useRef<MenuDrag | null>(null);
+  // The canvas's box on the page, where a drag over it lands.
+  const stage = useStageHandle();
   // A rows widget is added only after the confirmation of the personal
   // fields it shows, which the server checks first (#948 review); cancel
   // adds nothing.
@@ -174,10 +177,7 @@ export function useAddWidgetDrag({
       return;
     }
     current.moved = true;
-    const overlay = window.document.querySelector<HTMLElement>(
-      "[data-editor-overlay]",
-    );
-    const rect = overlay?.getBoundingClientRect();
+    const rect = stage.canvasRect();
     const inside =
       rect &&
       rect.width > 0 &&

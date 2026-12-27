@@ -10,14 +10,14 @@ import { countdownDoneText, parseCountdownTarget } from "@netrics/domain";
 
 import { useLocale, useT } from "@/lib/i18n/client";
 
-import { useStudioModelContext } from "../../context/studio-model";
+import { useStudio } from "../../context/studio-context";
 import { useHeldText } from "../use-held-text";
 import type { WidgetPanelProps } from "./widget-fields-props";
 import { ZoneField } from "./zone-field";
 
 /*
  * A countdown's fields (ADR 0019 section 8; spec "Per type"; web UI
- * redesign, stage 5, Task 17). Content: Date and Time (a local date and
+ * redesign, stage 5). Content: Date and Time (a local date and
  * time in the years 2000 to 2100; a past one still saves, the widget then
  * shows its text) and the Time zone (the workspace's first). While the
  * two do not make a moment (a date cleared, a year past 2100) what was
@@ -53,7 +53,7 @@ export function CountdownDataFields({
   dispatch,
 }: WidgetPanelProps & { widget: CountdownWidget }) {
   const t = useT("studio.fields.countdown");
-  const { slide } = useStudioModelContext();
+  const { slide } = useStudio();
   const ids = countdownFieldIds(widget.id);
   const target = useHeldText({
     key: `field:${widget.id}:target`,
@@ -87,7 +87,7 @@ export function CountdownDataFields({
     <>
       <FieldGroup label={t("target")} description={t("targetHelp")}>
         {/* Stacked: side by side, Firefox's date field clips its year at
-            the 304 px inspector (fix round 1, checked in the three engines). */}
+            the 304 px inspector (checked in the three engines). */}
         <div className="flex min-w-0 flex-col gap-3">
           <Field
             label={t("date")}

@@ -15,12 +15,11 @@ import { formatPercent, type GaugeWidget } from "@/lib/studio-gauge";
 import { useTrackEdit } from "@/lib/studio-pending";
 
 import { useCatalogFailure, useStudio } from "../../context/studio-context";
-import { useStudioModelContext } from "../../context/studio-model";
 import type { WidgetPanelProps } from "./widget-fields-props";
 
 /*
  * A gauge's fields (spec "Per type", "Layers": Goal; web UI redesign,
- * stage 5, Task 17). Data: the Goal (`Combobox` of the workspace's goals,
+ * stage 5). Data: the Goal (`Combobox` of the workspace's goals,
  * each with its progress), and "New goal" (for `dashboards:create`) and
  * "Edit goal" (every Studio user has `dashboards:update`, the Goals
  * page's rule; my call 29), which open the Goals page's flyout in place,
@@ -46,9 +45,8 @@ export function GaugeDataFields({
   const t = useT("studio.fields.gauge");
   const states = useT("workspace.routeStates");
   const locale = useLocale();
-  const { workspaceId, can } = useStudio();
-  const { goals, dispatch, onGoalSaved, isGauge, load } =
-    useStudioModelContext();
+  const { workspaceId, can, goals, dispatch, onGoalSaved, isGauge, load } =
+    useStudio();
   const failure = useCatalogFailure("goals");
   const track = useTrackEdit();
   const [shown, setShown] = useState<Goal | "new" | null>(null);

@@ -4,10 +4,8 @@ import { useSyncExternalStore, type ReactNode } from "react";
 
 import { useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
-import { isDirty } from "@/lib/studio-document";
 
 import { useStudio } from "../context/studio-context";
-import { useStudioModelContext } from "../context/studio-model";
 import {
   isFormulaDraft,
   liveUnfinished,
@@ -91,8 +89,7 @@ const noItems: readonly UnfinishedText[] = [];
 
 /** `useUnsavedWorkFor` on the Studio's draft, registry and session. */
 export function useUnsavedWork() {
-  const { unfinished } = useStudio();
-  const { state, session } = useStudioModelContext();
+  const { unfinished, state, session, isDirty } = useStudio();
   const items = useSyncExternalStore(
     unfinished.subscribe,
     () => unfinished.items,
@@ -100,7 +97,7 @@ export function useUnsavedWork() {
   );
   const online = useOnline();
   return useUnsavedWorkFor({
-    draftDirty: isDirty(state),
+    draftDirty: isDirty,
     unfinished: liveUnfinished(items, state.draft.slides),
     pending: session.waiting,
     saving: session.saving,

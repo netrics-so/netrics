@@ -148,6 +148,43 @@ test("Cmd/Ctrl+S from the Title: saved, and the Title keeps the focus", async ({
   await expect(title).toHaveValue("North side!");
 });
 
+test("type in the Title, press Cmd/Ctrl+S, type on: the text continues in the Title", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const dashboardId = await openBoard(page, locale);
+  await canvasWidget(page, locale, /^South\b/).click();
+  const title = widgetTitleField(page, locale);
+  await title.click();
+  await title.press("End");
+  await page.keyboard.type(" pole");
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+  const put = () =>
+    page.waitForResponse(
+      (response) =>
+        response.url().includes(`/dashboards/${dashboardId}`) &&
+        response.request().method() === "PUT",
+    );
+  const first = put();
+  await page.keyboard.press("ControlOrMeta+s");
+  expect((await first).status()).toBe(200);
+  await expect(stateText(page, locale, "saved")).toBeVisible();
+  // No click: the keys go on where they went before the save.
+  await page.keyboard.type(" star");
+  await expect(title).toHaveValue("South pole star");
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+  // The text typed after the save is the draft's: the next save sends it.
+  const second = put();
+  await page.keyboard.press("ControlOrMeta+s");
+  const sent = (await second).request().postDataJSON() as {
+    slides: Array<{ widgets: Array<{ title: string | null }> }>;
+  };
+  expect(sent.slides[0]!.widgets.map((widget) => widget.title)).toContain(
+    "South pole star",
+  );
+  await expect(title).toBeFocused();
+});
+
 test("a held field's link from the banner shows the collapsed inspector and focuses the field", async ({
   page,
 }, testInfo) => {

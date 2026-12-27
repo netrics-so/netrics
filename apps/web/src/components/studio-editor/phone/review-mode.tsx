@@ -34,7 +34,6 @@ import { useElementSize } from "@/lib/use-screen";
 
 import { CHIP, useBarState } from "../bar/studio-bar";
 import { useStudio } from "../context/studio-context";
-import { useStudioModelContext } from "../context/studio-model";
 import { useRowLabel } from "../rail/slide-row";
 import type { UnsavedChip } from "../session/use-unsaved-work";
 import { useReviewMode } from "../session/use-review-mode";
@@ -51,7 +50,7 @@ import { SlideSheet } from "./slide-sheet";
 
 /*
  * The Studio's review mode (spec "Phone, below 720 px: review mode"; web
- * UI redesign, stage 5, Task 20): below 720 px wide or 540 px high the
+ * UI redesign, stage 5): below 720 px wide or 540 px high the
  * same address shows the dashboard to preview, rename and set up slides,
  * in one column: the bar, the note, the banner, the filter bar, the
  * format and its page, the read-only preview and the slides, each with
@@ -68,7 +67,7 @@ function ReviewBar({ chip }: { chip: UnsavedChip }) {
   const common = useT("common");
   const words = useT("studio.review");
   const { workspaceId, dashboardId, can } = useStudio();
-  const model = useStudioModelContext();
+  const model = useStudio();
   const {
     state,
     draft,
@@ -218,7 +217,7 @@ function FormatChoice() {
   const t = useT("studio.review");
   const stage = useT("studio.stage");
   const nameOf = useTargetName();
-  const { slide, previewContext, format } = useStudioModelContext();
+  const { slide, previewContext, format } = useStudio();
   const { formatView, formatDispatch, statuses, selectTarget, announceTarget } =
     format;
   const target = formatView.target;
@@ -276,7 +275,7 @@ function FormatChoice() {
  */
 function ReviewPreview() {
   const t = useT("studio.review");
-  const { slide, previewContext, format } = useStudioModelContext();
+  const { slide, previewContext, format } = useStudio();
   const target = format.formatView.target;
   const device = deviceOf(format.formatView, target);
   const room = useRef<HTMLDivElement>(null);
@@ -345,7 +344,7 @@ function ReviewSlides({
     dispatch,
     slidesWithProblems,
     unreadable,
-  } = useStudioModelContext();
+  } = useStudio();
   const { tokens } = theme;
   const colors = {
     background: tokens.background,
@@ -441,7 +440,7 @@ export function ReviewMode({
   className?: string;
 }) {
   const t = useT("studio.review");
-  const { dispatch } = useStudioModelContext();
+  const { dispatch } = useStudio();
   const [sheet, setSheet] = useState<{ slideId: string | null; open: boolean }>(
     { slideId: null, open: false },
   );

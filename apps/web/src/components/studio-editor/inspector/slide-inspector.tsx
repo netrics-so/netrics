@@ -25,7 +25,6 @@ import type { StudioSlide } from "@/lib/studio-document";
 import { slideTitle } from "@/lib/studio-widgets";
 
 import { useStudio } from "../context/studio-context";
-import { useStudioModelContext } from "../context/studio-model";
 import type { InspectorTab, UnfinishedText } from "../session/unfinished-texts";
 import { DashboardTab } from "./dashboard-tab";
 import { FiltersTab } from "./filters-tab";
@@ -45,12 +44,12 @@ export function slideInspectorTab(tab: InspectorTab): SlideInspectorTab {
 
 /*
  * Nothing selected: the slide inspector (spec "The slide inspector"; web
- * UI redesign, stage 5, Task 13). Its head names the slide ("Slide 3",
+ * UI redesign, stage 5). Its head names the slide ("Slide 3",
  * "3 of 5 · 12 s") with a menu (Duplicate, Move up, Move down, Delete:
  * never on the last slide, and never asked: the notice offers Undo);
  * tabs Slide, Filters and Dashboard (the last marked while the dashboard
- * has problems, which head its tab). The Filters and Dashboard tabs are
- * Task 18's (`filters-tab.tsx`, `dashboard-tab.tsx`).
+ * has problems, which head its tab). The Filters and Dashboard tabs have
+ * their own files (`filters-tab.tsx`, `dashboard-tab.tsx`).
  */
 export function SlideInspector({
   slide,
@@ -63,7 +62,7 @@ export function SlideInspector({
   const t = useT("studio.inspector");
   const rail = useT("studio.rail");
   const { inspectorTab, setInspectorTab, locale, unfinished } = useStudio();
-  const { draft, slideIndex, dispatch, problems } = useStudioModelContext();
+  const { draft, slideIndex, dispatch, problems } = useStudio();
   const count = draft.slides.length;
   const index = Math.max(0, slideIndex);
   // Its name, else "Slide 3" (as the rail and the sheet name it).

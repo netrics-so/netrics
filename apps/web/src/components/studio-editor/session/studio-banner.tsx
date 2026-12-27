@@ -10,10 +10,9 @@ import { TextLink } from "@netrics/ui/components/text-link";
 import { useT } from "@/lib/i18n/client";
 
 import { useStudio, type StudioStoreUpdate } from "../context/studio-context";
-import { useStudioModelContext } from "../context/studio-model";
 import { StudioProblems } from "../inspector/studio-problems";
 import { liveUnfinished, unfinishedIssues } from "./unfinished-texts";
-import { STUDIO_BANNER } from "./use-studio-save";
+import { STUDIO_BANNER } from "./use-save-focus";
 
 /** What competes for the Studio's one banner (spec "The banner slot"). */
 export type BannerKind =
@@ -90,7 +89,7 @@ export function useStudioBanner(): ReactNode {
   const bar = useT("studio.bar");
   const common = useT("common");
   const { catalogs, unfinished } = useStudio();
-  const model = useStudioModelContext();
+  const model = useStudio();
   const { session: save, problems, state, catalog, tableCatalog } = model;
   const items = useSyncExternalStore(
     unfinished.subscribe,
@@ -153,7 +152,7 @@ export function useStudioBanner(): ReactNode {
     className: "outline-none focus-visible:focus-ring",
   };
   // What went wrong with one of the conflict banner's own buttons: said
-  // inside it, which keeps the slot (review A-I1).
+  // inside it, which keeps the slot.
   const ownAction =
     save.failedAction === "copy" || save.failedAction === "reload"
       ? save.failedAction

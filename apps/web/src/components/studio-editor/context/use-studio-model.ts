@@ -48,11 +48,10 @@ const reducer = createStudioReducer(randomUuid);
 const NO_GOALS: Goal[] = [];
 
 /**
- * The Studio's draft and everything derived from it (web UI redesign,
- * stage 5, Task 8: moved unchanged out of `StudioEditor`): the reducer,
+ * The Studio's draft and everything derived from it: the reducer,
  * the catalogs the pickers read, the problems, the images, the theme, the
  * canvas environment and the screens that show the dashboard. The regions
- * read it from `StudioModelContext` (studio-model.tsx).
+ * read it from the one `StudioContext` (studio-context.tsx).
  */
 export function useStudioModel(
   dashboard: Dashboard,
@@ -127,8 +126,6 @@ export function useStudioModel(
   const [filterValues, setFilterValues] = useState<
     Record<string, DashboardFilterValue>
   >({});
-  // Readability per format of the saved version (ADR 0017 §6, #280).
-  const [savedSlides, setSavedSlides] = useState(dashboard.slides);
   // The format widgets are placed in; a save can re-base it (#284).
   const primaryFormat = primaryOf(state.draft);
   const goals = degradable.goals.value ?? NO_GOALS;
@@ -201,14 +198,15 @@ export function useStudioModel(
     () => new Set(problems.flatMap((p) => (p.widgetId ? [p.widgetId] : []))),
     [problems],
   );
-  const imageState = useStudioImages({
-    workspaceId,
-    initialImages,
-    draft,
-    dispatch,
-    setError: onError,
-  });
-  const { images } = imageState;
+  const { images, onUploadImage, imagesInUse, onDeleteImage } = useStudioImages(
+    {
+      workspaceId,
+      initialImages,
+      draft,
+      dispatch,
+      setError: onError,
+    },
+  );
 
   const customTheme = draft.settings.themeId
     ? (themes.custom.find((theme) => theme.id === draft.settings.themeId) ??
@@ -288,8 +286,6 @@ export function useStudioModel(
     pickerMetrics,
     filterValues,
     setFilterValues,
-    savedSlides,
-    setSavedSlides,
     primaryFormat,
     goals,
     onGoalSaved,
@@ -302,7 +298,10 @@ export function useStudioModel(
     problems,
     slidesWithProblems,
     widgetsWithProblems,
-    ...imageState,
+    images,
+    onUploadImage,
+    imagesInUse,
+    onDeleteImage,
     theme,
     baseTheme,
     pickable,

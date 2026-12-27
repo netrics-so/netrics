@@ -20,11 +20,10 @@ import type {
   StudioCurrency,
 } from "../../studio-types";
 import { useStudio } from "../../context/studio-context";
-import { useStudioModelContext } from "../../context/studio-model";
 import type { UnfinishedText } from "../../session/unfinished-texts";
 import { widgetFilterId } from "./widget-filter";
 
-// What every family's fields read (web UI redesign, stage 5, Task 13):
+// What every family's fields read (web UI redesign, stage 5):
 // moved unchanged from widget-panel.tsx.
 
 export interface WidgetPanelProps {
@@ -84,7 +83,7 @@ export interface WidgetPanelProps {
   /**
    * The inspector's removal notice with Undo (`useRemovalNotice`, held by
    * the region): it outlives a tab, the widget's fields and the selection,
-   * so a removal made in them keeps its Undo (Task 16, fix round 1).
+   * so a removal made in them keeps its Undo.
    */
   removed?: (input: { text: string }) => void;
 }
@@ -93,15 +92,14 @@ const noItems: readonly UnfinishedText[] = [];
 
 /**
  * The selected widget's fields' props, read from the Studio's contexts
- * (moved from the frame's interim inspector, Task 8): what the families'
+ * (moved from the frame's interim inspector): what the families'
  * fields (`widget-fields.tsx`) and the type change take.
  */
 export function useWidgetFieldsProps(
   widget: DashboardWidget,
 ): WidgetPanelProps {
-  const studio = useStudio();
-  const { workspaceId, locale, catalogs, unfinished, can } = studio;
-  const model = useStudioModelContext();
+  const model = useStudio();
+  const { workspaceId, locale, catalogs, unfinished, can } = model;
   const entries = useSyncExternalStore(
     unfinished.subscribe,
     () => unfinished.items,
@@ -136,7 +134,7 @@ export function useWidgetFieldsProps(
     metrics: model.pickerMetrics,
     images: model.pickable,
     imagesInUse: model.imagesInUse,
-    timeZone: studio.timeZone,
+    timeZone: model.timeZone,
     fontScale: model.theme.tokens.fontScale,
     showHeader: draft.settings.showHeader,
     ...(format.formatPlacement ? { placement: format.formatPlacement } : {}),
