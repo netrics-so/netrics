@@ -41,6 +41,7 @@ export function developerTemplateFamily(deps: {
     now = deps.now ?? (() => new Date());
   return {
     id: DEVELOPER_TEMPLATE_ID,
+    parseResult: (value) => developerTemplateResultSchema.parse(value),
     parseInputs: (value) =>
       asStoreInputs(
         developerTemplateInputsSchema.parse(value) as DeveloperTemplateInputs,

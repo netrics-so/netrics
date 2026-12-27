@@ -11,7 +11,10 @@ import {
   type Database,
   type Sql,
 } from "@netrics/database";
-import type { StoreTemplatePlan } from "@netrics/contracts";
+import {
+  storeTemplateInstallListSchema,
+  type StoreTemplatePlan,
+} from "@netrics/contracts";
 
 import { createDefaultRegistry } from "../connectors.js";
 import { createDataService } from "../data/service.js";
@@ -637,6 +640,32 @@ describe("Developer Portfolio updates", { timeout: TIMEOUT_MS }, () => {
       requestId,
       updateAvailable: false,
     });
+  });
+
+  it("lists the other installs when one's stored result does not read (#1495)", async () => {
+    const target = await setup();
+    const { requestId: broken } = await install(target, developerTemplate);
+    const { requestId: other } = await install(target, developerTemplate);
+    await owner`update data_template_installs
+      set result = ${owner.json({ stored: "unreadable-marker" })}
+      where request_id = ${broken}`;
+    const list = storeTemplateInstallListSchema.parse(
+      await updates().list(target.actor),
+    );
+    expect(list.installs.map((i) => i.requestId).sort()).toEqual(
+      [broken, other].sort(),
+    );
+    expect(list.installs.find((i) => i.requestId === broken)).toMatchObject({
+      unreadable: true,
+      error: "store_template_baseline_unavailable",
+      updateAvailable: false,
+      openUpdate: null,
+      lastUpdate: null,
+    });
+    const readable = list.installs.find((i) => i.requestId === other)!;
+    expect(readable).not.toHaveProperty("unreadable");
+    expect(readable.error).toBeNull();
+    expect(JSON.stringify(list)).not.toContain("unreadable-marker");
   });
 
   it("refuses the App Portfolio's routes on a Developer Portfolio update", async () => {

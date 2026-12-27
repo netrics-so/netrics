@@ -231,10 +231,11 @@ export const storeTemplateInstallListSchema = z.object({
       lastUpdate: storeTemplateUpdateSchema.nullable(),
       /**
        * An update of this install (#1306), or the install's own stored
-       * inputs (#1495), are stored in a shape this server cannot read:
-       * `openUpdate` and `lastUpdate` are null then (for its inputs also
-       * `updateAvailable` false and `error` the baseline's), and the other
-       * installs are listed as usual. Absent when everything reads.
+       * inputs or result (#1495), are stored in a shape this server cannot
+       * read: `openUpdate` and `lastUpdate` are null then (for its own
+       * inputs or result also `updateAvailable` false and `error` the
+       * baseline's), and the other installs are listed as usual. Absent
+       * when everything reads.
        */
       unreadable: z.literal(true).optional(),
     }),

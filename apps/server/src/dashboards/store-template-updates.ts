@@ -469,6 +469,8 @@ const dashboardWidgetRef = (key: string, widgetKey: string) =>
 export interface TemplateFamily {
   id: string;
   parseInputs(value: unknown): StoreTemplateInputs;
+  /** Reads an install's stored result (throws a ZodError when it does not). */
+  parseResult(value: unknown): unknown;
   withSourceDatasets(
     tx: Transaction,
     workspaceId: string,
@@ -507,13 +509,18 @@ export function createStoreTemplateUpdateService(deps: {
         ? family.parseInputs(value)
         : (storeTemplateInputsSchema.parse(value) as StoreTemplateInputs);
   /**
-   * Whether an install's stored inputs read (#1495): the jsonb column has
-   * no check. Only the list of installs asks, as it does of update rows
-   * (readableUpdate).
+   * Whether an install's own stored inputs and result read (#1495): the
+   * jsonb columns have no check. Only the list of installs asks, as it
+   * does of update rows (readableUpdate).
    */
-  function readableInputs(value: unknown): boolean {
+  function readableInstall(install: {
+    inputs: unknown;
+    result: unknown;
+  }): boolean {
     try {
-      parseInputs(value);
+      if (install.inputs !== null) parseInputs(install.inputs);
+      if (family) family.parseResult(install.result);
+      else storeTemplateResultSchema.parse(install.result);
       return true;
     } catch (error) {
       rethrowWorkspaceGone(error);
@@ -3386,10 +3393,11 @@ export function createStoreTemplateUpdateService(deps: {
                 : [];
               return dashboard?.name;
             };
-            // Its own stored inputs in a shape this server cannot read
-            // (#1495): one entry that says so, its baseline unavailable,
-            // nothing of the stored content; the other installs as usual.
-            if (install.inputs !== null && !readableInputs(install.inputs)) {
+            // Its own stored inputs or result in a shape this server cannot
+            // read (#1495): one entry that says so, its baseline
+            // unavailable, nothing of the stored content; the other
+            // installs as usual.
+            if (!readableInstall(install)) {
               result.push({
                 requestId: install.requestId,
                 name: (await dashboardName()) ?? "",
