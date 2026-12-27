@@ -8,34 +8,10 @@ import { Tabs, TabsList, TabsTrigger } from "@netrics/ui/components/tabs";
 import { Tooltip } from "@netrics/ui/components/tooltip";
 import { SCREEN_FORMATS } from "@netrics/domain";
 
-import { useCallback } from "react";
-
 import { useT } from "@/lib/i18n/client";
-import {
-  formatRatio,
-  type PreviewTarget,
-  type TargetStatus,
-} from "@/lib/studio-formats";
+import { type PreviewTarget, type TargetStatus } from "@/lib/studio-formats";
 
-/**
- * "TV" and "16:9", or "Phone" and "Scroll view". The names come from the
- * one catalog New dashboard's format cards read too (`formatNames`,
- * #1220), so a format has one name everywhere.
- */
-export function useTargetName(): (target: PreviewTarget) => {
-  name: string;
-  ratio: string;
-} {
-  const name = useT("formatNames");
-  const t = useT("studio.formats");
-  return useCallback(
-    (target) => ({
-      name: name(target),
-      ratio: target === "scroll" ? t("scrollRatio") : formatRatio(target),
-    }),
-    [name, t],
-  );
-}
+import { useTargetName } from "../shared/use-target-name";
 
 /** A target's shape: its ratio, or the scroll view's page. */
 function Glyph({ target }: { target: PreviewTarget }) {
@@ -45,8 +21,8 @@ function Glyph({ target }: { target: PreviewTarget }) {
 }
 
 /**
- * The stage head's format switcher (web UI redesign, stage 5, Task 11;
- * spec "Stage head"; ADR 0017 section 10, #283): the package's `Tabs`,
+ * The stage head's format switcher (spec "Stage head"; ADR 0017 section
+ * 10, #283): the package's `Tabs`,
  * one tab per target in `previewTargets()` order (the primary first, the
  * others, Phone last), each with its shape, its name and a quieter second
  * line ("Primary", "Auto", "Custom", "Scroll view"); widgets to review as
@@ -128,7 +104,7 @@ export function FormatTabs({
                       </span>
                     </span>
                     {/* Below 1,020 px one line: the canvas above the
-                        sheet keeps the height (Task 20); the words stay
+                        sheet keeps the height; the words stay
                         in the tab's name. */}
                     <span className="text-xs leading-4 font-normal text-ink-muted max-narrow:sr-only">
                       {layout}

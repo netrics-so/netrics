@@ -41,7 +41,9 @@ import {
   resizePlacement,
   samePlacement,
 } from "./studio-grid";
+import { formatRatio } from "./studio-formats";
 import { widgetInputProblem } from "./studio-inspector";
+import { CUSTOM_PAGES } from "./studio-limits";
 import { ROWS_DEFAULT_SIZE } from "./studio-rows";
 import { withAddedMappings, type AddedMapping } from "./studio-tables";
 import {
@@ -2109,11 +2111,6 @@ function insertWidget(
 // ---------------------------------------------------------------------------
 // Custom layouts per format (ADR 0017 section 4, #284)
 
-/** "9:16" for `9x16`. */
-function ratioOf(format: ScreenFormat): string {
-  return format.replace("x", ":");
-}
-
 /** The slide holding a widget, and the widget. */
 function findWidget(document: StudioDocument, widgetId: string) {
   for (const slide of document.slides) {
@@ -2248,7 +2245,7 @@ function editLayout(state: StudioState, action: LayoutAction): StudioState {
   const t = messages(locale);
   const primary = primaryOf(draft);
   const format = action.format;
-  const ratio = ratioOf(format);
+  const ratio = formatRatio(format);
   if (format === primary) return state;
   const slideId =
     "slideId" in action
@@ -2362,6 +2359,3 @@ function editLayout(state: StudioState, action: LayoutAction): StudioState {
     text(result.layout),
   );
 }
-
-/** At most this many pages per custom layout (ADR 0017). */
-const CUSTOM_PAGES = 8;

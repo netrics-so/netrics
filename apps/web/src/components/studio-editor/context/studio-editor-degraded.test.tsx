@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountI18n } from "@/lib/i18n/test-render";
 import { studioEn } from "@/messages/studio/en";
 
-import { StudioEditor, type StudioLoad } from "../studio-editor";
+import { StudioEditor } from "../studio-editor";
+import { type StudioLoad } from "./studio-load";
 
 /*
  * `(editor)/page.tsx`'s editor with every degradable read null (spec
@@ -114,7 +115,7 @@ describe("the Studio with its degradable lists failed", () => {
     const inspector = document.querySelector(
       '[data-testid="studio-inspector"]',
     );
-    // The Project field is on the inspector's Dashboard tab (Task 13).
+    // The Project field is on the inspector's Dashboard tab.
     const dashboardTab = [
       ...(inspector?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []),
     ].find((tab) => tab.textContent === studioEn.studio.inspector.dashboard);

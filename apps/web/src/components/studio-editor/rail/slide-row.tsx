@@ -18,7 +18,6 @@ import {
 import { Icon } from "@netrics/ui/components/icon";
 import { IconButton } from "@netrics/ui/components/icon-button";
 import { SlideThumbnail } from "@netrics/ui/components/slide-thumbnail";
-import { StatusChip } from "@netrics/ui/components/status-chip";
 import { Tooltip } from "@netrics/ui/components/tooltip";
 import { Truncate } from "@netrics/ui/components/truncate";
 import { cn } from "@netrics/ui/lib/cn";
@@ -28,7 +27,8 @@ import type { SlideDrawing } from "@/lib/screens";
 import type { StudioSlide } from "@/lib/studio-document";
 import { slideTitle } from "@/lib/studio-widgets";
 
-import { slideTargetId } from "../studio-targets";
+import { SlideRowMarks, useRowLabel } from "../shared/slide-row-content";
+import { slideTargetId } from "../shared/studio-targets";
 
 /** Pointer handlers that move a slide (the hook's, on the handle). */
 export type RowDrag = {
@@ -77,30 +77,6 @@ export type SlideRowProps = {
   onMove: (to: number) => void;
   onDelete: () => void;
 };
-
-/**
- * "1 of 5: Sales, 20 seconds, hidden on screens, …": the row's accessible
- * name, and in the compact rail its tooltip.
- */
-export function useRowLabel(): (
-  input: Pick<
-    SlideRowProps,
-    "slide" | "index" | "count" | "seconds" | "problems" | "cutOff"
-  >,
-) => string {
-  const locale = useLocale();
-  const t = useT("studio.rail");
-  return ({ slide, index, count, seconds, problems, cutOff }) =>
-    t("itemLabel", {
-      number: index + 1,
-      count,
-      title: slideTitle(slide, index, locale),
-      seconds,
-      hidden: slide.enabled ? "no" : "yes",
-      problems: problems ? "yes" : "no",
-      cutOff,
-    });
-}
 
 /**
  * One slide in the rail (spec "The slides rail"): a button that selects
@@ -175,7 +151,7 @@ export function SlideRow(props: SlideRowProps) {
           // The compact rail drags by the whole row, but not by touch,
           // which scrolls the rail: on coarse pointers the handle is a
           // strip above the thumbnail, and only it takes the touch; the
-          // row's menu sits at its end (Task 20).
+          // row's menu sits at its end.
           "@max-[159px]/stage-rail:hidden",
           "@max-[159px]/stage-rail:pointer-coarse:static @max-[159px]/stage-rail:pointer-coarse:grid @max-[159px]/stage-rail:pointer-coarse:h-10 @max-[159px]/stage-rail:pointer-coarse:w-full @max-[159px]/stage-rail:pointer-coarse:translate-y-0 @max-[159px]/stage-rail:pointer-coarse:justify-items-start @max-[159px]/stage-rail:pointer-coarse:ps-2.5",
         )}
@@ -243,22 +219,12 @@ export function SlideRow(props: SlideRowProps) {
               </span>
               <Truncate>{title}</Truncate>
             </span>
-            <span className="flex flex-wrap items-center gap-1 text-xs leading-4 text-ink-muted">
-              <span className="me-0.5 tabular-nums">
-                {t("seconds", { seconds })}
-              </span>
-              {slide.enabled ? null : (
-                <StatusChip tone="neutral">{t("hidden")}</StatusChip>
-              )}
-              {problems ? (
-                <StatusChip tone="warning">{t("check")}</StatusChip>
-              ) : null}
-              {cutOff > 0 ? (
-                <StatusChip tone="warning">
-                  {t("cutOff", { count: cutOff })}
-                </StatusChip>
-              ) : null}
-            </span>
+            <SlideRowMarks
+              slide={slide}
+              seconds={seconds}
+              problems={problems}
+              cutOff={cutOff}
+            />
           </span>
         </button>
       </Tooltip>
@@ -276,7 +242,7 @@ export function SlideRow(props: SlideRowProps) {
                 "group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100 aria-expanded:opacity-100",
                 // Compact: by the context menu key and Shift+F10, and on a
                 // coarse pointer in sight at the grip strip's end, as a
-                // touch has no other way to it (Task 20).
+                // touch has no other way to it.
                 "@max-[159px]/stage-rail:hidden @max-[159px]/stage-rail:pointer-coarse:grid @max-[159px]/stage-rail:pointer-coarse:end-0 @max-[159px]/stage-rail:pointer-coarse:top-0",
               )}
             />

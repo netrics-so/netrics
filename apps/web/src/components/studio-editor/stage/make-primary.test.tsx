@@ -14,11 +14,11 @@ import {
   stubLayout,
   waitFor,
 } from "../rail/test-dom";
-import { slideTargetId } from "../studio-targets";
+import { slideTargetId } from "../shared/studio-targets";
 import { MakePrimaryBlockers, MakePrimaryButton } from "./make-primary";
 
 // Make primary in the stage head (ADR 0017 section 4; web UI redesign,
-// stage 5, Task 12; spec "Custom formats"): it asks and saves; blocked,
+// stage 5; spec "Custom formats"): it asks and saves; blocked,
 // it is disabled with the blockers as its reason and the list under the
 // head names each slide, with "Move overflow to new slides".
 

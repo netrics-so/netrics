@@ -2,54 +2,41 @@
 
 import { useRef, type ReactNode } from "react";
 
-import type {
-  FormatWarningItem,
-  ScreenFormat,
-  ThemeTokens,
-} from "@netrics/domain";
+import type { FormatWarningItem, ScreenFormat } from "@netrics/domain";
 import {
   DEVICE_LABEL_HEIGHT,
   DEVICE_STAND_HEIGHT,
   DeviceFrame,
-  type DeviceOrientation,
 } from "@netrics/ui/components/device-frame";
 import {
   IssueList,
   type IssueListItem,
 } from "@netrics/ui/components/issue-list";
 
-import { ScrollView } from "@/components/scroll/scroll-view";
-import { LiveScrollWidget } from "@/components/scroll/scroll-widgets";
-import { LiveWidget, SlideCanvas } from "@/components/studio/slide-canvas";
 import { useLocale, useT } from "@/lib/i18n/client";
-import {
-  pageLabel,
-  slidePages,
-  type ScreenSize,
-  type SlideLayouts,
-} from "@/lib/screen-view";
+import type { ScreenSize } from "@/lib/screen-view";
 import {
   deviceOf,
   formatRatio,
   frameLayout,
   type FormatViewState,
   type PreviewDevice,
-  type PreviewTarget,
   type TargetStatus,
 } from "@/lib/studio-formats";
 import { widgetName, type StudioDocument } from "@/lib/studio-document";
 import {
-  logoImageId,
-  scopedSlide,
-  slideTitle,
-  type StudioEnv,
-} from "@/lib/studio-widgets";
+  draftSlidePages,
+  orientationOf,
+  type PreviewContext,
+} from "@/lib/studio-preview";
+import { slideTitle } from "@/lib/studio-widgets";
 import { useElementSize, useViewportSize } from "@/lib/use-screen";
 
-import { slideTargetId, widgetTargetId } from "../studio-targets";
+import { DeviceScreen, PreviewScreen } from "../shared/device-screen";
+import { slideTargetId, widgetTargetId } from "../shared/studio-targets";
 
-// Device previews of the Studio (ADR 0017 section 10, #283; web UI
-// redesign, stage 5, Task 12): the draft in a format, through the real
+// Device previews of the Studio (ADR 0017 section 10, #283): the draft
+// in a format, through the real
 // renderers (SlideCanvas in screen view, ScrollView for the scroll view)
 // with live data, on the device's real screen size scaled into its
 // screen. The screen (`.device-screen` > `.device-viewport`, call 28) is
@@ -66,11 +53,6 @@ const FALLBACK_AVAILABLE: ScreenSize = { width: 760, height: 520 };
  * rounded to 1/100 px).
  */
 const FRAME_SLACK = 2;
-
-/** A device turned as its screen stands. */
-export function orientationOf(device: PreviewDevice): DeviceOrientation {
-  return device.screen.width >= device.screen.height ? "landscape" : "portrait";
-}
 
 /**
  * The room `frameLayout` may fit a device's bezel into so that the whole
@@ -101,54 +83,6 @@ export function frameRoom(
     width: room.width,
     height: (height * outer.height) / (outer.height + stand),
   };
-}
-
-/**
- * A device's screen without its frame: `.device-screen` at the size the
- * frame gives it in `available`, and `children` rendered at the device's
- * real screen size in `.device-viewport`, scaled to fit. The Studio's
- * preview and the canvas harness (`/gallery/studio-canvas`) both draw it,
- * so the harness's device pictures show this markup.
- */
-export function DeviceScreen({
-  device,
-  available,
-  scroll = false,
-  children,
-}: {
-  device: PreviewDevice;
-  available: ScreenSize;
-  /** The screen scrolls (scroll view) instead of fitting (screen view). */
-  scroll?: boolean;
-  children: ReactNode;
-}) {
-  const layout = frameLayout(device, available);
-  return (
-    <div
-      className="device-screen"
-      style={{
-        width: layout.screen.width,
-        height: layout.screen.height,
-        borderRadius:
-          device.kind === "phone" || device.kind === "tablet"
-            ? layout.radius * 0.6
-            : 0,
-      }}
-    >
-      <div
-        className={
-          scroll ? "device-viewport device-viewport--scroll" : "device-viewport"
-        }
-        style={{
-          width: device.screen.width,
-          height: device.screen.height,
-          transform: `scale(${layout.scale})`,
-        }}
-      >
-        {children}
-      </div>
-    </div>
-  );
 }
 
 /**
@@ -199,94 +133,6 @@ export function useDeviceLabel(): (device: PreviewDevice) => string {
       width: number.format(device.screen.width),
       height: number.format(device.screen.height),
     });
-}
-
-/** What every preview needs of the Studio. */
-export interface PreviewContext {
-  document: StudioDocument;
-  primaryFormat: ScreenFormat;
-  /** The stored custom layouts by slide id. */
-  layouts: ReadonlyMap<string, SlideLayouts>;
-  tokens: ThemeTokens;
-  env: StudioEnv;
-}
-
-/** The pages of a draft slide in a format. */
-export function draftSlidePages(
-  context: PreviewContext,
-  slideId: string,
-  format: ScreenFormat,
-) {
-  const slide = context.document.slides.find((entry) => entry.id === slideId);
-  return slidePages(slide?.widgets ?? [], {
-    primaryFormat: context.primaryFormat,
-    format,
-    layouts: context.layouts.get(slideId) ?? null,
-  });
-}
-
-/** The draft's slide (or, for scroll view, the dashboard) on a device. */
-export function PreviewScreen({
-  context,
-  target,
-  device,
-  slideId,
-  page,
-}: {
-  context: PreviewContext;
-  target: PreviewTarget;
-  device: PreviewDevice;
-  slideId: string;
-  page: number;
-}) {
-  const { document, tokens, env } = context;
-  const untitled = useT("studio.editor")("untitled");
-  const name = document.name.trim() || untitled;
-  if (target === "scroll") {
-    return (
-      <ScrollView
-        name={name}
-        logoImageId={logoImageId(document.settings)}
-        slides={document.slides.map((slide) =>
-          scopedSlide(slide, env.productApps),
-        )}
-        tokens={tokens}
-        images={env.images}
-        initialWidth={device.screen.width}
-        renderWidget={(widget, size) => (
-          <LiveScrollWidget widget={widget} env={env} size={size} />
-        )}
-      />
-    );
-  }
-  const slide = document.slides.find((entry) => entry.id === slideId);
-  if (!slide) return null;
-  const pages = draftSlidePages(context, slideId, target);
-  const shown = Math.min(page, pages.length - 1);
-  return (
-    <SlideCanvas
-      slide={{
-        ...scopedSlide(slide, context.env.productApps),
-        layouts: context.layouts.get(slide.id) ?? null,
-      }}
-      tokens={tokens}
-      showHeader={document.settings.showHeader}
-      header={{
-        name,
-        slideName: slide.name,
-        pageLabel: pageLabel(shown, pages.length),
-        logoImageId: logoImageId(document.settings),
-      }}
-      images={env.images}
-      renderWidget={(widget) => <LiveWidget widget={widget} env={env} />}
-      primaryFormat={context.primaryFormat}
-      format={target}
-      page={shown}
-      placements={pages[shown]}
-      screen={device.screen}
-      fill
-    />
-  );
 }
 
 /** Warnings of one format, grouped by slide, in slide order. */

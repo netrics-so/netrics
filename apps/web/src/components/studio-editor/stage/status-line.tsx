@@ -9,7 +9,7 @@ import { StatusChip } from "@netrics/ui/components/status-chip";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { widgetName } from "@/lib/studio-document";
 
-import { useKeys } from "../bar/shortcut-list";
+import { useKeys } from "../shared/shortcut-list";
 
 /*
  * The quiet lines around the canvas box (web UI redesign, stage 5, Task

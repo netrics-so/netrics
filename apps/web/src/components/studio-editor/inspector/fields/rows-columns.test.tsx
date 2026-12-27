@@ -12,7 +12,7 @@ import {
   byRole,
 } from "@/test/roles";
 
-import { widgetTargetId } from "../../studio-targets";
+import { widgetTargetId } from "../../shared/studio-targets";
 import {
   ID,
   click,
@@ -28,7 +28,7 @@ import { columnCurrencyId } from "./rows-columns";
 
 /*
  * A rows widget's columns in the Studio (spec "Per type", the rows row,
- * "Consistency rules"; web UI redesign, stage 5, Task 16): Move up, Move
+ * "Consistency rules"; web UI redesign, stage 5): Move up, Move
  * down and Remove as today's buttons, a removal that never asks and says
  * so with Undo, the focus moved to the next sensible place, and a column's
  * partial currency code held by the Studio's registry.
@@ -310,7 +310,7 @@ describe("a rows widget's columns", () => {
   });
 });
 
-describe("a rows widget's columns, fix round 1", () => {
+describe("a rows widget's columns, further cases", () => {
   const bar = () =>
     document.querySelector<HTMLElement>('[data-testid="studio-bar"]')!;
   const box = () =>
@@ -321,7 +321,7 @@ describe("a rows widget's columns, fix round 1", () => {
     document.body.textContent?.includes(
       "Finish or clear “Amount: currency code”.",
     ) ?? false;
-  /** The column's format list (its name changed in fix round 1). */
+  /** The column's format list (its name changed once). */
   const formatOf = (name: string) =>
     byRole("combobox", /^(Format|Number format)$/, section(name));
   const removal = () =>
@@ -333,7 +333,7 @@ describe("a rows widget's columns, fix round 1", () => {
     { id: "amount", format: { kind: "currency", currency: "USD" } },
   ];
 
-  it("a column removed keeps its Undo when another tab shows or the widget is left (A-I1)", async () => {
+  it("a column removed keeps its Undo when another tab shows or the widget is left", async () => {
     await open([{ id: "country" }, { id: "city" }, { id: "store" }]);
     await click(button("Remove column 2"));
     expect(names()).toEqual(["Country", "Store"]);
@@ -348,7 +348,7 @@ describe("a rows widget's columns, fix round 1", () => {
     expect(names()).toEqual(["Country", "City", "Store"]);
   });
 
-  it("a code typed for one source's Amount is not another source's Amount's (A-I2)", async () => {
+  it("a code typed for one source's Amount is not another source's Amount's", async () => {
     await open(amountInCurrency);
     await type(box()!, "eu");
     expect(box()!.value).toBe("EU");
@@ -367,7 +367,7 @@ describe("a rows widget's columns, fix round 1", () => {
     expect(held()).toBe(false);
   });
 
-  it("a cancelled Add column keeps a removed column's code for Undo (A-I2)", async () => {
+  it("a cancelled Add column keeps a removed column's code for Undo", async () => {
     await open(amountInCurrency, notAmount);
     await type(box()!, "eu");
     await click(button("Remove column 2"));
@@ -390,7 +390,7 @@ describe("a rows widget's columns, fix round 1", () => {
     expect(held()).toBe(true);
   });
 
-  it("a type changed and back starts without the old column's code (A-I2)", async () => {
+  it("a type changed and back starts without the old column's code", async () => {
     await open(amountInCurrency);
     await type(box()!, "eu");
     await press(byRole("combobox", "Type", inspector()));
@@ -414,7 +414,7 @@ describe("a rows widget's columns, fix round 1", () => {
     expect(held()).toBe(false);
   });
 
-  it("an edited heading keeps the column's code; another format kind drops it (A-I2)", async () => {
+  it("an edited heading keeps the column's code; another format kind drops it", async () => {
     await open(amountInCurrency);
     await type(box()!, "eu");
     await type(byRole("textbox", "Heading", section("Amount")), "Fee");
@@ -447,7 +447,7 @@ describe("a rows widget's columns, fix round 1", () => {
     expect(names()).toEqual(["Land", "Store", "City"]);
   });
 
-  it("the Style tab says where the columns' number formats are (B-I3)", async () => {
+  it("the Style tab says where the columns' number formats are", async () => {
     await open([{ id: "country" }]);
     await click(byRole("tab", "Style", inspector()));
     expect(

@@ -66,20 +66,20 @@ import { TableVersionField } from "./table-version";
 import {
   usePersonalConfirmation,
   useRowsColumnChecks,
-} from "./use-rows-consent";
+} from "../../shared/use-rows-consent";
 import { WidgetFilterField } from "./widget-filter";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
 
 /*
  * A rows widget's Data tab (spec "Per type", the rows row; #948, ADR 0032
- * §7; web UI redesign, stage 5, Task 16): its source (a table, with a
+ * §7; web UI redesign, stage 5): its source (a table, with a
  * preparation's version, or a published model, each with its mark), the
  * columns in order (`rows-columns.tsx`), the sort, the number of rows, a
  * row filter, the confirmation before a personal field is shown on
  * screens, and how the shared filters meet it. Every edit goes through
  * `rowsBindingAfterEdit`; the column, source and version checks are
- * `useRowsColumnChecks` (Task 3), unchanged.
+ * `useRowsColumnChecks`, unchanged.
  */
 
 /** "Maximum rows" while the widget is a rows widget. */

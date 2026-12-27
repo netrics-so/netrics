@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
 
-import type { StudioLoad } from "../../studio-editor";
-import { widgetTargetId } from "../../studio-targets";
+import type { StudioLoad } from "../../context/studio-load";
+import { widgetTargetId } from "../../shared/studio-targets";
 import { accessibleDescription, allByRole, byRole } from "@/test/roles";
 
 import {
@@ -20,7 +20,7 @@ import {
 
 /*
  * A latest review's fields (spec "Per type"; web UI redesign, stage 5,
- * Task 17), in the real Studio, by role and name. "Hide this review" asks
+ * in the real Studio, by role and name. "Hide this review" asks
  * first now ("Hide this review on every screen?"), then calls the API.
  */
 
@@ -203,12 +203,12 @@ describe("a review's Style tab", () => {
 });
 
 /*
- * Fix round 1 (Minor 2, A-M4): only the outcome is live, an error looks
+ * Only the outcome is live, an error looks
  * and is announced as one, "Review hidden." goes when the next review
  * shows, the focus is back on the button after the question, and while
  * the review loads the button says so.
  */
-describe("Hide this review: its outcome (fix round 1)", () => {
+describe("Hide this review: its outcome", () => {
   it("a failed hide is an alert with the API's words; the button works again", async () => {
     hideReview.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await open();
@@ -290,7 +290,7 @@ describe("Hide this review: its outcome (fix round 1)", () => {
     await click(byRole("option", "Second store"));
     await settle(20);
     expect(byRole("status", undefined, panel()).textContent).toBe("");
-    // And back: the earlier outcome does not come back (review M1).
+    // And back: the earlier outcome does not come back.
     // The list's close after the first choice may still be running: open
     // it again until it says so.
     const connection = byRole("combobox", "Connection", panel());

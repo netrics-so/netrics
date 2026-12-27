@@ -12,13 +12,11 @@ import {
   type PreviewTarget,
   type TargetStatus,
 } from "@/lib/studio-formats";
+import type { PreviewContext } from "@/lib/studio-preview";
 
-import { useTargetName } from "./format-tabs";
-import {
-  PreviewFrame,
-  PreviewScreen,
-  type PreviewContext,
-} from "./format-preview";
+import { PreviewScreen } from "../shared/device-screen";
+import { useTargetName } from "../shared/use-target-name";
+import { PreviewFrame } from "./format-preview";
 
 /**
  * Room for a device on a card: the card is at least 14 rem wide (the
@@ -27,13 +25,12 @@ import {
 const THUMBNAIL: ScreenSize = { width: 208, height: 168 };
 
 /**
- * "All formats" (ADR 0017 section 10; web UI redesign, stage 5, Task 12;
- * spec "The picture", view 4): a `CardGrid` with one card per target, in
- * the tabs' order, each the target's device with the selected slide (the
- * scroll view shows the dashboard) at card size, its name, its state and
- * its marks. A card is one button that opens its target; its name says
- * the state and the marks too ("Portrait 9:16, Auto, 2 screens use this
- * format").
+ * "All formats" (ADR 0017 section 10; spec "The picture", view 4): a `CardGrid`
+ * with one card per target, in the tabs' order, each the target's device with
+ * the selected slide (the scroll view shows the dashboard) at card size, its
+ * name, its state and its marks. A card is one button that opens its target;
+ * its name says the state and the marks too ("Portrait 9:16, Auto, 2 screens
+ * use this format").
  */
 export function FormatOverview({
   context,

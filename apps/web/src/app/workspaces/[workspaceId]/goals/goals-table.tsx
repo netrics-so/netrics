@@ -40,7 +40,7 @@ import { useFlyoutParam } from "@/components/page/use-flyout-param";
 import { useRowFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useListQuery } from "@/components/page/use-list-query";
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
-import type { StudioCurrency } from "@/components/studio-editor/studio-types";
+import type { StudioCurrency } from "@/components/studio-editor/shared/studio-types";
 import { apiErrorMessage, deleteGoal } from "@/lib/api";
 import {
   formatGoalNumber,
@@ -451,7 +451,7 @@ export function GoalsList({
 
   // Once the deleted row is gone and the layers (the question, the
   // flyout) have given the focus back: the next row, the one before, or
-  // New goal (I2).
+  // New goal.
   const table = useRef<DataTableHandle>(null);
   const { neighbourOf, moveFocusAfter } = useRowFocusAfterRemoval({
     table,
@@ -487,7 +487,7 @@ export function GoalsList({
       });
       if (!sure) return false;
       await deleteGoal(workspaceId, goal.id);
-      // Where the focus goes once the row is gone (I2): the next row, the
+      // Where the focus goes once the row is gone: the next row, the
       // previous one, or New goal when none is left.
       moveFocusAfter(goal.id, neighbourOf(goal.id));
       // Its flyout closes itself (Back); until then the list read next

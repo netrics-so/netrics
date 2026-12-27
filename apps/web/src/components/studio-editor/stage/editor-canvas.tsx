@@ -31,18 +31,19 @@ import {
 } from "@/lib/studio-grid";
 import type { UnreadableLabel } from "@/lib/studio-readability";
 import { canvasGeometry } from "@/lib/screen-view";
+import { canvasKeyAction } from "@/lib/studio-keys";
+import { DRAG_THRESHOLD } from "@/lib/studio-limits";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { themeStyle } from "@/lib/studio-theme";
 import { scopedSlide, type StudioEnv } from "@/lib/studio-widgets";
 
-import { useRemoveWidget, type RemovalNotice } from "../remove-widget";
-import { widgetTargetId } from "../studio-targets";
+import { useRemoveWidget, type RemovalNotice } from "../shared/remove-widget";
+import { widgetTargetId } from "../shared/studio-targets";
 import type {
   CanvasDrag,
   CanvasLayoutPage,
   CanvasOutline,
-} from "../studio-types";
-import { canvasKeyAction } from "./canvas-keys";
+} from "../shared/studio-types";
 import { dragOutline, freeCells } from "./canvas-geometry";
 import {
   DropOutline,
@@ -56,9 +57,6 @@ import {
   OverlayHandle,
   OverlayWidget,
 } from "./editor-overlay";
-
-/** Pixels a pointer travels before a press becomes a drag (not a click). */
-const DRAG_THRESHOLD = 4;
 
 const HELP_ID = "editor-canvas-help";
 

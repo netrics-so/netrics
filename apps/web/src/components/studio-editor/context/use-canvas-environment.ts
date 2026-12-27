@@ -23,6 +23,7 @@ import type { SlideLayouts } from "@/lib/screen-view";
 import type { StudioDocument } from "@/lib/studio-document";
 import { draftFormatWarnings } from "@/lib/studio-formats";
 import { gaugeLabel } from "@/lib/studio-gauge";
+import type { PreviewContext } from "@/lib/studio-preview";
 import {
   findTable,
   tableCatalogModel,
@@ -36,8 +37,6 @@ import {
   type StudioEnv,
   type StudioImages,
 } from "@/lib/studio-widgets";
-
-import type { PreviewContext } from "../stage/format-preview";
 
 /**
  * What the canvas environment reads: the draft and its theme, and the
@@ -69,8 +68,8 @@ export type CanvasEnvironmentInput = {
  * The environment the Studio's canvas, previews, Play and the format
  * warnings render with: the widgets' environment, the draft's layouts, its
  * readability warnings per slide (ADR 0017 section 6) and the previews'
- * context. Moved unchanged out of `StudioEditor` (web UI redesign, stage 5,
- * Task 1), with the memo dependencies it had there.
+ * context. Moved unchanged out of `StudioEditor` (web UI redesign, stage 5),
+ * with the memo dependencies it had there.
  */
 export function useCanvasEnvironment(input: CanvasEnvironmentInput): {
   env: StudioEnv;

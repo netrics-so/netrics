@@ -1,6 +1,6 @@
 "use client";
 
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import type { DashboardWidget } from "@netrics/contracts";
 import { STUDIO_LIMITS, isDataWidgetType } from "@netrics/domain";
@@ -12,12 +12,11 @@ import { InspectorSection } from "@netrics/ui/components/inspector-section";
 
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { widgetName } from "@/lib/studio-document";
+import { widgetName, type StudioSlide } from "@/lib/studio-document";
 import { findMetric, labelPreview } from "@/lib/studio-inspector";
 import type { DataWidget } from "@/lib/studio-widgets";
 
 import { useStudio } from "../context/studio-context";
-import { SlideTab } from "../inspector/slide-tab";
 
 /*
  * Review mode's slide sheet (spec "Phone, below 720 px: review mode"; web
@@ -81,6 +80,9 @@ function WidgetTitle({ widget }: { widget: DashboardWidget }) {
   );
 }
 
+/** The inspector's Slide tab of slide `slide`, at `index` (from 0). */
+export type SlideTabSlot = (slide: StudioSlide, index: number) => ReactNode;
+
 /**
  * The slide sheet of slide `slideId` (the one last opened: it shows while
  * the sheet closes), `open` or not. `onClose` closes it; the focus goes
@@ -91,11 +93,14 @@ export function SlideSheet({
   open,
   onClose,
   returnFocusTo,
+  slideTab,
 }: {
   slideId: string | null;
   open: boolean;
   onClose: () => void;
   returnFocusTo?: RefObject<HTMLElement | null>;
+  /** The inspector's Slide tab for a slide (handed in by the Studio). */
+  slideTab: SlideTabSlot;
 }) {
   const t = useT("studio.review");
   const common = useT("common");
@@ -116,7 +121,7 @@ export function SlideSheet({
     >
       {slide ? (
         <div className="flex min-w-0 flex-col gap-5">
-          <SlideTab key={slide.id} slide={slide} index={index} />
+          {slideTab(slide, index)}
           <InspectorSection title={t("widgetTitles")}>
             {slide.widgets.length === 0 ? (
               <p className="m-0 text-[13px] leading-5 text-ink-muted">

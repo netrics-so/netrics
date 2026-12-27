@@ -1,5 +1,5 @@
 "use client";
-import { useRowsWidgetConsent } from "../inspector/fields/use-rows-consent";
+import { useRowsWidgetConsent } from "../shared/use-rows-consent";
 import { addedMappings, type AddedMapping } from "@/lib/studio-tables";
 import { useEffect, useRef, type PointerEvent } from "react";
 import type { Goal, WorkspaceMetric } from "@netrics/contracts";
@@ -18,13 +18,11 @@ import {
   type StudioSlide,
 } from "@/lib/studio-document";
 import { dropPlacement, gridMetrics } from "@/lib/studio-grid";
+import { DRAG_THRESHOLD } from "@/lib/studio-limits";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useStageHandle } from "../context/use-stage-handle";
-import type { CanvasOutline } from "../studio-types";
-
-/** Pixels a pointer travels before a press becomes a drag (not a click). */
-const DRAG_THRESHOLD = 4;
+import type { CanvasOutline } from "../shared/studio-types";
 
 interface MenuDrag {
   type: WidgetType;

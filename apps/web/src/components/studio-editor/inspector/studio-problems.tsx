@@ -17,21 +17,10 @@ import {
   type InspectorTab,
   type UnfinishedText,
 } from "../session/unfinished-texts";
-import { slideTargetId, widgetTargetId } from "../studio-targets";
+import { problemTab, problemTarget } from "../shared/problems";
+import { slideTargetId } from "../shared/studio-targets";
 
 const noItems: readonly UnfinishedText[] = [];
-
-/** Where a problem leads: its widget on the canvas, else its slide's row. */
-function problemTarget(problem: StudioProblem): string | undefined {
-  if (problem.widgetId) return widgetTargetId(problem.widgetId);
-  if (problem.slideId) return slideTargetId(problem.slideId);
-  return undefined;
-}
-
-/** The inspector tab a problem's fields sit in. */
-function problemTab(problem: StudioProblem): InspectorTab {
-  return problem.widgetId ? "data" : problem.slideId ? "slide" : "dashboard";
-}
 
 /**
  * The Studio's one problems list (spec "Problems"), on the package's

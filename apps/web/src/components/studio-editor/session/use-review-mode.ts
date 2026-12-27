@@ -11,20 +11,21 @@ import {
 
 import { BREAKPOINTS, REVIEW_HEIGHT } from "@netrics/ui/lib/breakpoints";
 
+import { isTypingFocus } from "@/lib/studio-keys";
+
 /*
- * Review mode (spec "Phone, below 720 px: review mode"; web UI redesign,
- * stage 5, Task 20): a window narrower than 720 px or lower than 540 px
- * shows the Studio's review mode instead of the editor. The first paint
- * is CSS (the package's `review:` variant), right on a phone; from
- * hydration on, `useReviewModeValue` decides, once per Studio, and the
- * hooks below read it (which tree the client keeps, which keys work,
- * where a problem's link leads). The draft, the history and the
- * unfinished-text registry live above both trees, in `StudioEditor`, so
- * the switch never remounts them.
+ * Review mode (spec "Phone, below 720 px: review mode"): a window narrower than
+ * 720 px or lower than 540 px shows the Studio's review mode instead of the
+ * editor. The first paint is CSS (the package's `review:` variant), right on a
+ * phone; from hydration on, `useReviewModeValue` decides, once per Studio, and
+ * the hooks below read it (which tree the client keeps, which keys work, where
+ * a problem's link leads). The draft, the history and the unfinished-text
+ * registry live above both trees, in `useStudioValue`, so the switch never
+ * remounts them.
  *
  * The width rule is immediate. The height rule waits while a field that
  * takes typing has the focus, any such field on the page (the Studio
- * fills it; the shell's search counts too) (fix round 1, M2): an
+ * fills it; the shell's search counts too): an
  * on-screen keyboard that shrinks the window, or a window made short
  * while someone types, does not take the editor away under their
  * fingers; review mode comes once the focus leaves the field, also for
@@ -37,28 +38,6 @@ const TALL = `(min-height: ${REVIEW_HEIGHT}px)`;
 /** No media queries (a test's window): the editor. */
 const canQuery = () =>
   typeof window !== "undefined" && typeof window.matchMedia === "function";
-
-/** Input types that take no typing. */
-const NOT_TYPED = new Set([
-  "button",
-  "checkbox",
-  "color",
-  "file",
-  "hidden",
-  "image",
-  "radio",
-  "range",
-  "reset",
-  "submit",
-]);
-
-/** Whether the focus is in a field that takes typing (anywhere on the page). */
-export function isTypingFocus(element: Element | null): boolean {
-  if (!(element instanceof HTMLElement)) return false;
-  if (element.isContentEditable) return true;
-  if (element instanceof HTMLTextAreaElement) return true;
-  return element instanceof HTMLInputElement && !NOT_TYPED.has(element.type);
-}
 
 /** The mode the window asks for, from the mode it shows now. */
 function nextMode(shown: boolean | null): boolean {
@@ -78,14 +57,14 @@ const noSubscribe = () => () => {};
  * (both trees are in the page then and CSS picks). While `hold` (a dirty
  * guarded layer inside the tree shown: a flyout with typed work), the
  * mode shown stays, so that layer is never unmounted without its discard
- * question; the switch comes once it is clean or closed (fix round 2).
+ * question; the switch comes once it is clean or closed.
  * When it lets go while a field that takes typing has the focus (the
  * layer is clean again because its text was cleared to retype it), the
- * switch waits until the focus leaves that field (Task 17, fix round 3):
+ * switch waits until the focus leaves that field:
  * nothing unmounts under the person's fingers. The focus leaving is a
  * focusout, a focusin elsewhere, or the field leaving the page with its
  * layer (Enter saves and closes the flyout: browsers send no focusout for
- * a removed element), so the wait cannot stick (Task 22). A new hold ends
+ * a removed element), so the wait cannot stick. A new hold ends
  * the wait: its own release decides again.
  */
 export function useReviewModeValue(hold = false): boolean | null {

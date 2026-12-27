@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { isAnyLayerOpen } from "@netrics/ui/lib/layer-stack";
 
-import { clipboardKey } from "../stage/canvas-keys";
+import { clipboardKey, isTyping } from "@/lib/studio-keys";
 
 /**
  * What a shortcut runs. A clipboard handler returns false when it did not
@@ -19,15 +19,6 @@ export type StudioShortcutHandlers = {
   paste(): boolean | void;
   duplicate(): boolean | void;
 };
-
-/** Whether the key goes to a text field (which keeps its own undo and copy). */
-function isTyping(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable ||
-      ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
-  );
-}
 
 /**
  * The Studio's modifier shortcuts (spec "Consistency rules", #848), on one

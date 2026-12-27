@@ -3,7 +3,7 @@ import type { StudioPlacement } from "@netrics/domain";
 
 import type { DragHandle, GridMetrics } from "@/lib/studio-grid";
 
-// The types the Studio's modules share (web UI redesign, stage 5, Task 3):
+// The types the Studio's modules share (web UI redesign, stage 5):
 // moved here unchanged from the views that defined them, so a rebuilt view
 // and the goal flyout import them from one stable place.
 

@@ -1,44 +1,33 @@
 "use client";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import {
   IMAGE_CONTENT_TYPES,
   IMAGE_MAX_BYTES,
-  type ImageContentType,
   type ResourceIconSource,
-  type WorkspaceImage,
 } from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
 
 import { useConfirmation } from "@/components/confirm-dialog";
-import {
-  apiErrorMessage,
-  deleteImage,
-  fetchResourceIcon,
-  listResourceIcons,
-  uploadImage,
-} from "@/lib/api";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
-import type { StudioAction, StudioState } from "@/lib/studio-document";
 import {
   applyWhileCurrent,
   liveTargets,
   useTrackEdit,
 } from "@/lib/studio-pending";
-import { referencedImageIds } from "@/lib/studio-widgets";
 
-// Images in the Studio (#226, #1022, #1035), moved from the old image
-// picker and studio-editor.tsx (web UI redesign, stage 5, Task 3; the
-// picker itself went in Task 17, its parts live in image-field.tsx): the
-// upload check, "Use app icon", uploads and deletes, and the editor's
-// images.
+import {
+  NO_ICONS,
+  currentIcons,
+  storeIconOf,
+  subscribeIcons,
+} from "../shared/use-studio-images";
+
+// Images in the Studio's pickers (#226, #1022, #1035; the pickers' parts
+// live in image-field.tsx): the upload check, "Use app icon", uploads and
+// deletes. The editor's images and the icon store are shared
+// (shared/use-studio-images.ts).
 
 /**
  * Why a file cannot be uploaded, checked before it is sent (the server
@@ -56,84 +45,6 @@ export function uploadProblem(
     return t("tooLarge");
   }
   return null;
-}
-
-interface ResourceIconsState {
-  workspaceId: string | null;
-  sources: ResourceIconSource[];
-  onImage: ((image: WorkspaceImage) => void) | null;
-}
-
-// "Use app icon" (#226) for every image picker of the open studio. A small
-// store rather than a context provider, so the editor only registers
-// itself (one studio per page) and its layout stays as it is.
-const NO_ICONS: ResourceIconsState = {
-  workspaceId: null,
-  sources: [],
-  onImage: null,
-};
-
-let iconsState = NO_ICONS;
-
-const iconListeners = new Set<() => void>();
-
-function setIconsState(next: ResourceIconsState) {
-  iconsState = next;
-  for (const listener of iconListeners) listener();
-}
-
-function subscribeIcons(listener: () => void) {
-  iconListeners.add(listener);
-  return () => {
-    iconListeners.delete(listener);
-  };
-}
-
-/**
- * Registers the studio for "Use app icon": lists the resources whose icon
- * the server can fetch (App Store apps) once, and hands every icon used in
- * a picker, stored as a workspace image by the server, to `onImage`.
- */
-export function useResourceIcons(
-  workspaceId: string,
-  onImage: (image: WorkspaceImage) => void,
-): void {
-  useEffect(() => {
-    let active = true;
-    setIconsState({ workspaceId, sources: [], onImage });
-    listResourceIcons(workspaceId)
-      .then(({ resources }) => {
-        if (active) setIconsState({ ...iconsState, sources: resources });
-      })
-      .catch(() => {
-        // No icons to offer; uploads still work.
-      });
-    return () => {
-      active = false;
-      setIconsState(NO_ICONS);
-    };
-  }, [workspaceId, onImage]);
-}
-
-async function storeIconOf(
-  source: ResourceIconSource,
-  locale: Locale,
-): Promise<{ imageId: string } | { problem: string }> {
-  const { workspaceId, onImage } = iconsState;
-  if (!workspaceId) {
-    return { problem: webTranslator(locale, "studio.images")("notOpen") };
-  }
-  try {
-    const { image } = await fetchResourceIcon(
-      workspaceId,
-      source.connectionId,
-      source.resourceId,
-    );
-    onImage?.(image);
-    return { imageId: image.id };
-  } catch (cause) {
-    return { problem: apiErrorMessage(cause, locale) };
-  }
 }
 
 export function sourceKey(source: ResourceIconSource): string {
@@ -156,7 +67,7 @@ export function useAppIcon({
   const locale = useLocale();
   const icons = useSyncExternalStore(
     subscribeIcons,
-    () => iconsState,
+    currentIcons,
     () => NO_ICONS,
   );
   const [choice, setChoice] = useState("");
@@ -258,97 +169,4 @@ export function useImageDelete(
       .finally(() => setBusy(null));
   };
   return { confirmation, busy, problem, remove };
-}
-
-/** What `useStudioImages` reads from the editor. */
-export interface StudioImagesInput {
-  workspaceId: string;
-  initialImages: WorkspaceImage[];
-  draft: StudioState["draft"];
-  dispatch: (action: StudioAction) => void;
-  /** Where a failed upload is told. */
-  setError: (message: string | null) => void;
-}
-
-/**
- * The editor's images (#226, #1022): the workspace's images with uploads
- * and app icons joining them, the ones the draft uses (they cannot be
- * deleted), and deleting one, each announced.
- */
-export function useStudioImages({
-  workspaceId,
-  initialImages,
-  draft,
-  dispatch,
-  setError,
-}: StudioImagesInput) {
-  const locale = useLocale();
-  const t = useT("studio.editor");
-  const [images, setImages] = useState(initialImages);
-  const onUploadImage = useCallback(
-    /**
-     * `onProblem`: where a failure is told instead of the Studio's error
-     * (Choose image shows it in its drop field, over the page).
-     */
-    async (
-      file: File,
-      onProblem?: (message: string) => void,
-    ): Promise<string | null> => {
-      try {
-        const { image } = await uploadImage(workspaceId, {
-          name: file.name,
-          type: file.type as ImageContentType,
-          body: file,
-        });
-        setImages((current) => [image, ...current]);
-        dispatch({
-          type: "announce",
-          text: t("imageUploaded", { name: image.name }),
-        });
-        return image.id;
-      } catch (cause) {
-        const message = apiErrorMessage(cause, locale);
-        if (onProblem) onProblem(message);
-        else setError(message);
-        return null;
-      }
-    },
-    [workspaceId, locale, t],
-  );
-
-  // "Use app icon" in the pickers (#226): an icon the server stored joins
-  // the editor's images like an upload.
-  const onIconImage = useCallback(
-    (image: WorkspaceImage) => {
-      setImages((current) => [
-        image,
-        ...current.filter((entry) => entry.id !== image.id),
-      ]);
-      dispatch({
-        type: "announce",
-        text: t("iconAdded", { name: image.name }),
-      });
-    },
-    [t],
-  );
-  useResourceIcons(workspaceId, onIconImage);
-
-  const imagesInUse = useMemo(
-    () => new Set(referencedImageIds(draft)),
-    [draft],
-  );
-  const onDeleteImage = useCallback(
-    async (imageId: string): Promise<string | null> => {
-      try {
-        await deleteImage(workspaceId, imageId);
-        setImages((current) => current.filter((image) => image.id !== imageId));
-        dispatch({ type: "announce", text: t("imageDeleted") });
-        return null;
-      } catch (cause) {
-        return apiErrorMessage(cause, locale);
-      }
-    },
-    [workspaceId, locale, t],
-  );
-  return { images, onUploadImage, onIconImage, imagesInUse, onDeleteImage };
 }

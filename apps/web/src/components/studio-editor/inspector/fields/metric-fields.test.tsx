@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
 
-import type { StudioLoad } from "../../studio-editor";
-import { widgetTargetId } from "../../studio-targets";
+import type { StudioLoad } from "../../context/studio-load";
+import { widgetTargetId } from "../../shared/studio-targets";
 import { optionsOf } from "@/test/interact";
 import {
   accessibleDescription,
@@ -27,7 +27,7 @@ import {
 
 /*
  * The metric family's fields: metric, line, bar and table (spec "Per
- * type"; web UI redesign, stage 5, Task 14), in the real Studio, found by
+ * type"; web UI redesign, stage 5), in the real Studio, found by
  * role and name as a person finds them. The old cases of
  * legacy-fields.test.tsx for this family moved here.
  */
@@ -364,7 +364,7 @@ describe("the metric family's Data tab", () => {
   });
 });
 
-describe("fix round 1", () => {
+describe("held texts", () => {
   it("a held Bars text goes with its widget when the widget is deleted", async () => {
     await open(bar);
     await type(byRole("spinbutton", "Bars", panel()), "12");
@@ -401,7 +401,7 @@ describe("fix round 1", () => {
   });
 });
 
-describe("fix round 1: currencies that failed", () => {
+describe("currencies that failed", () => {
   it("the widget's currencies that could not be read are read again with Try again", async () => {
     const fetch = vi.fn(
       async (_input: RequestInfo | URL) => new Response("{}", { status: 503 }),

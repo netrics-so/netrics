@@ -7,7 +7,7 @@ import {
 import { widgetName } from "@/lib/studio-document";
 import { placementBlocker } from "@/lib/studio-grid";
 import { webTranslator } from "@/lib/i18n/catalogs";
-import type { CanvasDrag } from "../studio-types";
+import type { CanvasDrag } from "../shared/studio-types";
 
 /** The drag's outline: where the widget would land, and whether it may. */
 export function dragOutline(

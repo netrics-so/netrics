@@ -8,8 +8,8 @@ import type {
   WorkspaceMetric,
 } from "@netrics/contracts";
 
-import type { StudioLoad } from "../../studio-editor";
-import { widgetTargetId } from "../../studio-targets";
+import type { StudioLoad } from "../../context/studio-load";
+import { widgetTargetId } from "../../shared/studio-targets";
 import { typeInto } from "@/test/interact";
 import { accessibleDescription, allByRole, byRole } from "@/test/roles";
 import { isAnyLayerOpen } from "@netrics/ui/lib/layer-stack";
@@ -27,7 +27,7 @@ import {
 
 /*
  * A gauge's fields (spec "Per type", "Layers": Goal; web UI redesign,
- * stage 5, Task 17), in the real Studio, found by role and name: the Goal
+ * stage 5), in the real Studio, found by role and name: the Goal
  * combobox with each goal's progress, New goal and Edit goal opening the
  * Goals page's flyout in place, and the binding of a goal made there only
  * while its widget is still a gauge (#1035 item 3).
@@ -308,7 +308,7 @@ describe("a goal made from a gauge (#1035 item 3)", () => {
     );
     expect(document.body.textContent).not.toContain("Checking…");
     // Closed after the save: the focus on Edit goal, which the new
-    // binding brought (fix round 1, B-I1).
+    // binding brought.
     await settle(400);
     expect(document.activeElement).toBe(byRole("button", "Edit goal", panel()));
   });
@@ -375,7 +375,7 @@ describe("a gauge's Style", () => {
   });
 });
 
-describe("the goal flyout gives the focus back (fix round 1, B-I1)", () => {
+describe("the goal flyout gives the focus back", () => {
   it("New goal opened by a click that does not focus it (Safari, Firefox on macOS): Escape returns the focus to New goal", async () => {
     await open([gauge(11, monthly)]);
     const newGoal = byRole("button", "New goal", panel());
@@ -409,7 +409,7 @@ describe("the goal flyout gives the focus back (fix round 1, B-I1)", () => {
     expect(document.activeElement).toBe(byRole("button", "Edit goal", panel()));
   });
 
-  it("Edit goal → Save: the focus is back on Edit goal (fix round 2, m4)", async () => {
+  it("Edit goal → Save: the focus is back on Edit goal", async () => {
     await open([gauge(11, monthly)]);
     updateGoal.mockResolvedValueOnce({
       goal: { ...monthly, name: "Monthly visits 2", version: 2 },
@@ -433,7 +433,7 @@ describe("the goal flyout gives the focus back (fix round 1, B-I1)", () => {
     );
   });
 
-  it("a failed goal save leaves the Studio's Save free (A-M3)", async () => {
+  it("a failed goal save leaves the Studio's Save free", async () => {
     await open([gauge(11, monthly)]);
     createGoal.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await click(byRole("button", "New goal", panel()));

@@ -9,7 +9,7 @@ import { commonEn } from "@/messages/common/en";
 import { studioEn } from "@/messages/studio/en";
 
 import { deferred } from "../test-hook";
-import { widgetTargetId } from "../studio-targets";
+import { widgetTargetId } from "../shared/studio-targets";
 import {
   ID,
   allByRole,
@@ -27,7 +27,7 @@ import {
 
 /*
  * The inspector region (spec "The inspector"; web UI redesign, stage 5,
- * Task 13), in the real Studio: it switches on the selection, keeps a
+ * in the real Studio: it switches on the selection, keeps a
  * widget's tab within its family, and drops a late answer for a widget
  * that was deleted and restored meanwhile (Review Focus 3).
  */
@@ -162,7 +162,7 @@ describe("the inspector region", () => {
     const checking = () =>
       bar.textContent?.includes(studioEn.studio.bar.checking) ?? false;
     await select(ID(11));
-    // The Image field's Choose image uploads a file (Task 17).
+    // The Image field's Choose image uploads a file.
     await click(byRole("tab", /^Content/, inspector()));
     const field = byRole(
       "group",
@@ -207,7 +207,7 @@ describe("the inspector region", () => {
     expect(checking()).toBe(false);
   });
 
-  it("a banner link to a tab after selecting a widget of another family shows that tab and focuses its field (fix round 1)", async () => {
+  it("a banner link to a tab after selecting a widget of another family shows that tab and focuses its field", async () => {
     ({ unmount } = await mountStudio(
       testDashboard([
         {

@@ -10,16 +10,16 @@ import { gridMetrics } from "@/lib/studio-grid";
 import type { StudioEnv } from "@/lib/studio-widgets";
 import { EditorCanvas } from "./editor-canvas";
 import { dragOutline } from "../stage/canvas-geometry";
-import { canvasKeyAction, clipboardKey } from "../stage/canvas-keys";
-import type { CanvasDrag } from "../studio-types";
+import { canvasKeyAction, clipboardKey } from "@/lib/studio-keys";
+import type { CanvasDrag } from "../shared/studio-types";
 import { renderI18n } from "@/lib/i18n/test-render";
 import type { UnreadableLabel } from "@/lib/studio-readability";
 import { incomingLabel } from "../rail/use-add-widget-drag";
 
-// The canvas and its overlay (web UI redesign, stage 5, Task 3:
+// The canvas and its overlay (web UI redesign, stage 5:
 // editor-canvas.test.tsx and the canvas cases of studio-editor.test.tsx
 // and canvas-extras.test.tsx; the clipboard buttons' case moved to
-// status-line.test.tsx with the stage, Task 11).
+// status-line.test.tsx with the stage).
 
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;

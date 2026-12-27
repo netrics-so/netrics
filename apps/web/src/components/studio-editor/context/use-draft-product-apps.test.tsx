@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardDataFilter, ProductApps } from "@netrics/domain";
 
-import { deferred, renderHook } from "./test-hook";
+import { deferred, renderHook } from "../test-hook";
 import { useDraftProductApps } from "./use-draft-product-apps";
 
-// The draft's linked products (#777; web UI redesign, stage 5, Task 3):
+// The draft's linked products (#777; web UI redesign, stage 5):
 // asked again when the models the filters map to change and after a save;
 // unknown until then, the canvas using the last ones meanwhile.
 

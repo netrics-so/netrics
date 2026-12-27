@@ -29,24 +29,20 @@ import { dashboardHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { slideDrawing } from "@/lib/screens";
 import { deviceOf, type PreviewTarget } from "@/lib/studio-formats";
+import { orientationOf } from "@/lib/studio-preview";
 import { slideTitle } from "@/lib/studio-widgets";
 import { useElementSize } from "@/lib/use-screen";
 
-import { CHIP, useBarState } from "../bar/studio-bar";
+import { CHIP, useBarState } from "../session/use-bar-state";
 import { useStudio } from "../context/studio-context";
-import { useRowLabel } from "../rail/slide-row";
 import type { UnsavedChip } from "../session/use-unsaved-work";
 import { useReviewMode } from "../session/use-review-mode";
-import {
-  DeviceScreen,
-  PreviewScreen,
-  draftSlidePages,
-  orientationOf,
-} from "../stage/format-preview";
-import { useTargetName } from "../stage/format-tabs";
-import { StudioFilterBar } from "../stage/studio-filter-bar";
-import { slideTargetId } from "../studio-targets";
-import { SlideSheet } from "./slide-sheet";
+import { DeviceScreen, PreviewScreen } from "../shared/device-screen";
+import { PageStepper, previewPageCount } from "../shared/page-stepper";
+import { SlideRowMarks, useRowLabel } from "../shared/slide-row-content";
+import { useTargetName } from "../shared/use-target-name";
+import { slideTargetId } from "../shared/studio-targets";
+import { SlideSheet, type SlideTabSlot } from "./slide-sheet";
 
 /*
  * The Studio's review mode (spec "Phone, below 720 px: review mode"; web
@@ -215,16 +211,12 @@ function ReviewBar({ chip }: { chip: UnsavedChip }) {
  */
 function FormatChoice() {
   const t = useT("studio.review");
-  const stage = useT("studio.stage");
   const nameOf = useTargetName();
   const { slide, previewContext, format } = useStudio();
   const { formatView, formatDispatch, statuses, selectTarget, announceTarget } =
     format;
   const target = formatView.target;
-  const pages =
-    slide && target !== "scroll"
-      ? draftSlidePages(previewContext, slide.id, target).length
-      : 1;
+  const pages = slide ? previewPageCount(previewContext, slide.id, target) : 1;
   const page = Math.min(formatView.page, pages - 1);
   const step = (next: number) => {
     formatDispatch({ type: "page", page: next });
@@ -243,27 +235,7 @@ function FormatChoice() {
         />
       </Field>
       {pages > 1 ? (
-        <div className="flex h-10 shrink-0 items-center gap-1 text-sm text-ink-muted">
-          <IconButton
-            icon="chevron-left"
-            variant="ghost"
-            label={stage("previousPage")}
-            disabled={page === 0}
-            disabledReason={stage("firstPage")}
-            onClick={() => step(page - 1)}
-          />
-          <span className="tabular-nums whitespace-nowrap">
-            {stage("page", { page: page + 1, pages })}
-          </span>
-          <IconButton
-            icon="chevron-right"
-            variant="ghost"
-            label={stage("nextPage")}
-            disabled={page === pages - 1}
-            disabledReason={stage("lastPage")}
-            onClick={() => step(page + 1)}
-          />
-        </div>
+        <PageStepper page={page} pages={pages} onStep={step} className="h-10" />
       ) : null}
     </div>
   );
@@ -280,10 +252,7 @@ function ReviewPreview() {
   const device = deviceOf(format.formatView, target);
   const room = useRef<HTMLDivElement>(null);
   const available = useElementSize(room);
-  const pages =
-    slide && target !== "scroll"
-      ? draftSlidePages(previewContext, slide.id, target).length
-      : 1;
+  const pages = slide ? previewPageCount(previewContext, slide.id, target) : 1;
   const page = Math.min(format.formatView.page, pages - 1);
   return (
     <figure aria-label={t("preview")} className="m-0 min-w-0">
@@ -332,7 +301,6 @@ function ReviewSlides({
   onEdit: (slideId: string, button: HTMLElement) => void;
 }) {
   const t = useT("studio.review");
-  const rail = useT("studio.rail");
   const locale = useLocale();
   const review = useReviewMode();
   const label = useRowLabel();
@@ -398,22 +366,12 @@ function ReviewSlides({
                   </span>
                   <Truncate>{slideTitle(slide, index, locale)}</Truncate>
                 </span>
-                <span className="flex flex-wrap items-center gap-1 text-xs leading-4 text-ink-muted">
-                  <span className="me-0.5 tabular-nums">
-                    {rail("seconds", { seconds })}
-                  </span>
-                  {slide.enabled ? null : (
-                    <StatusChip tone="neutral">{rail("hidden")}</StatusChip>
-                  )}
-                  {problems ? (
-                    <StatusChip tone="warning">{rail("check")}</StatusChip>
-                  ) : null}
-                  {cutOff > 0 ? (
-                    <StatusChip tone="warning">
-                      {rail("cutOff", { count: cutOff })}
-                    </StatusChip>
-                  ) : null}
-                </span>
+                <SlideRowMarks
+                  slide={slide}
+                  seconds={seconds}
+                  problems={problems}
+                  cutOff={cutOff}
+                />
               </span>
             </button>
             <IconButton
@@ -432,11 +390,17 @@ function ReviewSlides({
 export function ReviewMode({
   chip,
   banner,
+  filterBar,
+  slideTab,
   className,
 }: {
   chip: UnsavedChip;
   /** The Studio's one banner (its slot under the note). */
   banner: ReactNode;
+  /** The Studio's filter bar (the stage's, handed in by the Studio). */
+  filterBar: ReactNode;
+  /** The slide sheet's Slide tab (the inspector's, handed in). */
+  slideTab: SlideTabSlot;
   className?: string;
 }) {
   const t = useT("studio.review");
@@ -462,7 +426,7 @@ export function ReviewMode({
           <span className="min-w-0">{t("note")}</span>
         </p>
         {banner}
-        <StudioFilterBar />
+        {filterBar}
         <FormatChoice />
         <ReviewPreview />
         <ReviewSlides
@@ -479,6 +443,7 @@ export function ReviewMode({
         open={sheet.open}
         onClose={() => setSheet((last) => ({ ...last, open: false }))}
         returnFocusTo={opener}
+        slideTab={slideTab}
       />
     </div>
   );

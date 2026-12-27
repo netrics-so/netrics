@@ -34,11 +34,11 @@ import { usePublishedModels } from "@/lib/use-published-models";
 import { useLocale } from "@/lib/i18n/client";
 import { randomUuid } from "@/lib/uuid";
 
-import { useStudioImages } from "../inspector/use-image-upload";
-import { useUnreadableLabels } from "../stage/use-unreadable-labels";
-import type { StudioLoad } from "../studio-editor";
-import type { PickableImage } from "../studio-types";
-import { useDraftProductApps } from "../use-draft-product-apps";
+import { useStudioImages } from "../shared/use-studio-images";
+import { useUnreadableLabels } from "../shared/use-unreadable-labels";
+import type { StudioLoad } from "./studio-load";
+import type { PickableImage } from "../shared/studio-types";
+import { useDraftProductApps } from "./use-draft-product-apps";
 import { useCanvasEnvironment } from "./use-canvas-environment";
 import { useStudioCatalogs } from "./use-studio-catalogs";
 

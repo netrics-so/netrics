@@ -10,7 +10,7 @@ import { autoAsCustom, toSlideLayout } from "@/lib/studio-layouts";
 import { dataEn } from "@/messages/data/en";
 import { studioEn } from "@/messages/studio/en";
 
-import { widgetTargetId } from "../studio-targets";
+import { widgetTargetId } from "../shared/studio-targets";
 import {
   ID,
   allByRole,
@@ -30,7 +30,7 @@ import { positionLine } from "./widget-inspector";
 
 /*
  * The widget inspector (spec "The widget inspector"; web UI redesign,
- * stage 5, Task 13), in the real Studio: its head, the Title with "Shown
+ * stage 5), in the real Studio: its head, the Title with "Shown
  * as …" and the fit warning, the widget's problems, the custom format's
  * note, Done's refusal while a text is unfinished, and Delete without a
  * question.
@@ -246,7 +246,7 @@ describe("the widget inspector", () => {
   it("Delete removes the widget without a question, notifies with Undo and focuses the canvas group", async () => {
     await select([textWidget(11), textWidget(12, { y: 4 })]);
     const remove = byRole("button", t.deleteWidget, inspector());
-    // Destructive: the ghost button in the danger tone (fix round 1).
+    // Destructive: the ghost button in the danger tone.
     expect(remove.getAttribute("data-tone")).toBe("danger");
     await click(remove);
     expect(document.getElementById(widgetTargetId(ID(11)))).toBeNull();
@@ -264,7 +264,7 @@ describe("the widget inspector", () => {
     expect(document.getElementById(widgetTargetId(ID(11)))).not.toBeNull();
   });
 
-  it("a measure widget says the published models could not be loaded, with Try again (final review B-I7)", async () => {
+  it("a measure widget says the published models could not be loaded, with Try again", async () => {
     // The Studio's reads all fail here (stubStudioBrowser): the models too.
     await select([measureWidget("value", ["revenue"])]);
     const words = studioEn.studio.fields.measure;
@@ -341,7 +341,7 @@ describe("the widget inspector", () => {
     expect(notices[0]!.action?.label).toBe(studioEn.studio.session.undo);
   });
 
-  it("a held Layout number of a custom format is dropped when the stage leaves that format (fix round 1)", async () => {
+  it("a held Layout number of a custom format is dropped when the stage leaves that format", async () => {
     await select([textWidget(11), textWidget(12, { x: 6 })], true);
     const tab = (ratio: string) =>
       allByRole("tab").find((entry) => entry.textContent?.includes(ratio))!;
@@ -361,7 +361,7 @@ describe("the widget inspector", () => {
     expect(bar.textContent).not.toContain(studioEn.studio.bar.unsaved);
   });
 
-  it("a refused Layout number keeps its error across a reselection (fix round 1)", async () => {
+  it("a refused Layout number keeps its error across a reselection", async () => {
     await select([textWidget(11), textWidget(12, { x: 4 })]);
     await click(byRole("tab", t.layout, inspector()));
     await type(byRole("spinbutton", t.column, inspector()), "3");

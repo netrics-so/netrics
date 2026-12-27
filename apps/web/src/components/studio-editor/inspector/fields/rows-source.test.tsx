@@ -22,7 +22,7 @@ import {
   queryByRole,
 } from "@/test/roles";
 
-import { widgetTargetId } from "../../studio-targets";
+import { widgetTargetId } from "../../shared/studio-targets";
 import {
   answerDialog,
   deferred,
@@ -41,7 +41,7 @@ import {
 import { RowsFields } from "./rows-source";
 
 /*
- * A rows widget's Data tab (#948, R2; web UI redesign, stage 5, Task 16):
+ * A rows widget's Data tab (#948, R2; web UI redesign, stage 5):
  * the source, the columns, the sort, the rows, the row filter, the shared
  * filters and the personal-field confirmation, ported from the old
  * rows-fields.test.tsx to the rebuilt fields, by role.
@@ -420,7 +420,7 @@ describe("review of #1021", () => {
   });
 });
 
-describe("late answers of the column checks (#948 review; web UI redesign, stage 5, Task 3)", () => {
+describe("late answers of the column checks (#948 review)", () => {
   // A table whose fields are none of them personal: no question is asked,
   // so an answer is applied as soon as the server's check gives it.
   const PLAIN = "00000000-0000-4000-8000-0000000000bb";

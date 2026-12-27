@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@netrics/ui/components/button";
 import {
@@ -18,24 +18,20 @@ import {
 } from "@netrics/ui/components/icon-button";
 import { Popover, PopoverContent } from "@netrics/ui/components/popover";
 import { useStageFrameLayout } from "@netrics/ui/components/stage-frame";
-import {
-  StatusChip,
-  type StatusTone,
-} from "@netrics/ui/components/status-chip";
+import { StatusChip } from "@netrics/ui/components/status-chip";
 import { Tooltip } from "@netrics/ui/components/tooltip";
 import { Truncate } from "@netrics/ui/components/truncate";
 import { BREAKPOINTS } from "@netrics/ui/lib/breakpoints";
 
 import { ShowOnScreensFlyout } from "@/components/build/show-on-screens-flyout";
-import { workspacePath } from "@/lib/app-nav";
 import { useT } from "@/lib/i18n/client";
 
 import { useStudio } from "../context/studio-context";
-import { PlayMode } from "../play/play-mode";
+import { CHIP, useBarState } from "../session/use-bar-state";
 import type { UnsavedChip } from "../session/use-unsaved-work";
 import { FormatAttention } from "./format-attention";
 import { LiveIndicator, useLiveLine } from "./live-indicator";
-import { ShortcutList, useKeys } from "./shortcut-list";
+import { ShortcutList, useKeys } from "../shared/shortcut-list";
 
 /** Whether the window is at least `wide` (1,280 px): the live chip shows. */
 function wideWindow(): boolean {
@@ -89,64 +85,6 @@ function ScreensUnknownItems({
       {separate ? <DropdownMenuSeparator /> : null}
     </>
   );
-}
-
-/** What the state chip says and how (spec "The top bar", item 4). */
-export const CHIP: Record<UnsavedChip, { tone: StatusTone; busy: boolean }> = {
-  saved: { tone: "neutral", busy: false },
-  unsaved: { tone: "warning", busy: false },
-  saving: { tone: "neutral", busy: true },
-  checking: { tone: "neutral", busy: true },
-  offline: { tone: "error", busy: false },
-};
-
-/**
- * What the bar and review mode's bar both say: the state chip's
- * words, why Save, Discard changes or Play cannot act, Show on screens'
- * name with its count, and where Back leads.
- */
-export function useBarState(chip: UnsavedChip) {
-  const t = useT("studio.bar");
-  const editor = useT("studio.editor");
-  const common = useT("common");
-  const { workspaceId, session, dirty, liveScreens, slide } = useStudio();
-  const saving = session.saving;
-  const chipText = {
-    saved: t("saved"),
-    unsaved: t("unsaved"),
-    saving: common("saving"),
-    checking: t("checking"),
-    offline: t("offline"),
-  }[chip];
-  // Save's reasons (call 8): one at a time, the most pressing first.
-  const saveReason = saving
-    ? common("saving")
-    : session.waiting
-      ? t("waiting")
-      : chip === "offline"
-        ? t("offlineReason")
-        : !dirty
-          ? t("noChanges")
-          : null;
-  const assigned = liveScreens?.length ?? 0;
-  const showOnScreens =
-    assigned > 0
-      ? editor("showOnTvsCount", { count: assigned })
-      : editor("showOnTvs");
-  const discardReason = saving
-    ? common("saving")
-    : session.waiting
-      ? t("waiting")
-      : t("nothingToDiscard");
-  return {
-    chipText,
-    saveReason,
-    showOnScreens,
-    playable: slide !== null && slide !== undefined,
-    canDiscard: dirty && !saving && !session.waiting,
-    discardReason,
-    back: workspacePath(workspaceId, "dashboards"),
-  };
 }
 
 /**
@@ -466,35 +404,29 @@ function TemplateUpdateItem({ href }: { href: string }) {
 }
 
 /**
- * The layers the bar opens (spec "Layers"; web UI redesign, stage 5, Task
- * 19): Play, full screen, and "Show on screens", the Build area's flyout
- * with the Studio's dashboard (its saved name) and, while the draft is
- * unsaved, the line that screens show the saved version. A save there
- * reads the devices again, so the live indicator and the count follow.
- * Rendered beside the frame, not in the bar: both are portalled, and
- * events in them then bubble through no region's handlers.
+ * The layers the bar opens (spec "Layers"): Play, full screen, and "Show on
+ * screens", the Build area's flyout with the Studio's dashboard (its saved
+ * name) and, while the draft is unsaved, the line that screens show the saved
+ * version. A save there reads the devices again, so the live indicator and the
+ * count follow. Rendered beside the frame, not in the bar: both are portalled,
+ * and events in them then bubble through no region's handlers.
  */
-export function StudioLayers() {
+export function StudioLayers({
+  play,
+}: {
+  /** Play (`StudioPlay`), mounted by the Studio. */
+  play: ReactNode;
+}) {
   const t = useT("studio.showOnScreens");
   const {
     workspaceId,
     can,
     state,
-    draft,
-    slide,
-    theme,
-    env,
-    primaryFormat,
-    draftLayouts,
-    playing,
-    setPlaying,
     assigning,
     setAssigning,
     degradable,
-    heading,
     dirty,
   } = useStudio();
-  const stopPlaying = useCallback(() => setPlaying(false), [setPlaying]);
   // The Studio's devices list failed to load: opening Show on screens
   // (which reads its own) reads it again too, so the bar's count and live
   // chip come back with it.
@@ -505,18 +437,7 @@ export function StudioLayers() {
   }, [assigning, devicesFailed, retryDevices]);
   return (
     <>
-      {playing && slide ? (
-        <PlayMode
-          document={draft}
-          tokens={theme.tokens}
-          env={env}
-          primaryFormat={primaryFormat}
-          layouts={draftLayouts}
-          startSlideId={slide.id}
-          onClose={stopPlaying}
-          returnFocusTo={heading}
-        />
-      ) : null}
+      {play}
       {can.manageDevices ? (
         <ShowOnScreensFlyout
           workspaceId={workspaceId}

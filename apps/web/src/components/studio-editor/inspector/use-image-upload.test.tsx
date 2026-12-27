@@ -8,18 +8,17 @@ import type { StudioAction, StudioDocument } from "@/lib/studio-document";
 import { PendingEditsContext, pendingEdits } from "@/lib/studio-pending";
 
 import { answerDialog, deferred, renderHook } from "../test-hook";
+import { useStudioImages } from "../shared/use-studio-images";
 import {
   uploadProblem,
   useAppIcon,
   useImageDelete,
   useImageUpload,
-  useStudioImages,
 } from "./use-image-upload";
 
-// Images in the Studio (#226, #1022, #1035; web UI redesign, stage 5,
-// Task 3): uploads checked first and dropped when their target changed,
-// deleting with the server's refusal for an image in use, and app icons
-// joining the editor's images.
+// Images in the Studio (#226, #1022, #1035): uploads checked first and dropped
+// when their target changed, deleting with the server's refusal for an image in
+// use, and app icons joining the editor's images.
 
 const api = vi.hoisted(() => ({
   uploadImage: vi.fn(),

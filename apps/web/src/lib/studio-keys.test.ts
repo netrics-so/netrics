@@ -1,8 +1,14 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { canvasKeyAction, clipboardKey } from "./canvas-keys";
+import {
+  canvasKeyAction,
+  clipboardKey,
+  isTyping,
+  isTypingFocus,
+} from "./studio-keys";
 
-// The canvas's keys (web UI redesign, stage 5, Task 3): every key and
+// The canvas's keys (web UI redesign, stage 5): every key and
 // modifier of today's tables, in the primary format and in a format
 // arranged by hand.
 
@@ -150,6 +156,55 @@ describe("clipboardKey", () => {
   it("leaves other shortcuts to the page", () => {
     for (const key of ["s", "z", "x", "a", "Enter"]) {
       expect(clipboardKey(press(key, { metaKey: true }))).toBeNull();
+    }
+  });
+});
+
+describe("isTyping and isTypingFocus", () => {
+  const element = (tag: string, type?: string) => {
+    const made = document.createElement(tag);
+    if (type) made.setAttribute("type", type);
+    return made;
+  };
+
+  it("both count a text field, a text area and editable text", () => {
+    const editable = element("div");
+    editable.contentEditable = "true";
+    // jsdom does not derive isContentEditable from the attribute.
+    Object.defineProperty(editable, "isContentEditable", { value: true });
+    for (const typed of [
+      element("input", "text"),
+      element("textarea"),
+      editable,
+    ]) {
+      expect(isTyping(typed)).toBe(true);
+      expect(isTypingFocus(typed)).toBe(true);
+    }
+    // The editable div counts by its editable text, not as a div.
+    expect(isTyping(editable)).toBe(true);
+    expect(isTypingFocus(editable)).toBe(true);
+    expect(isTyping(element("div"))).toBe(false);
+    expect(isTypingFocus(element("div"))).toBe(false);
+  });
+
+  it("both leave a button and nothing alone", () => {
+    expect(isTyping(element("button"))).toBe(false);
+    expect(isTypingFocus(element("button"))).toBe(false);
+    expect(isTyping(null)).toBe(false);
+    expect(isTypingFocus(null)).toBe(false);
+  });
+
+  // Where a key goes (isTyping) is not whether typing has the focus
+  // (isTypingFocus): a select and a checkbox keep their own keys, but
+  // hold no on-screen keyboard, so they do not hold review mode's switch.
+  it("differ on a select and on inputs that take no typing", () => {
+    for (const control of [
+      element("select"),
+      element("input", "checkbox"),
+      element("input", "range"),
+    ]) {
+      expect(isTyping(control)).toBe(true);
+      expect(isTypingFocus(control)).toBe(false);
     }
   });
 });

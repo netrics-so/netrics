@@ -21,19 +21,19 @@ import {
 import type { StudioEnv } from "@/lib/studio-widgets";
 
 import { click, settle, stubLayout } from "../rail/test-dom";
-import { widgetTargetId } from "../studio-targets";
+import { widgetTargetId } from "../shared/studio-targets";
+import { orientationOf, type PreviewContext } from "@/lib/studio-preview";
+
+import { DeviceScreen } from "../shared/device-screen";
 import {
-  DeviceScreen,
   FormatPreview,
   FormatWarnings,
   availableFor,
   frameRoom,
-  orientationOf,
-  type PreviewContext,
 } from "./format-preview";
 
 // A format's device preview (ADR 0017 section 10, #283; web UI redesign,
-// stage 5, Task 12): the dashboard surface inside (`.device-screen` >
+// stage 5): the dashboard surface inside (`.device-screen` >
 // `.device-viewport`, call 28) byte for byte, the package's frame around
 // it fitted to the stage with its stand and label, the note and the
 // readability warnings as an IssueList, in English and German.

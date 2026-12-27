@@ -24,8 +24,8 @@ import {
   textWidget,
 } from "../inspector/test-studio";
 import { useAddWidgetDrag } from "../rail/use-add-widget-drag";
-import { widgetTargetId } from "../studio-targets";
-import type { CanvasOutline } from "../studio-types";
+import { widgetTargetId } from "../shared/studio-targets";
+import type { CanvasOutline } from "../shared/studio-types";
 import { renderHook } from "../test-hook";
 import {
   StudioProvider,

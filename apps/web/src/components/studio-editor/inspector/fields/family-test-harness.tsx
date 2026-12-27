@@ -2,8 +2,8 @@ import { vi } from "vitest";
 
 import type { DashboardWidget } from "@netrics/contracts";
 
-import type { StudioLoad } from "../../studio-editor";
-import { widgetTargetId } from "../../studio-targets";
+import type { StudioLoad } from "../../context/studio-load";
+import { widgetTargetId } from "../../shared/studio-targets";
 import { byRole } from "@/test/roles";
 
 import {
@@ -17,7 +17,7 @@ import {
 } from "../test-studio";
 
 /*
- * For the family tests of Task 17 (web UI redesign, stage 5): the real
+ * For the widget families' tests (web UI redesign, stage 5): the real
  * Studio on one widget, selected, on one of its tabs, and that tab's
  * panel. Each test file mocks `next/navigation` itself and stubs the
  * browser (`stubStudioBrowser`) in its beforeEach.

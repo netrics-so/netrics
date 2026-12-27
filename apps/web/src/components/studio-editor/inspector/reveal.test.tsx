@@ -6,7 +6,7 @@ import type { DashboardWidget } from "@netrics/contracts";
 
 import { studioEn } from "@/messages/studio/en";
 
-import { slideTargetId, widgetTargetId } from "../studio-targets";
+import { slideTargetId, widgetTargetId } from "../shared/studio-targets";
 import {
   ID,
   allByRole,
@@ -22,8 +22,8 @@ import {
 } from "./test-studio";
 
 /*
- * A problem's link makes its target visible before the list focuses it
- * (final review of stage 5, A-I3): a collapsed inspector or rail shows
+ * A problem's link makes its target visible before the list focuses it:
+ * a collapsed inspector or rail shows
  * again, and a preview gives way to the primary format's canvas. In the
  * real Studio at a 1,280 px laptop.
  */
@@ -73,7 +73,7 @@ function link(start: string): HTMLAnchorElement {
   return found;
 }
 
-describe("a problem's link shows its target (A-I3)", () => {
+describe("a problem's link shows its target", () => {
   it("a widget's problem from a preview: the primary format's canvas, the widget focused", async () => {
     // Two widgets on the same cells: "… overlaps another widget."
     await open([textWidget(11), textWidget(12)]);

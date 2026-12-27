@@ -30,6 +30,7 @@ import {
   type StudioSlide,
 } from "@/lib/studio-document";
 import { formatRatio } from "@/lib/studio-formats";
+import { CUSTOM_PAGES } from "@/lib/studio-limits";
 import {
   customLayoutOf,
   hiddenPlacements,
@@ -40,13 +41,10 @@ import {
 import type { UnreadableLabel } from "@/lib/studio-readability";
 import type { StudioEnv } from "@/lib/studio-widgets";
 
-import type { CanvasOutline } from "../studio-types";
+import type { CanvasOutline } from "../shared/studio-types";
 import { EditorCanvas } from "./editor-canvas";
 import { FormatWarnings } from "./format-preview";
 import { useStageFit } from "./use-stage-fit";
-
-/** The most pages a custom layout holds (the reducer refuses more). */
-const MAX_PAGES = 8;
 
 /**
  * Editing a slide in a format other than the primary (ADR 0017 section 4,
@@ -237,8 +235,8 @@ export function CustomFormatEditor({
             icon="plus"
             variant="ghost"
             label={t("addPage")}
-            disabled={pages >= MAX_PAGES}
-            disabledReason={t("pagesFull", { count: MAX_PAGES })}
+            disabled={pages >= CUSTOM_PAGES}
+            disabledReason={t("pagesFull", { count: CUSTOM_PAGES })}
             onClick={() => {
               dispatch({
                 type: "addLayoutPage",

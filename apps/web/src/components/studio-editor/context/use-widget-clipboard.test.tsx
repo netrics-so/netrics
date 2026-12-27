@@ -10,10 +10,10 @@ import { useStudioShortcuts } from "../session/use-studio-shortcuts";
 import { renderHook } from "../test-hook";
 import { useWidgetClipboard } from "./use-widget-clipboard";
 
-// The Studio's widget clipboard (web UI redesign, stage 5, Task 3): Cmd or
+// The Studio's widget clipboard (web UI redesign, stage 5): Cmd or
 // Ctrl+C, V and D on the selected widget, only where the editor allows it
 // (the primary format), leaving text fields and selected page text to the
-// browser, and pasting only what was copied. Since Task 8 the keys reach
+// browser, and pasting only what was copied. The keys reach
 // it through the Studio's shortcuts (one document listener), as here.
 
 const widget: DashboardWidget = {

@@ -18,7 +18,7 @@ import type {
   FormatPlacement,
   PickableImage,
   StudioCurrency,
-} from "../../studio-types";
+} from "../../shared/studio-types";
 import { useStudio } from "../../context/studio-context";
 import type { UnfinishedText } from "../../session/unfinished-texts";
 import { widgetFilterId } from "./widget-filter";

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardWidget } from "@netrics/contracts";
 
-import type { StudioLoad } from "../../studio-editor";
+import type { StudioLoad } from "../../context/studio-load";
 import { allByRole, byRole } from "@/test/roles";
 
 import { ID, click, stubStudioBrowser } from "../test-studio";
@@ -11,7 +11,7 @@ import { openOn, tabPanel } from "./family-test-harness";
 
 /*
  * An image widget's fields (spec "Per type"; web UI redesign, stage 5,
- * Task 17), in the real Studio, by role and name.
+ * in the real Studio, by role and name.
  */
 
 vi.mock("next/navigation", () => ({
