@@ -32,21 +32,24 @@ import { useViewerTimeZone } from "@/lib/viewer-time-zone";
  * - Labels: from every page seen, and for the `chosen` values (saved
  *   ones, not on a page) looked up once the first page is in, by
  *   searching each value's text as the Studio's input does (same route,
- *   same permission, four values at a time). The API searches by
- *   "contains" only (no exact read), so a lookup pages through the
- *   matches until it finds the value exactly or they end, at most
- *   `LOOKUP_PAGES` pages; at that bound it is unknown, not missing (a
- *   wrong mark is worse than none).
+ *   same permission, four values at a time, at most `LOOKUP_VALUES` of
+ *   them: the rest stay unknown). The API searches by "contains" only
+ *   (no exact read), so a lookup pages through the matches until it
+ *   finds the value exactly or they end, at most `LOOKUP_PAGES` pages;
+ *   at that bound it is unknown, not missing (a wrong mark is worse than
+ *   none). A lookup whose values changed (or that unmounted) reads no
+ *   further page.
  * - `inData(value)`: true when the data has it, false when a lookup
  *   answered that it does not, null while unknown (not looked up yet, a
  *   failed lookup, the bound, or after a 403, when no lookup is tried).
  * - `labelOf(value)`: its label; the value as it reads while unknown or
  *   not in the data (never its JSON); null only for a value not in the
  *   data of a filter that takes no typed values (single: the Combobox
- *   then reads `unavailableLabel`). With `typedValues` (the caller passes
- *   `createOption`) and for every value `typed` offered, a value not in
+ *   then reads `unavailableLabel`). With `typedValues`, a value not in
  *   the data is not an error: it reads its own text, and `inData` false
- *   lets the field say quietly that it is not in the data yet.
+ *   lets the field say quietly that it is not in the data yet. Only
+ *   then is `typed` returned, the caller's `createOption`: a field
+ *   cannot offer typed values without reading them as their own text.
  * - A failed read is `error`; a role that may not read the values (403)
  *   says so and `canRetry` is false (a retry cannot mend it). Typing a
  *   value by hand (`typed`) still works.
@@ -63,6 +66,8 @@ const DEBOUNCE_MS = 150;
 const LOOKUPS_AT_ONCE = 4;
 /** Pages of matches a lookup reads at most before it gives up (500 values). */
 const LOOKUP_PAGES = 5;
+/** Saved values looked up at most (ten rounds); the rest stay unknown. */
+const LOOKUP_VALUES = 40;
 
 /** A filter value as a Combobox option's value. */
 export function filterValueKey(value: unknown): string {
@@ -99,8 +104,22 @@ export type FilterValues = {
   labelOf(value: string): string | null;
   /** Whether the data has the value: true, false, or null while unknown. */
   inData(value: string): boolean | null;
-  /** The typed text as an option (`enteredValue`); null when it is none. */
-  typed(search: string): ComboboxOption | null;
+  /**
+   * With `typedValues` only: the typed text as an option (`enteredValue`),
+   * null when it is none; the Combobox's `createOption`.
+   */
+  typed?: (search: string) => ComboboxOption | null;
+};
+
+/** A field that takes typed values: `typed` is its `createOption`. */
+export type TypedFilterValues = FilterValues & {
+  typed: (search: string) => ComboboxOption | null;
+};
+
+type FilterValuesOptions = {
+  enabled?: boolean;
+  /** The chosen (saved) values, as option values: their labels are looked up. */
+  chosen?: readonly string[];
 };
 
 type Page = {
@@ -116,20 +135,28 @@ const failure = (what: Failure["what"], error: unknown): Failure => ({
   forbidden: error instanceof ApiError && error.status === 403,
 });
 
+/**
+ * The field takes typed values (`typedValues: true`): a value not in the
+ * data reads its own text, never null, and `typed` is returned for the
+ * Combobox's `createOption`.
+ */
 export function useFilterValues(
   workspaceId: string,
   filter: DashboardDataFilter,
   from: Omit<FilterValuesFrom, "filterId">,
-  options?: {
-    enabled?: boolean;
-    /** The chosen (saved) values, as option values: their labels are looked up. */
-    chosen?: readonly string[];
-    /**
-     * The field takes typed values (the caller passes `createOption`): a
-     * value not in the data reads its own text, never null.
-     */
-    typedValues?: boolean;
-  },
+  options: FilterValuesOptions & { typedValues: true },
+): TypedFilterValues;
+export function useFilterValues(
+  workspaceId: string,
+  filter: DashboardDataFilter,
+  from: Omit<FilterValuesFrom, "filterId">,
+  options?: FilterValuesOptions & { typedValues?: boolean },
+): FilterValues;
+export function useFilterValues(
+  workspaceId: string,
+  filter: DashboardDataFilter,
+  from: Omit<FilterValuesFrom, "filterId">,
+  options?: FilterValuesOptions & { typedValues?: boolean },
 ): FilterValues {
   const t = useT("data.dashboard");
   const tValues = useT("data.filterValues");
@@ -157,8 +184,6 @@ export function useFilterValues(
   );
   /** A read was refused (403): no lookup can succeed. */
   const [forbidden, setForbidden] = useState(false);
-  /** Values `typed` offered: never null, whatever the lookup says. */
-  const typedKeys = useRef(new Set<string>());
   /** The first answer (or failure) is in: lookups may start. */
   const [started, setStarted] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -261,16 +286,20 @@ export function useFilterValues(
   useEffect(() => {
     knownRef.current = { seen, looked };
   });
-  /** One value, exactly: the pages of its matches until found or ended. */
+  /**
+   * One value, exactly: the pages of its matches until found or ended,
+   * or until `alive` says the lookup is no longer wanted.
+   */
   const findValue = useCallback(
     async (
       key: string,
+      alive: () => boolean,
     ): Promise<
       | { key: string; found: true; label: string }
       | { key: string; found: false; status: "missing" | "unknown" }
     > => {
       const text = String(filterValueOfKey(key));
-      for (let at = 0; at < LOOKUP_PAGES; at++) {
+      for (let at = 0; at < LOOKUP_PAGES && alive(); at++) {
         const answer = await read(text, at * FILTER_VALUES_PAGE);
         const index = answer.values.findIndex(
           (candidate) => filterValueKey(candidate) === key,
@@ -290,15 +319,18 @@ export function useFilterValues(
   useEffect(() => {
     if (!readable || !started || forbidden) return;
     const { seen: known, looked: tried } = knownRef.current;
-    const wanted = (JSON.parse(chosenKey) as string[]).filter(
-      (key) => key !== "null" && !(key in known) && !(key in tried),
-    );
+    const wanted = (JSON.parse(chosenKey) as string[])
+      .filter((key) => key !== "null" && !(key in known) && !(key in tried))
+      .slice(0, Math.max(0, LOOKUP_VALUES - Object.keys(tried).length));
     if (wanted.length === 0) return;
     let alive = true;
+    const living = () => alive;
     const lookUp = async () => {
       for (let at = 0; at < wanted.length && alive; at += LOOKUPS_AT_ONCE) {
         const batch = wanted.slice(at, at + LOOKUPS_AT_ONCE);
-        const results = await Promise.allSettled(batch.map(findValue));
+        const results = await Promise.allSettled(
+          batch.map((key) => findValue(key, living)),
+        );
         if (!alive) return;
         const found: Record<string, string> = {};
         const notFound: Record<string, "missing" | "unknown"> = {};
@@ -400,12 +432,7 @@ export function useFilterValues(
   const labelOf = useCallback(
     (key: string): string | null => {
       if (seen[key]) return seen[key];
-      if (
-        !(key in seen) &&
-        looked[key] === "missing" &&
-        !typedValues &&
-        !typedKeys.current.has(key)
-      )
+      if (!(key in seen) && looked[key] === "missing" && !typedValues)
         return null;
       try {
         return display(filterValueOfKey(key));
@@ -431,10 +458,7 @@ export function useFilterValues(
       if (text.trim() === "") return null;
       try {
         const value = enteredValue(filter.type, text, false);
-        const key = filterValueKey(value);
-        // Offered as typed: never read as gone, whatever a lookup says.
-        typedKeys.current.add(key);
-        return { value: key, label: display(value) };
+        return { value: filterValueKey(value), label: display(value) };
       } catch {
         return null;
       }
@@ -460,6 +484,6 @@ export function useFilterValues(
     retry,
     labelOf,
     inData,
-    typed,
+    ...(typedValues ? { typed } : {}),
   };
 }

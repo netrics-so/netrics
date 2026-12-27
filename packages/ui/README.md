@@ -521,7 +521,7 @@ axe runs on the whole page with the menu open.
   ("Use “4711”"), so it is heard as an action, and once chosen the
   trigger reads the label itself. It is not one of the options "select
   all shown" ticks. A tick keeps the search and its pages. Without
-  `search` none of this applies. `labelOf` (with or without `search`)
+  `search` none of this applies but `loadError`, and passing any of it is a type error. `labelOf` (with or without `search`)
   names a chosen value the options do not hold (a saved value off the
   loaded page), or returns null when it no longer exists: a single value
   then reads `unavailableLabel` with `data-unavailable`; with `multiple`
