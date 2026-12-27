@@ -1,0 +1,174 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { WIDGET_TYPES, dataWidgetCost, type WidgetType } from "@netrics/domain";
+
+import { WIDGET_TABS } from "../widget-tabs";
+import { exclusionsGroup } from "./filter-exclusions";
+import { FAMILIES } from "./index";
+import type { Family, Group } from "./types";
+
+/*
+ * The widget families' registry: one family per widget type, and the tab
+ * table the inspector shows read from it, as the tab table was before
+ * the families were typed.
+ */
+
+/**
+ * `widget-tabs.ts`'s table before the families (at d2cb4f1e), less the
+ * Type field (the inspector's own now, first in the Data or Content tab);
+ * the position and the fit check were never in it (the Layout tab).
+ */
+const BEFORE: Record<
+  WidgetType,
+  { first: "data" | "content"; data: string[]; style: string[] }
+> = {
+  metric: { first: "data", data: ["binding", "exclusions"], style: ["style"] },
+  line: { first: "data", data: ["binding", "exclusions"], style: ["style"] },
+  bar: {
+    first: "data",
+    data: ["binding", "grouping", "exclusions"],
+    style: [],
+  },
+  table: {
+    first: "data",
+    data: ["binding", "grouping", "exclusions"],
+    style: ["style"],
+  },
+  compare: {
+    first: "data",
+    data: ["compare", "compareFormat", "exclusions", "saveMeasure"],
+    style: ["compareChange"],
+  },
+  gauge: { first: "data", data: ["goal", "exclusions"], style: ["style"] },
+  review: {
+    first: "data",
+    data: ["review", "reviewFilters", "hideReview", "exclusions"],
+    style: ["reviewStyle"],
+  },
+  status: { first: "data", data: ["sources"], style: ["showAge"] },
+  measure: { first: "data", data: ["measure"], style: ["view", "formats"] },
+  items: { first: "data", data: ["items"], style: ["itemsStyle"] },
+  rows: { first: "data", data: ["rows"], style: ["rowsStyle"] },
+  state: { first: "data", data: ["state"], style: ["stateStyle"] },
+  text: { first: "content", data: ["text"], style: ["textStyle"] },
+  clock: { first: "content", data: ["clock"], style: ["clockStyle"] },
+  countdown: {
+    first: "content",
+    data: ["countdown"],
+    style: ["countdownStyle"],
+  },
+  image: { first: "content", data: ["image"], style: ["imageStyle"] },
+};
+
+/**
+ * The data families whose binding keeps its exclusions draw them inside
+ * their binding's fields, not as the shared group.
+ */
+const EXCLUSIONS_IN_BINDING: readonly WidgetType[] = [
+  "measure",
+  "items",
+  "state",
+  "rows",
+];
+
+describe("the widget families", () => {
+  it("every WidgetType has a family", () => {
+    expect(WIDGET_TYPES).toHaveLength(16);
+    for (const type of WIDGET_TYPES) {
+      const family = FAMILIES[type];
+      expect(family, type).toBeDefined();
+      expect(["data", "content"], type).toContain(family.first);
+      expect(family.data.length, type).toBeGreaterThan(0);
+    }
+    expect(Object.keys(FAMILIES).sort()).toEqual([...WIDGET_TYPES].sort());
+  });
+
+  it("WIDGET_TABS equals today's table", () => {
+    expect(WIDGET_TABS).toEqual(BEFORE);
+  });
+
+  it("the exclusions group is in every data family's data list", () => {
+    const data = WIDGET_TYPES.filter(
+      (type) =>
+        dataWidgetCost(type) > 0 && !EXCLUSIONS_IN_BINDING.includes(type),
+    );
+    // The metric family, compare, gauge and review.
+    expect(data).toEqual([
+      "metric",
+      "line",
+      "bar",
+      "table",
+      "compare",
+      "gauge",
+      "review",
+    ]);
+    for (const type of data) {
+      const groups: readonly object[] = FAMILIES[type].data;
+      expect(
+        groups.filter((group) => group === exclusionsGroup),
+        type,
+      ).toHaveLength(1);
+    }
+    // And no other family draws it.
+    for (const type of WIDGET_TYPES.filter((type) => !data.includes(type)))
+      expect(
+        [...FAMILIES[type].data, ...FAMILIES[type].style].map(
+          (group) => group.id,
+        ),
+        type,
+      ).not.toContain("exclusions");
+  });
+
+  it("a group appears once in its family", () => {
+    for (const type of WIDGET_TYPES) {
+      const ids = [...FAMILIES[type].data, ...FAMILIES[type].style].map(
+        (group) => group.id,
+      );
+      expect(new Set(ids).size, type).toBe(ids.length);
+    }
+  });
+});
+
+/** The web app's source files, tests left out. */
+function sources(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sources(path);
+    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)
+      ? [path]
+      : [];
+  });
+}
+
+describe("a widget's options change", () => {
+  it("is dispatched in one place: its family's updateOptions", () => {
+    const root = new URL("../../../..", import.meta.url).pathname;
+    const files = sources(root);
+    // The reader sees the web app (a glob matching nothing passes nothing).
+    expect(files.length).toBeGreaterThan(500);
+    const dispatching = files
+      .filter((file) =>
+        /type:\s*"updateWidgetOptions"\s*,/.test(readFileSync(file, "utf8")),
+      )
+      .map((file) => relative(root, file));
+    expect(dispatching).toEqual([
+      "components/studio-editor/inspector/families/context.ts",
+    ]);
+  });
+});
+
+// Compile-time checks (`pnpm typecheck`): a registry missing one type, and
+// a group whose id is not a GroupId, do not compile.
+const { image: _image, ...withoutImage } = FAMILIES;
+// @ts-expect-error a registry must hold every widget type
+const missing: { [T in WidgetType]: Family<T> } = withoutImage;
+const misspelt: Group<"text"> = {
+  // @ts-expect-error a group's id is one of GroupId
+  id: "textStyel",
+  render: () => null,
+};
+void missing;
+void misspelt;
