@@ -1,0 +1,45 @@
+name: selfhost port probe
+
+# Temporary (Stage 6, Task 19c): what holds port 443 on a runner when the
+# selfhost job's Caddy cannot bind it. Removed before the pull request
+# merges.
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - name: Runner and port 443 before anything runs
+        run: |
+          set -x
+          sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports net.ipv6.bindv6only || true
+          docker version --format '{{.Server.Version}}'
+          sudo ss -Htanpu '( sport = :443 or sport = :80 )' || true
+          sudo ss -Hltnpu || true
+          systemctl list-units --type=service --state=running --no-pager --plain | head -80
+      - name: Pull as compose does, then bind 80 and 443 as Caddy does
+        run: |
+          set -x
+          caddy=caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+          postgres=postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+          docker pull -q "$caddy" & docker pull -q "$postgres" & wait
+          sudo ss -Htanpu '( sport = :443 or sport = :80 )' || true
+          if ! docker run -d --rm --name probe -p 80:80 -p 443:443 "$caddy"; then
+            echo "::error::port 80 or 443 was taken"
+            sudo ss -Htanpue '( sport = :443 or sport = :80 )' || true
+            sudo lsof -nP -i :443 || true
+            sudo ss -Hltnpu || true
+            exit 1
+          fi
+          docker rm -f probe
