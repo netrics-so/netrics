@@ -97,7 +97,8 @@ describe("InvitePage", () => {
     const html = await render();
     expect(html).toMatch(/<h1[^>]*>Acme<\/h1>/);
     expect(html).toContain("You are signed in as");
-    expect(html).toContain("bo@example.org");
+    // The address whole (a Verbatim, its break points as <wbr>).
+    expect(html.replaceAll("<wbr/>", "")).toContain("bo@example.org");
     expect(html).toMatch(/<a[^>]*href="\/"[^>]*>(<[^>]*>)*Continue</);
     expect(html).not.toContain('href="/login"');
     // The invited address stays unnamed on a closed invitation.
