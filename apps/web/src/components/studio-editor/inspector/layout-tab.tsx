@@ -12,39 +12,31 @@ import { Select } from "@netrics/ui/components/select";
 import { Switch } from "@netrics/ui/components/switch";
 
 import type { DashboardWidget } from "@netrics/contracts";
-import {
-  SCREEN_FORMATS,
-  STUDIO_MIN_WIDGET_SIZE,
-  type ScreenFormat,
-  type StudioPlacement,
-} from "@netrics/domain";
+import type { ScreenFormat } from "@netrics/domain";
 
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { StudioAction, StudioSlide } from "@/lib/studio-document";
 import { fitCheck } from "@/lib/studio-fit-check";
 import { formatRatio } from "@/lib/studio-formats";
-import { placementBlocker, type PlacementBlocker } from "@/lib/studio-grid";
-import { customLayoutOf, moveInLayout } from "@/lib/studio-layouts";
+import {
+  LAYOUT_EDGES,
+  edgeLimits,
+  edgeValue,
+  layoutBlocker,
+  layoutTextKey,
+  withEdge,
+  type LayoutEdge,
+} from "@/lib/studio-layout-edges";
+import { customLayoutOf } from "@/lib/studio-layouts";
 import type { UnreadableLabel } from "@/lib/studio-readability";
 
 import { heldNumber, useHeld } from "../session/use-held";
 
-type Edge = "column" | "row" | "width" | "height";
-
-const EDGES: readonly Edge[] = ["column", "row", "width", "height"];
-
-/** The registry key of a Layout number's held text, per widget and format. */
-export function layoutTextKey(
-  widgetId: string,
-  format: ScreenFormat,
-  edge: Edge,
-): string {
-  return `field:${widgetId}:${format}:${edge}`;
-}
+type Edge = LayoutEdge;
 
 /** Whether a registry key is a Layout number's text in `format`. */
 export function isLayoutTextIn(key: string, format: ScreenFormat): boolean {
-  return EDGES.some(
+  return LAYOUT_EDGES.some(
     (edge) => key.startsWith("field:") && key.endsWith(`:${format}:${edge}`),
   );
 }
@@ -95,29 +87,17 @@ export function LayoutTab({
     ? customLayoutOf(slide, primaryFormat, customFormat)
     : null;
   const own = custom?.placements.find((entry) => entry.id === widget.id);
-  const place: StudioPlacement = own ?? widget;
-  const { columns, rows } = SCREEN_FORMATS[format];
-  const minimum = STUDIO_MIN_WIDGET_SIZE[widget.type];
+  const place = own ?? widget;
 
-  /** Why `target` cannot be taken, or null. */
-  function refusal(target: StudioPlacement): string | null {
-    let blocker: PlacementBlocker | null;
-    if (custom) {
-      const moved = moveInLayout(custom, widget.id, widget.type, format, {
-        kind: "place",
-        placement: target,
-      });
-      blocker = moved.ok
-        ? null
-        : moved.error.kind === "blocked"
-          ? moved.error.blocker
-          : { kind: "outside" };
-    } else {
-      const others = slide.widgets.filter((other) => other.id !== widget.id);
-      blocker = placementBlocker(target, widget.type, others, format);
-      const sameSize = target.w === widget.w && target.h === widget.h;
-      if (blocker?.kind === "tooSmall" && sameSize) blocker = null;
-    }
+  /** Why the widget cannot take `edge` at `value`, or null. */
+  function refusal(edge: Edge, value: number): string | null {
+    const blocker = layoutBlocker(
+      slide,
+      widget,
+      primaryFormat,
+      customFormat,
+      withEdge(place, edge, value),
+    );
     if (!blocker) return null;
     switch (blocker.kind) {
       case "overlap":
@@ -128,41 +108,6 @@ export function LayoutTab({
         return t("tooSmall", { w: blocker.minimum.w, h: blocker.minimum.h });
     }
   }
-
-  const edges: Record<
-    Edge,
-    {
-      value: number;
-      min: number;
-      max: number;
-      apply(value: number): StudioPlacement;
-    }
-  > = {
-    column: {
-      value: place.x + 1,
-      min: 1,
-      max: columns,
-      apply: (value) => ({ ...pick(place), x: value - 1 }),
-    },
-    row: {
-      value: place.y + 1,
-      min: 1,
-      max: rows,
-      apply: (value) => ({ ...pick(place), y: value - 1 }),
-    },
-    width: {
-      value: place.w,
-      min: Math.min(minimum.w, columns),
-      max: columns,
-      apply: (value) => ({ ...pick(place), w: value }),
-    },
-    height: {
-      value: place.h,
-      min: Math.min(minimum.h, rows),
-      max: rows,
-      apply: (value) => ({ ...pick(place), h: value }),
-    },
-  };
 
   const check = fitCheck({
     widget,
@@ -191,15 +136,16 @@ export function LayoutTab({
                 widgetId={widget.id}
                 slideId={slide.id}
                 format={format}
-                {...edges[edge]}
+                value={edgeValue(place, edge)}
+                {...edgeLimits(edge, widget.type, format)}
                 // Hidden in this format: nothing to place.
                 disabled={own?.hidden ?? false}
-                refusalOf={(value) => refusal(edges[edge].apply(value))}
+                refusalOf={(value) => refusal(edge, value)}
                 onTake={(value, how) =>
                   dispatch({
                     type: "placeWidget",
                     widgetId: widget.id,
-                    placement: edges[edge].apply(value),
+                    placement: withEdge(place, edge, value),
                     ...(customFormat ? { format: customFormat } : {}),
                     // Typed digits join one undo step (#1466); each step
                     // (the arrows, +, −) is its own.
@@ -299,10 +245,6 @@ export function LayoutTab({
   );
 }
 
-function pick(place: StudioPlacement): StudioPlacement {
-  return { x: place.x, y: place.y, w: place.w, h: place.h };
-}
-
 /**
  * One of the four numbers: its text held while it is unfinished or
  * refused, its error under it.
@@ -352,8 +294,8 @@ function EdgeField({
         : heldNumber()(text, parsed),
   });
   // The error goes with the held text, not with this component: shown
-  // again after a reselection, gone once the place is free or the text
-  // is given up.
+  // again after a reselection, gone with the text once the place is free
+  // (the inspector region lets it go) or the text is given up.
   const held = number.text.trim();
   const error =
     held !== String(value) && /^\d+$/.test(held)

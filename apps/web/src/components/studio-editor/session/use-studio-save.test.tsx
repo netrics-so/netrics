@@ -10,6 +10,7 @@ import {
   initialStudioState,
   isDirty,
   type StudioAction,
+  type StudioProblem,
 } from "@/lib/studio-document";
 import type { BindableTable } from "@/lib/studio-tables";
 
@@ -25,7 +26,7 @@ import { identityOf } from "../inspector/fields/measure-formats";
 import { liveUnfinished, unfinishedTexts } from "./unfinished-texts";
 import { useStudioSave } from "./use-studio-save";
 
-// The Studio's session (web UI redesign, stage 5, Task 3): save, save as a
+// The Studio's session (web UI redesign, stage 5): save, save as a
 // copy, load the saved version and discard, pinned on the hook before the
 // bar is rebuilt. The requests are held back or refused by the test; the
 // questions are answered by it.
@@ -158,6 +159,9 @@ let next = 1000;
 const reducer = createStudioReducer(() => ID(next++));
 const actions: StudioAction[] = [];
 
+/** The draft's problems as the Studio would find them (none by default). */
+let draftProblems: StudioProblem[] = [];
+
 /** The editor's state around the hook, as `StudioEditor` keeps it. */
 function useEditor() {
   const [state, apply] = useReducer(reducer, dashboard, (initial) =>
@@ -173,7 +177,7 @@ function useEditor() {
     workspaceId: WS,
     state,
     dispatch,
-    problems: [],
+    problems: draftProblems,
     unfinished,
     catalog: { models: [] },
     tableCatalog: { tables },
@@ -197,6 +201,7 @@ const mount = () =>
   });
 
 beforeEach(() => {
+  draftProblems = [];
   actions.length = 0;
   asked.questions.length = 0;
   notices.titles.length = 0;
@@ -312,7 +317,7 @@ describe("useStudioSave", () => {
 
   for (const request of ["save", "saveAsCopy"] as const)
     for (const earlier of ["unreachable", "server"] as const)
-      it(`a confirmed personal-field refusal clears an earlier ${earlier === "unreachable" ? "Could not reach netrics" : "server refusal"} banner (${request}, Task 8 re-review N1)`, async () => {
+      it(`a confirmed personal-field refusal clears an earlier ${earlier === "unreachable" ? "Could not reach netrics" : "server refusal"} banner (${request})`, async () => {
         const view = await edited();
         const first =
           earlier === "unreachable"
@@ -340,7 +345,7 @@ describe("useStudioSave", () => {
         expect(view.current().session.conflict).toBe(false);
       });
 
-  it("a confirmed personal-field refusal of the copy leaves an earlier conflict standing (Task 8 re-review N1)", async () => {
+  it("a confirmed personal-field refusal of the copy leaves an earlier conflict standing", async () => {
     const view = await edited();
     api.saveDashboard.mockRejectedValue(new ApiError(409, "version_conflict"));
     await view.run(() => view.current().session.save());
@@ -429,7 +434,20 @@ describe("useStudioSave", () => {
     expect(api.saveDashboard).toHaveBeenCalledOnce();
   });
 
-  describe("unfinished texts and formula drafts (inventory 12, review A-I3)", () => {
+  for (const request of ["save", "saveAsCopy"] as const)
+    it(`${request} refuses while the draft has a problem, says so and sends nothing`, async () => {
+      draftProblems = [
+        { slideId: null, widgetId: null, message: "Enter a name." },
+      ];
+      const view = await edited();
+      await view.run(() => view.current().session[request]());
+      expect(api.saveDashboard).not.toHaveBeenCalled();
+      expect(api.createDashboard).not.toHaveBeenCalled();
+      expect(router.push).not.toHaveBeenCalled();
+      expect(view.current().session.refused).toEqual({ kind: "problems" });
+    });
+
+  describe("unfinished texts and formula drafts (inventory 12)", () => {
     const formula = {
       key: formulaDraftKey(rows),
       widgetId: rows.id,
@@ -472,7 +490,7 @@ describe("useStudioSave", () => {
         });
   });
 
-  it("a partial currency code in a rows column refuses Save through the registry (the DOM check removed; Task 16)", async () => {
+  it("a partial currency code in a rows column refuses Save through the registry (the DOM check removed)", async () => {
     const view = await edited();
     await view.run(() =>
       view.current().dispatch({
@@ -530,7 +548,7 @@ describe("useStudioSave", () => {
     expect(api.saveDashboard).toHaveBeenCalledOnce();
   });
 
-  describe("the conflict banner's own buttons (review A-I1)", () => {
+  describe("the conflict banner's own buttons", () => {
     /** A conflict on the renamed draft: the second Save answered 409. */
     async function inConflict() {
       const view = await edited();
@@ -604,7 +622,7 @@ describe("useStudioSave", () => {
     });
   });
 
-  describe("the focus after an answer (final review A-I4)", () => {
+  describe("the focus after an answer", () => {
     it("Load theirs: its banner goes, the focus goes to the heading", async () => {
       const view = await edited();
       api.saveDashboard.mockRejectedValue(
@@ -663,7 +681,7 @@ describe("useStudioSave", () => {
     });
   });
 
-  it("Try again keeps the banner until the answer, then clears it (review B-I3)", async () => {
+  it("Try again keeps the banner until the answer, then clears it", async () => {
     const view = await edited();
     api.saveDashboard.mockRejectedValue(new TypeError("Failed to fetch"));
     await view.run(() => view.current().session.save());
@@ -683,7 +701,7 @@ describe("useStudioSave", () => {
     expect(view.current().session.saving).toBe(false);
   });
 
-  it("saves nothing clean or offline, as Save's reasons say (review A-M3)", async () => {
+  it("saves nothing clean or offline, as Save's reasons say", async () => {
     hook = await mount();
     await hook.run(() => hook!.current().session.save());
     expect(api.saveDashboard).not.toHaveBeenCalled();

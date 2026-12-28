@@ -118,12 +118,21 @@ export function CustomFormatEditor({
   const locale = useLocale();
   const room = useRef<HTMLDivElement>(null);
   const addPageId = useId();
-  /** The page another slide is opened on, once it shows (`showOnOtherSlide`). */
+  /**
+   * The page another slide is opened on, once it shows
+   * (`showOnOtherSlide`). Asked for the next slide shown only: any other
+   * slide shown first (the selection refused while a save runs, then
+   * another slide chosen) drops it, so a later visit starts on the first
+   * page as usual.
+   */
   const pendingPage = useRef<{ slideId: string; page: number } | null>(null);
+  const shownSlide = useRef(slide.id);
   useEffect(() => {
+    if (shownSlide.current === slide.id) return;
+    shownSlide.current = slide.id;
     const pending = pendingPage.current;
-    if (!pending || pending.slideId !== slide.id) return;
     pendingPage.current = null;
+    if (pending?.slideId !== slide.id) return;
     // After the stage's own reset to the first page, in the same commit.
     queueMicrotask(() => onPage(pending.page));
   }, [slide.id, onPage]);

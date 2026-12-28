@@ -3,6 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import { widgetTypeName } from "@/lib/studio-document";
+import {
+  heldLayoutTextFree,
+  parseLayoutTextKey,
+} from "@/lib/studio-layout-edges";
 import { slideTitle } from "@/lib/studio-widgets";
 
 import { useStudio } from "../context/studio-context";
@@ -60,6 +64,36 @@ export function InspectorRegion() {
     for (const item of unfinished.items)
       if (isLayoutTextIn(item.key, before)) unfinished.clear(item.key);
   }, [edited, unfinished]);
+  // A Layout number is held only for its refusal (another widget in the
+  // way, the grid's edge): once the draft lets the widget take it (the
+  // other widget moved), nothing refuses it and nothing is left to say,
+  // so the text goes and holds Save up no longer. Its field, mounted or
+  // not, shows the widget's place again; taking the number is the
+  // person's own step.
+  const customFormat = format.customFormat;
+  useEffect(() => {
+    for (const item of unfinished.items) {
+      const key = parseLayoutTextKey(item.key);
+      if (!key || key.format !== edited) continue;
+      const slide = draft.slides.find((entry) =>
+        entry.widgets.some((widget) => widget.id === key.widgetId),
+      );
+      const widget = slide?.widgets.find((entry) => entry.id === key.widgetId);
+      if (
+        slide &&
+        widget &&
+        heldLayoutTextFree(
+          slide,
+          widget,
+          primaryFormat,
+          customFormat,
+          key.edge,
+          item.text,
+        )
+      )
+        unfinished.clear(item.key);
+    }
+  }, [draft, edited, primaryFormat, customFormat, unfinished]);
   // The Dashboard tab's held texts (an emptied Name, a colour not yet a
   // colour, a duration that is no number) never change the draft: a
   // change of the value from elsewhere (Undo, Redo, Load theirs, a
