@@ -203,15 +203,23 @@ export function SlideTab({
             value={scope}
             onChange={(next) => {
               const kept = Object.entries(next);
-              // The one filter whose value changed: a range's typed end
-              // joins its keystrokes; a choice is a step of its own.
+              // The one filter whose value changed while it stays ticked:
+              // a range's typed end joins its keystrokes. A tick or an
+              // untick, and any other choice, is a step of its own.
               const changed = filters.filter(
                 (filter) =>
-                  JSON.stringify(next[filter.id] ?? null) !==
-                  JSON.stringify(scope[filter.id] ?? null),
+                  filter.id in next &&
+                  filter.id in scope &&
+                  JSON.stringify(next[filter.id]) !==
+                    JSON.stringify(scope[filter.id]),
               );
+              const membership =
+                Object.keys(next).length !== Object.keys(scope).length ||
+                Object.keys(next).some((id) => !(id in scope));
               const step =
-                changed.length === 1 ? filterValueStep(changed[0]!) : undefined;
+                !membership && changed.length === 1
+                  ? filterValueStep(changed[0]!)
+                  : undefined;
               setTicked({
                 slideId: slide.id,
                 scope: Object.fromEntries(

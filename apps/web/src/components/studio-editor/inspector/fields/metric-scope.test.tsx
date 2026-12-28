@@ -6,6 +6,7 @@ import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
 
 import { click as press } from "@/test/interact";
 import { isAnyLayerOpen } from "@netrics/ui/lib/layer-stack";
+import type { CompareWidget } from "@/lib/studio-inspector";
 import { allByRole, byRole, queryByRole } from "@/test/roles";
 
 import { widgetTargetId } from "../../shared/studio-targets";
@@ -20,6 +21,7 @@ import {
   testLoad,
   chooseOption,
   focusOn,
+  mountDraft,
   textWidget,
   type as typeText,
   undoAll,
@@ -34,6 +36,8 @@ import {
  * from the add menu or by a type change is named in the action that
  * makes it.
  */
+
+import { CompareDataFields } from "./compare-fields";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -322,6 +326,67 @@ describe("a new data widget is named by its scope in the action that makes it (#
   });
 });
 
+describe("a new data widget is made at once; its name follows into its step (#1466)", () => {
+  const rail = () =>
+    document.querySelector<HTMLElement>('[data-testid="studio-rail"]')!;
+  const onCanvas = () =>
+    document.querySelectorAll('[id^="studio-widget-"]').length;
+
+  it("from the add menu: shown before the read answers; one Undo takes it away with its name", async () => {
+    await open([]);
+    await press(byRole("button", "Add metric", rail()));
+    // Added, selected, unnamed while the read is held.
+    expect(onCanvas()).toBe(1);
+    expect(queryByRole("combobox", "Metric", inspector())).not.toBeNull();
+    expect(defaultLabel()).toBe("Sessions");
+    await reads[0]!.answer(3);
+    expect(defaultLabel()).toBe("Sessions · All apps");
+    expect(await undoAll()).toBe(1);
+    expect(queryByRole("combobox", "Metric", inspector())).toBeNull();
+  });
+
+  it("two presses while the read is held add two widgets, one step each", async () => {
+    await open([]);
+    await press(byRole("button", "Add metric", rail()));
+    await press(byRole("button", "Add metric", rail()));
+    const bar = document.querySelector<HTMLElement>(
+      '[data-testid="studio-bar"]',
+    )!;
+    // Both there at once, before any read answers.
+    expect(onCanvas()).toBe(2);
+    expect(byRole("button", "Undo", bar).hasAttribute("disabled")).toBe(false);
+    for (const read of reads) await read.answer(3);
+    expect(await undoAll()).toBe(2);
+  });
+
+  it("by a type change: shown at once; a title and a Style edit made while the read is held survive its answer", async () => {
+    await open([textWidget(11)]);
+    await select(ID(11));
+    await click(byRole("combobox", "Type", inspector()));
+    await click(byRole("option", /^Metric/));
+    await settle(20);
+    // The new type shows while its resources are read.
+    expect(byRole("combobox", "Type", inspector()).textContent).toContain(
+      "Metric",
+    );
+    const title = byRole("textbox", /^Title/, inspector());
+    await focusOn(title);
+    await typeText(title, "Shop");
+    await click(byRole("tab", /^Style/, inspector()));
+    await click(byRole("switch", "Sparkline", inspector()));
+    await reads[0]!.answer(3);
+    expect(
+      (byRole("textbox", /^Title/, inspector()) as HTMLInputElement).value,
+    ).toBe("Shop");
+    expect(
+      byRole("switch", "Sparkline", inspector()).getAttribute("aria-checked"),
+    ).toBe("false");
+    expect(defaultLabel()).toBe("Sessions · All apps");
+    // The change (with its name), the title, the switch.
+    expect(await undoAll()).toBe(3);
+  });
+});
+
 describe("one Undo per action in the compare editor (#1466)", () => {
   const compare = {
     type: "compare",
@@ -367,5 +432,32 @@ describe("one Undo per action in the compare editor (#1466)", () => {
     await typeText(label, "p");
     await typeText(label, "per");
     expect(await undoAll()).toBe(4);
+  });
+
+  it("the bottom's name, read after its pick, is written to the bottom", async () => {
+    const draft = await mountDraft(
+      testDashboard([{ id: ID(2), widgets: [compare] }]),
+      (state, dispatch) => (
+        <CompareDataFields
+          widget={state.draft.slides[0]!.widgets[0] as CompareWidget}
+          metrics={[sessions, orders, visits]}
+          workspaceId={ID(3)}
+          dispatch={dispatch}
+        />
+      ),
+    );
+    unmount = draft.unmount;
+    await chooseOption(
+      byRole("combobox", "Metric", byRole("group", "Bottom")),
+      /^Orders/,
+    );
+    await reads[0]!.answer(3);
+    const widget = draft.state().draft.slides[0]!.widgets[0] as CompareWidget;
+    expect(widget.denominator).toMatchObject({
+      metricKey: "orders",
+      allResourcesName: "All apps",
+    });
+    expect(widget.allResourcesName).toBeNull();
+    expect(draft.steps()).toBe(1);
   });
 });

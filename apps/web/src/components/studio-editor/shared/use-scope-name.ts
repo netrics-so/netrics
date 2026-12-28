@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import type {
   MetricResourcesResponse,
@@ -14,6 +14,7 @@ import {
 
 import { listMetricResources } from "@/lib/api";
 import { useLocale } from "@/lib/i18n/client";
+import type { StudioAction } from "@/lib/studio-document";
 import { findMetric, metricIdOf } from "@/lib/studio-inspector";
 import { useTrackEdit } from "@/lib/studio-pending";
 import { hasResources, type TileResources } from "@/lib/tile-resource";
@@ -23,10 +24,10 @@ import { useOptionListReader } from "./use-option-list";
 /*
  * The name of a data widget's scope (#194, #208): a widget of all of its
  * metric's resources is named by them ("Downloads · All apps"), in the
- * Studio's language, once the resources are read. Written in the action
- * that binds the metric (a new widget, a type change) or, when the read
- * answers after a pick, into the pick's own undo step (`nameScope`).
- * Never by an effect.
+ * Studio's language, once the resources are read: in the action that
+ * binds the metric when the session has read them, else, once they are
+ * read, into that action's own undo step (`nameScope`). Never by an
+ * effect, and never holding the action back.
  */
 
 /**
@@ -133,62 +134,100 @@ export function scopeNameFor(
   return allResourcesName(known.noun, known.resources.length, locale);
 }
 
+/** A binding of a widget to name: the widget itself, or its denominator. */
+type Side = { binding: Binding; side?: "denominator" };
+
+/** The metric bindings of a widget (a compare has two). */
+function sidesOf(widget: unknown): Side[] {
+  const own = widget as Partial<Binding> & { denominator?: Binding };
+  const sides: Side[] = [];
+  if (
+    typeof own.connectionId === "string" &&
+    typeof own.metricKey === "string" &&
+    own.dimensions &&
+    own.allResourcesName !== undefined
+  )
+    sides.push({ binding: own as Binding });
+  if (own.denominator)
+    sides.push({ binding: own.denominator, side: "denominator" });
+  return sides;
+}
+
 /**
- * Names a widget about to be made (from the add menu, by a type change)
- * by its scope, in the same action that makes it: its metric's resources
- * are read first (at once when the session has them; Save waits, at most
- * `SCOPE_WAIT_MS`, then the widget is made without the name).
+ * Names a widget made from the add menu or by a type change by its
+ * scope. `named` before it is made, at once, with what the session has
+ * read; `later` after it is made, for what is still to be read: each
+ * answer is a `nameScope` into the step that made it (nothing when the
+ * widget no longer shows that metric). The widget is never held back for
+ * a read; Save waits for one at most `SCOPE_WAIT_MS`.
  */
-export function useNewWidgetScope(
+export function useScopeNaming(
   workspaceId: string | undefined,
   metrics: readonly WorkspaceMetric[],
-): <W extends { type: string }>(widget: W) => Promise<W> {
+  dispatch: (action: StudioAction) => void,
+): {
+  named<W>(widget: W): W;
+  later(widgetId: string, widget: unknown): void;
+} {
   const reader = useResourcesReader(workspaceId ?? "");
   const track = useTrackEdit();
   const locale = useLocale();
-  return async <W extends { type: string }>(widget: W): Promise<W> => {
-    if (!workspaceId) return widget;
-    const own = widget as unknown as Partial<Binding> & {
-      denominator?: Binding;
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
     };
-    const sides: { binding: Binding; side: "own" | "denominator" }[] = [];
-    if (
-      typeof own.connectionId === "string" &&
-      typeof own.metricKey === "string" &&
-      own.dimensions &&
-      own.allResourcesName !== undefined
-    )
-      sides.push({ binding: own as Binding, side: "own" });
-    if (own.denominator)
-      sides.push({ binding: own.denominator, side: "denominator" });
-    const named = await Promise.all(
-      sides.map(async ({ binding, side }) => {
-        const metric = findMetric(metrics, binding);
-        if (!metric || !hasResources(metric)) return null;
-        if (binding.allResourcesName !== null) return null;
-        const peeked = reader.peek(metric);
-        const known =
-          peeked !== undefined
-            ? peeked
-            : await track(within(reader.read(metric), SCOPE_WAIT_MS, null));
-        const name = scopeNameFor(binding, known, locale);
-        return name === null ? null : { side, name };
-      }),
-    );
-    let result = widget as W & Partial<Binding> & { denominator?: Binding };
-    for (const entry of named) {
-      if (!entry) continue;
-      result =
-        entry.side === "own"
-          ? { ...result, allResourcesName: entry.name }
-          : {
+  }, []);
+  const toName = ({ binding }: Side) => {
+    const metric = findMetric(metrics, binding);
+    return workspaceId &&
+      metric &&
+      hasResources(metric) &&
+      binding.allResourcesName === null &&
+      binding.dimensions[RESOURCE_DIMENSION] === undefined
+      ? metric
+      : null;
+  };
+  return {
+    named<W>(widget: W): W {
+      let result = widget as W & Partial<Binding> & { denominator?: Binding };
+      for (const side of sidesOf(widget)) {
+        const metric = toName(side);
+        if (!metric) continue;
+        const name = scopeNameFor(
+          side.binding,
+          reader.peek(metric) ?? null,
+          locale,
+        );
+        if (name === null) continue;
+        result = side.side
+          ? {
               ...result,
-              denominator: {
-                ...result.denominator!,
-                allResourcesName: entry.name,
-              },
-            };
-    }
-    return result;
+              denominator: { ...result.denominator!, allResourcesName: name },
+            }
+          : { ...result, allResourcesName: name };
+      }
+      return result;
+    },
+    later(widgetId, widget) {
+      for (const side of sidesOf(widget)) {
+        const metric = toName(side);
+        if (!metric || reader.peek(metric) !== undefined) continue;
+        const read = reader.read(metric).then((known) => {
+          const name = scopeNameFor(side.binding, known, locale);
+          if (name === null || !shown.current) return;
+          dispatch({
+            type: "nameScope",
+            widgetId,
+            ...(side.side ? { side: side.side } : {}),
+            connectionId: metric.connectionId,
+            metricKey: metric.key,
+            name,
+          });
+        });
+        void track(within(read, SCOPE_WAIT_MS, undefined), () => shown.current);
+      }
+    },
   };
 }

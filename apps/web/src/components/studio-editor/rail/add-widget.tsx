@@ -140,7 +140,7 @@ export function AddWidget(
   // Goals that could not be loaded are not "no goals yet" (spec "States").
   const goalsError = useDegradableCatalog("goals")?.loadError ?? null;
   const drag = useAddWidgetDrag(props);
-  const { dialog, prepare, sameSlide, proposedMappings } = drag;
+  const { dialog, prepare, adding, sameSlide, proposedMappings } = drag;
 
   const choices: Choice[] = WIDGET_TYPES.map((type) => {
     const made = newWidget(type, {
@@ -171,7 +171,14 @@ export function AddWidget(
     void (async () => {
       const widget = await prepare(made.widget, () => sameSlide(target));
       if (!widget || !sameSlide(target)) return;
-      dispatch({ type: "addWidget", widget, ...mappings });
+      const add = adding(widget);
+      dispatch({
+        type: "addWidget",
+        id: add.id,
+        widget: add.widget,
+        ...mappings,
+      });
+      add.named();
     })();
   }
 

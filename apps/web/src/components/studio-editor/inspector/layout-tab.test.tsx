@@ -178,7 +178,7 @@ describe("the Layout tab", () => {
     );
   });
 
-  it('"Hide in this format" is a removal: one setWidgetHidden and the notice with Undo ', async () => {
+  it('"Hide in this format" is a removal: one setWidgetHidden and the notice with Undo', async () => {
     const widget = textWidget(11);
     const custom = toSlideLayout(
       "9x16",

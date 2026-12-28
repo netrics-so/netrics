@@ -1126,7 +1126,7 @@ href={back} /></IconButton>`. The child brings no content; the icon,
   accessible description; a `disabledReason` takes that line while it
   is disabled.
 
-### For the Studio's bar (stage 5, Task 8)
+### For the Studio's bar
 
 - `IconButton`'s and `Button`'s `shortcut` ("⌘Z", "Ctrl+Z"; null before
   hydration) is shown after the label in a tooltip as a `Kbd` (a
@@ -1134,7 +1134,7 @@ href={back} /></IconButton>`. The child brings no content; the icon,
 - A ghost `Button` with `tone="danger"` is a destructive action beside a
   quiet one ("Delete widget" beside "Done"): the danger colour with a
   danger-tinted hover, as a menu's danger row; `data-tone`.
-- `Button`'s `description` ("Arrange 9:16 by hand", stage 5, Task 12)
+- `Button`'s `description` ("Arrange 9:16 by hand")
   says what it does in a few words: a tooltip on hover and keyboard
   focus while it is enabled (with the `Kbd` of its `shortcut`, if any),
   and its accessible description, so the words are never in the tooltip
@@ -1151,7 +1151,7 @@ href={back} /></IconButton>`. The child brings no content; the icon,
   menu, Popover or Select is open: a page's document shortcuts rest
   while one is, so no key acts behind it.
 
-### For the Studio's rail (stage 5, Task 10)
+### For the Studio's rail
 
 - `DropdownMenuContent`'s `anchor` (a ref) places a menu that something
   else than its trigger opened, such as a row's context menu key
@@ -1160,7 +1160,7 @@ href={back} /></IconButton>`. The child brings no content; the icon,
   opens it, and gives it back to the control that had it when the
   trigger cannot take it.
 
-### For the Studio's Play (stage 5, Task 19)
+### For the Studio's Play
 
 - `PortalContainer` (`#lib/portal-container`, `value`: an element or
   null) tells every `Tooltip` under it, and a disabled control's reason
@@ -1723,7 +1723,7 @@ anchors with `aria-disabled`.
 live region) and `actions` at the end. It wraps instead of cutting long
 labels; nothing in it has a fixed width.
 
-`ScrollRow` (stage 5, Task 18) keeps a row of controls on one line,
+`ScrollRow` keeps a row of controls on one line,
 for `filters` that must not wrap (the dashboard filter bar's buttons):
 what does not fit scrolls sideways with the Tabs' fade on each edge that
 hides more, and a control that gets the keyboard focus is scrolled whole

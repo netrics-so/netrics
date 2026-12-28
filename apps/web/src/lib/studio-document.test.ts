@@ -450,7 +450,7 @@ describe("studio document reducer", () => {
         expect(scopeOf(state)).toBe("All apps");
       });
 
-      it("is dropped once the widget shows another metric, one resource, a name, or is gone", () => {
+      it("leaves the draft alone once it shows another metric, one resource, a name, or no widget", () => {
         const picked = run(
           initialStudioState(dashboard(), "en"),
           pick("orders"),
@@ -470,8 +470,46 @@ describe("studio document reducer", () => {
           }),
           run(picked, { type: "deleteWidget", widgetId: ID(11) }),
         ];
-        for (const state of after)
-          expect(run(state, named("orders"))).toBe(state);
+        for (const state of after) {
+          const late = run(state, named("orders"));
+          expect(late.draft).toBe(state.draft);
+          expect(late.revision).toBe(state.revision);
+        }
+      });
+
+      it("a pick undone before the name came gets it on Redo", () => {
+        const undone = run(
+          initialStudioState(dashboard(), "en"),
+          pick("orders"),
+          { type: "undo" },
+        );
+        const late = run(undone, named("orders"));
+        expect(scopeOf(late)).toBeNull();
+        const redone = run(late, { type: "redo" });
+        expect(bound(redone).metricKey).toBe("orders");
+        expect(scopeOf(redone)).toBe("All apps");
+      });
+
+      it("leaves a step equal to the saved version as saved", () => {
+        // Saved showing the metric unnamed (its resources changed since):
+        // an Undo back to it still reads as clean.
+        const start = initialStudioState(
+          dashboard({
+            slides: [
+              {
+                ...dashboard().slides[0]!,
+                widgets: [{ ...metric, metricKey: "orders" }],
+              },
+            ],
+          }),
+          "en",
+        );
+        const edited = run(start, title("Shop", false));
+        const late = run(edited, named("orders"));
+        expect(scopeOf(late)).toBe("All apps");
+        const back = run(late, { type: "undo" });
+        expect(scopeOf(back)).toBeNull();
+        expect(isDirty(back)).toBe(false);
       });
 
       it("names a compare widget's bottom (its denominator) only", () => {

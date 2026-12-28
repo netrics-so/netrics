@@ -295,7 +295,13 @@ export type StudioAction =
    * table, #947) join the filters as they are, in the same step, and only
    * when the widget is placed (#1022).
    */
-  | { type: "addWidget"; widget: NewWidget; addMappings?: AddedMapping[] }
+  | {
+      type: "addWidget";
+      widget: NewWidget;
+      addMappings?: AddedMapping[];
+      /** Its id, chosen by the caller (to name its scope later). */
+      id?: string;
+    }
   /**
    * `dataFilters`: the shared filters as the change leaves them (the
    * mappings proposed for a table the widget now reads), applied in the
@@ -410,6 +416,8 @@ export type StudioAction =
       widget: NewWidget;
       placement: StudioPlacement;
       addMappings?: AddedMapping[];
+      /** Its id, chosen by the caller (to name its scope later). */
+      id?: string;
     }
   /** A typing field lost the focus: the typing run ends. */
   | { type: "endTyping" }
@@ -1216,6 +1224,11 @@ function nameScope(
   }));
 }
 
+/** A new widget's id given by the caller, unless the draft has it already. */
+function givenId(document: StudioDocument, id: string | undefined) {
+  return id && !findWidget(document, id) ? id : null;
+}
+
 /** The typing run an action's edit joins, or null for a step of its own. */
 function typingRun(
   action: { step?: EditStep },
@@ -1540,16 +1553,33 @@ function studioReducerOf(newId: () => string) {
       case "endTyping":
         return state;
       case "nameScope": {
+        // Every step that shows the picked metric unnamed gets the name:
+        // the draft, and the history on both sides, so Undo and Redo of
+        // later edits keep it, Redo of a pick undone before the answer
+        // brings it, and Undo of the pick (the metric before it) takes it
+        // away. A step equal to the saved version stays as saved, so an
+        // Undo back to it still reads as clean.
+        const saved = savedDocument(state.saved);
+        const name = (document: StudioDocument) =>
+          documentsEqual(document, saved)
+            ? document
+            : nameScope(document, action);
         const named = nameScope(draft, action);
-        if (named === draft) return state;
-        // Every step that shows the picked metric unnamed gets the name
-        // too, so Undo and Redo of later edits keep it, and Undo of the
-        // pick (the metric before it) takes it away.
+        const past = state.past.map(name);
+        const future = state.future.map(name);
+        const same = (a: StudioDocument[], b: StudioDocument[]) =>
+          a.every((document, at) => document === b[at]);
+        if (
+          named === draft &&
+          same(past, state.past) &&
+          same(future, state.future)
+        )
+          return state;
         return {
           ...state,
           draft: named,
-          past: state.past.map((document) => nameScope(document, action)),
-          future: state.future.map((document) => nameScope(document, action)),
+          past: same(past, state.past) ? state.past : past,
+          future: same(future, state.future) ? state.future : future,
         };
       }
       case "rename":
@@ -1709,7 +1739,7 @@ function studioReducerOf(newId: () => string) {
         )!;
         const widget = {
           ...action.widget,
-          id: newId(),
+          id: givenId(draft, action.id) ?? newId(),
           ...placement,
         } as DashboardWidget;
         return announce(
@@ -2253,7 +2283,10 @@ function insertWidget(
   }
   const widget = {
     ...source,
-    id: newId(),
+    id:
+      (action.type === "addWidgetAt"
+        ? givenId(state.draft, action.id)
+        : null) ?? newId(),
     ...placement,
   } as DashboardWidget;
   const target = slide;

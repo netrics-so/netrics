@@ -1,5 +1,7 @@
 "use client";
 import { useRowsWidgetConsent } from "../shared/use-rows-consent";
+import { useScopeNaming } from "../shared/use-scope-name";
+import { randomUuid } from "@/lib/uuid";
 import { addedMappings, type AddedMapping } from "@/lib/studio-tables";
 import { useEffect, useRef, type PointerEvent } from "react";
 import type { Goal, WorkspaceMetric } from "@netrics/contracts";
@@ -104,14 +106,26 @@ export function useAddWidgetDrag({
   const stage = useStageHandle();
   // A rows widget is added only after the confirmation of the personal
   // fields it shows, which the server checks first (#948 review); cancel
-  // adds nothing. A data widget comes named by its metric's scope.
+  // adds nothing.
   const { prepare, dialog } = useRowsWidgetConsent(
     workspaceId,
     document.settings.dataFilters ?? [],
     tables,
     models,
-    metrics,
   );
+  // A data widget is named by its metric's scope: in the action that adds
+  // it when the session has read the resources, else into that step once
+  // read. The add never waits for it.
+  const naming = useScopeNaming(workspaceId, metrics, dispatch);
+  /** The add of `widget`, named as far as known, with its own id. */
+  const adding = <W>(widget: W) => {
+    const id = randomUuid();
+    return {
+      id,
+      widget: naming.named(widget),
+      named: () => naming.later(id, widget),
+    };
+  };
   /** A drag ends with a click on the button: that click adds nothing. */
   const suppressClick = useRef(false);
   // The slide an addition was asked for (#948 review): when another slide
@@ -234,18 +248,22 @@ export function useAddWidgetDrag({
     void (async () => {
       const widget = await prepare(current.widget, () => sameSlide(target));
       if (!widget || !sameSlide(target)) return;
+      const add = adding(widget);
       dispatch({
         type: "addWidgetAt",
-        widget,
+        id: add.id,
+        widget: add.widget,
         placement,
         ...(current.addMappings ? { addMappings: current.addMappings } : {}),
       });
+      add.named();
     })();
   }
 
   return {
     dialog,
     prepare,
+    adding,
     sameSlide,
     proposedMappings,
     suppressClick,

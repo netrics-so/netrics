@@ -5,6 +5,7 @@ import type { DashboardWidget, WorkspaceImage } from "@netrics/contracts";
 import type { DashboardDataFilter } from "@netrics/domain";
 
 import { studioEn } from "@/messages/studio/en";
+import { click as pressOnly } from "@/test/interact";
 
 import {
   ID,
@@ -306,5 +307,48 @@ describe("the Slide tab's background chosen (#1466)", () => {
     );
     await choose(t.logo);
     expect(await undoAll()).toBe(2);
+  });
+});
+
+describe("a scope's tick is a choice (#1466)", () => {
+  const range = (id: string, name: string): DashboardDataFilter =>
+    ({
+      id,
+      name,
+      type: "integer",
+      mode: "range",
+      mappings: [],
+      defaultValue: null,
+    }) as DashboardDataFilter;
+
+  it("an end typed joins; each untick is its own step, also without a focus move", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard(
+        [
+          {
+            id: ID(2),
+            scope: {
+              score: { kind: "range", from: 1, to: null },
+              rank: { kind: "range", from: 2, to: null },
+            },
+          },
+        ],
+        {
+          settings: {
+            ...testDashboard([]).settings,
+            dataFilters: [range("score", "Score"), range("rank", "Rank")],
+          },
+        },
+      ),
+    ));
+    const score = allByRole("textbox", "From", inspector())[0]!;
+    await focusOn(score);
+    await type(score, "5");
+    await type(score, "50");
+    // A click that does not take the focus (Safari's on a checkbox): the
+    // focus stays in From, and still each untick is a step.
+    await pressOnly(byRole("checkbox", "Rank", inspector()));
+    await pressOnly(byRole("checkbox", "Score", inspector()));
+    expect(await undoAll()).toBe(3);
   });
 });

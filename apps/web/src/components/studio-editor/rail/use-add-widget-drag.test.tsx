@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PointerEvent, ReactNode } from "react";
 
-import type { DashboardWidget } from "@netrics/contracts";
+import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
 
 import {
   initialStudioState,
@@ -173,10 +173,66 @@ describe("useAddWidgetDrag", () => {
     expect(actions).toEqual([
       {
         type: "addWidgetAt",
+        // Its own id, so its scope's name can follow into its step.
+        id: expect.any(String),
         widget: newText,
         placement: shown.placement,
       },
     ]);
+  });
+
+  it("a metric widget dropped is added at once, though its resources are still read (#1466)", async () => {
+    // A read that never answers: the drop does not wait for it.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    );
+    const metric = {
+      connectionId: ID(9),
+      connectionName: "Shop",
+      key: "sessions",
+      name: "Sessions",
+      description: "",
+      kind: "delta",
+      unit: "count",
+      granularity: "day",
+      dimensions: ["resource"],
+      aggregations: ["sum"],
+      better: "higher",
+      role: "primary",
+    } as unknown as WorkspaceMetric;
+    const newMetric = {
+      type: "metric",
+      title: null,
+      connectionId: ID(9),
+      metricKey: "sessions",
+      aggregation: "sum",
+      period: "last_7_days",
+      dimensions: {},
+      displayCurrency: null,
+      resourceName: null,
+      allResourcesName: null,
+      options: { showSparkline: true, showChange: true },
+    } as NewWidget;
+    const view = await renderHook(
+      useAddWidgetDrag,
+      { ...props, metrics: [metric], workspaceId: ID(3) },
+      { wrap },
+    );
+    hook = view;
+    await view.run(() =>
+      view.current().onPointerDown(pointer(5, 700), "metric", newMetric),
+    );
+    await view.run(() => view.current().onPointerMove(pointer(1100, 600)));
+    await view.run(() => view.current().onPointerEnd(pointer(1100, 600), true));
+    expect(actions).toEqual([
+      expect.objectContaining({
+        type: "addWidgetAt",
+        id: expect.any(String),
+        widget: newMetric,
+      }),
+    ]);
+    vi.unstubAllGlobals();
   });
 
   it("a press that does not travel is a click: no outline, nothing added by the drag", async () => {

@@ -26,6 +26,9 @@ import { FIELD_BOX } from "./input";
  */
 export type ColorFieldTextChange = (text: string, value: string | null) => void;
 
+/** Where a colour came from: the text, or the picker. */
+export type ColorFieldChange = "typed" | "picked";
+
 /**
  * The text: kept by the field (leave `text` out; `onTextChange` still
  * reports it), or by the page (`text` with `onTextChange`), which can then
@@ -33,9 +36,6 @@ export type ColorFieldTextChange = (text: string, value: string | null) => void;
  * also when that colour equals `value`. A new, different `value` replaces
  * the text either way.
  */
-/** Where a colour came from: the text, or the picker. */
-export type ColorFieldChange = "typed" | "picked";
-
 type TextProps =
   | { text: string; onTextChange: ColorFieldTextChange }
   | { text?: undefined; onTextChange?: ColorFieldTextChange };

@@ -1,10 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
-import type {
-  PublishedModelCatalog,
-  WorkspaceMetric,
-} from "@netrics/contracts";
+import type { PublishedModelCatalog } from "@netrics/contracts";
 import type {
   DashboardDataFilter,
   Locale,
@@ -38,8 +35,6 @@ import {
   type BindableTable,
 } from "@/lib/studio-tables";
 import type { PreparationVersion } from "@/lib/use-preparation-versions";
-
-import { useNewWidgetScope } from "./use-scope-name";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
 
@@ -92,17 +87,14 @@ export function usePersonalConfirmation(
  * confirmation and the catalogue name the personal fields it shows; those
  * are asked for, and confirming adds exactly them (`personalFields`).
  * `prepare` answers the widget to make, or null when cancelled; any other
- * widget as it is, named by its metric's scope (`useNewWidgetScope`, with
- * the workspace's `metrics`) in the same action that makes it.
+ * widget as it is.
  */
 export function useRowsWidgetConsent(
   workspaceId: string | undefined,
   filters: readonly DashboardDataFilter[],
   tables: readonly BindableTable[],
   models: readonly CatalogModel[],
-  metrics: readonly WorkspaceMetric[] = [],
 ) {
-  const named = useNewWidgetScope(workspaceId, metrics);
   const { confirm, dialog } = usePersonalConfirmation();
   const track = useTrackEdit();
   const check = async <W extends { type: string }>(
@@ -138,7 +130,7 @@ export function useRowsWidgetConsent(
     isCurrent: () => boolean = () => true,
   ): Promise<W | null> =>
     widget.type !== "rows"
-      ? named(widget)
+      ? Promise.resolve(widget)
       : // Moot (another slide, a newer choice): no longer pending.
         track(check(widget, isCurrent), isCurrent);
   return { prepare, dialog };
