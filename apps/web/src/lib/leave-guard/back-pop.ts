@@ -95,11 +95,19 @@ export function onHistoryPop() {
   // Back from the sentinel onto the base: the same URL. The sentinel
   // goes back at once, so a further Back while the question is open
   // only steps off it again.
-  const href = memory.sentinel.href;
+  const { href, token } = memory.sentinel;
   memory.sentinel = null;
   const target = innermostDirty();
-  if (!target) return;
   memory.guardsOwnPop = true;
+  if (!target) {
+    // Nothing is unsaved any more, but the extra entry was not retired
+    // yet: a guard turns clean as the page renders and retires it in an
+    // effect after that render, and the Back came between the two. It
+    // was dead already, so on past the base as from a retired one, not
+    // a press that shows nothing.
+    pastTwins(token)();
+    return;
+  }
   if (target.depth === 0 && aboveHome(target)) {
     // Back from a state of the page above where its work began (a tab, a
     // clean flyout): on to the state below, which loses nothing, guarded
