@@ -399,7 +399,12 @@ const inStrings = (pattern, message) => [
 function tokenRestrictions() {
   const colour =
     "Use a colour token (bg-surface, text-ink-muted, border-line, bg-ok-tint, … from @netrics/ui tokens.css), not a raw colour value (ADR 0033).";
-  const hex = String.raw`#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})(?![0-9a-z_-])`;
+  // A hex colour, not a link's fragment that spells one ("#add",
+  // "/sources#fade"): never after a path, query or word (`\x2f` is "/",
+  // which a selector's regex cannot hold), and never as a link's target
+  // or a hash (`linkTarget`).
+  const hex = String.raw`(?<![\w\x2f?=&.#%~-])#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})(?![0-9a-z_-])`;
+  const linkTarget = String.raw`:not(JSXAttribute[name.name=/^(href|to)$/] > Literal):not(Property[key.name=/^(href|to|hash)$/] > Literal)`;
   const fn = String.raw`\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(`;
   const utilities =
     "bg|text|border(?:-[trblxyse])?|ring(?:-offset)?|outline|fill|stroke|decoration|accent|caret|divide|from|via|to|placeholder";
@@ -408,7 +413,18 @@ function tokenRestrictions() {
   const styleColour =
     "/^(color|background|backgroundColor|border(Top|Right|Bottom|Left)?Color|borderColor|outlineColor|caretColor|accentColor|textDecorationColor|fill|stroke|boxShadow)$/";
   return [
-    ...inStrings(`/${hex}|${fn}/i`, colour),
+    ...inStrings(`/${fn}/i`, colour),
+    { selector: `Literal[value=/${hex}/i]${linkTarget}`, message: colour },
+    // A template part after an expression (`/sources/${id}#add`) holds
+    // a fragment when it starts with "#".
+    {
+      selector: `TemplateElement:first-child[value.raw=/${hex}/i]`,
+      message: colour,
+    },
+    {
+      selector: `TemplateElement:not(:first-child)[value.raw=/(?<!^)${hex}/i]`,
+      message: colour,
+    },
     ...inStrings(`/${arbitraryColour}/i`, colour),
     {
       selector: `JSXAttribute[name.name='style'] Property[key.name=${styleColour}] > Literal:not([value=/^(var\\(|(${keywords})$)/i])`,

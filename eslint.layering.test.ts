@@ -362,6 +362,36 @@ describe("tokens only, outside the dashboard surfaces", () => {
       ).toEqual([]);
   });
 
+  // A link's fragment can spell a hex colour ("#add", "#fade"): it is
+  // not one where only a fragment can stand, after a path or query, or as
+  // a link's target or a hash.
+  it.each([
+    'export const A = () => <a href="#add">Add</a>;\n',
+    'export const A = () => <Link href="/sources#add" to="#fade" />;\n',
+    'export const a = "/workspaces/w/sources?tab=sync#bad";\n',
+    "export const a = `/sources/${1}#add`;\n",
+    'export const a = { hash: "#cafe", href: "#bed" };\n',
+    'export const a = new URL("https://example.com/a#dead");\n',
+  ])("takes the fragment in %s for no colour", async (source) => {
+    expect(
+      await tokenErrors("apps/web/src/components/shell/x.tsx", source),
+    ).toEqual([]);
+  });
+
+  it.each([
+    'export const a = "#add";\n',
+    'export const a = "border-[#fade] p-2";\n',
+    'export const a = "1px solid #bad";\n',
+    'export const a = "linear-gradient(#cafe,#fff)";\n',
+    'export const A = () => <p title="#add" />;\n',
+    "export const a = `bg-[#add] ${1}`;\n",
+    "export const a = `${1} border-[#fade]`;\n",
+  ])("still takes the colour in %s for one", async (source) => {
+    expect(
+      await tokenErrors("apps/web/src/components/shell/x.tsx", source),
+    ).toEqual([expect.stringContaining("colour token")]);
+  });
+
   it.each([
     ['export const a = "min-[800px]:grid";\n', "breakpoint token"],
     ['export const a = "p-2 max-[1100px]:hidden";\n', "breakpoint token"],

@@ -6,6 +6,8 @@
   "type": "module",
   "imports": {
     "#components/*.test": null,
+    "#components/*.test.ts": null,
+    "#components/*.test.tsx": null,
     "#components/*": {
       "types": [
         "./src/components/*.tsx",
@@ -14,6 +16,8 @@
       "default": "./src/components/*"
     },
     "#lib/*.test": null,
+    "#lib/*.test.ts": null,
+    "#lib/*.test.tsx": null,
     "#lib/*": {
       "types": [
         "./src/lib/*.tsx",
@@ -25,6 +29,8 @@
   "exports": {
     "./styles.css": "./src/styles/styles.css",
     "./components/*.test": null,
+    "./components/*.test.ts": null,
+    "./components/*.test.tsx": null,
     "./components/field-message": null,
     "./components/input-code": null,
     "./components/pane-divider": null,
@@ -37,6 +43,8 @@
       "default": "./src/components/*"
     },
     "./lib/*.test": null,
+    "./lib/*.test.ts": null,
+    "./lib/*.test.tsx": null,
     "./lib/*": {
       "types": [
         "./src/lib/*.tsx",
@@ -46,7 +54,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -p .",
     "brand:generate": "node scripts/generate-brand.ts"
   },
   "dependencies": {
