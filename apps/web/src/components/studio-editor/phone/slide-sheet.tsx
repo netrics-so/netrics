@@ -7,6 +7,7 @@ import { STUDIO_LIMITS, isDataWidgetType } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { Icon } from "@netrics/ui/components/icon";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { Input } from "@netrics/ui/components/input";
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
 
@@ -66,15 +67,9 @@ function WidgetTitle({ widget }: { widget: DashboardWidget }) {
         />
       </Field>
       {preview?.warning ? (
-        <p
-          role="status"
-          className="m-0 flex min-w-0 items-start gap-2 text-[13px] leading-5 text-warn-ink"
-        >
-          <span className="flex h-5 shrink-0 items-center">
-            <Icon name="warning" size={16} />
-          </span>
-          <span className="min-w-0 break-words">{preview.warning}</span>
-        </p>
+        <InlineMessage tone="warn" live="status">
+          {preview.warning}
+        </InlineMessage>
       ) : null}
     </div>
   );
@@ -124,9 +119,7 @@ export function SlideSheet({
           {slideTab(slide, index)}
           <InspectorSection title={t("widgetTitles")}>
             {slide.widgets.length === 0 ? (
-              <p className="m-0 text-[13px] leading-5 text-ink-muted">
-                {t("noWidgets")}
-              </p>
+              <InlineMessage tone="muted">{t("noWidgets")}</InlineMessage>
             ) : (
               slide.widgets.map((widget) => (
                 <WidgetTitle key={widget.id} widget={widget} />

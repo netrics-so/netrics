@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineMessage } from "@netrics/ui/components/inline-message";
+
 import { useT } from "@/lib/i18n/client";
 
 import { RowsFields } from "../fields/rows-source";
@@ -33,9 +35,7 @@ function RowsData({ ctx }: { ctx: FamilyContext<"rows"> }) {
  */
 function RowsStyleLine() {
   const t = useT("studio.fields.rows");
-  return (
-    <p className="m-0 text-[13px] leading-5 text-ink-muted">{t("styleHere")}</p>
-  );
+  return <InlineMessage tone="muted">{t("styleHere")}</InlineMessage>;
 }
 
 /**

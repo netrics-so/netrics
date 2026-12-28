@@ -2,7 +2,7 @@
 
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
-import { Icon } from "@netrics/ui/components/icon";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { Select } from "@netrics/ui/components/select";
 import { Switch } from "@netrics/ui/components/switch";
@@ -281,17 +281,13 @@ export function HideReview({
           below. The status stays in the accessibility tree while empty
           (out of the layout, not hidden), so its text is announced when it
           arrives (the package's live-line pattern). */}
-      <p role="status" className="text-[13px] text-ink-muted empty:absolute">
+      <InlineMessage tone="muted" live="status">
         {hidden ? t("hidden") : null}
-      </p>
+      </InlineMessage>
       {outcome?.kind === "error" ? (
-        <p
-          role="alert"
-          className="flex items-start gap-1.5 text-xs leading-4 font-[540] text-bad"
-        >
-          <Icon name="error" size={14} className="mt-px shrink-0" />
-          <span className="min-w-0">{outcome.text}</span>
-        </p>
+        <InlineMessage tone="bad" live="alert">
+          {outcome.text}
+        </InlineMessage>
       ) : null}
       {confirmation.dialog}
     </div>

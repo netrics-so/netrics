@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@netrics/ui/components/button";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import type { ReactElement } from "react";
 
 import { useT } from "@/lib/i18n/client";
@@ -29,16 +30,16 @@ export function PinStatus({
   const words = useListWords();
   if (pin === "loading")
     return (
-      <p role="status" className="m-0 text-[13px] leading-5 text-ink-muted">
+      <InlineMessage tone="muted" live="status">
         {t("table.pinLoading", { version: version! })}
-      </p>
+      </InlineMessage>
     );
   if (pin !== "failed") return null;
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
-      <p role="alert" className="m-0 text-[13px] leading-5 text-bad">
+      <InlineMessage tone="bad" live="alert">
         {t("table.pinFailed", { version: version! })}
-      </p>
+      </InlineMessage>
       <Button size="small" variant="secondary" onClick={onRetry}>
         {words("versions").retry}
       </Button>

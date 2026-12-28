@@ -2,6 +2,7 @@
 
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
 import { NumberField } from "@netrics/ui/components/number-field";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
@@ -339,13 +340,13 @@ export function RowsFields({
           {...(connections ? { connections } : {})}
         />
       ) : null}
-      <p className="m-0 text-[13px] leading-5 text-ink-muted">
+      <InlineMessage tone="muted">
         {kind === "model"
           ? t("sourceHelpModel")
           : kind === "prepared"
             ? t("sourceHelpPrepared")
             : t("sourceHelpTable")}
-      </p>
+      </InlineMessage>
       {tableRef && preparationId !== undefined ? (
         <TableVersionField
           latest={listed?.schemaVersion}
@@ -359,8 +360,8 @@ export function RowsFields({
         />
       ) : null}
       {tableRef ? (
-        <p className="m-0 text-[13px] leading-5">
-          <TextLink href={`/workspaces/${workspaceId}/data`}>
+        <p className="m-0 flex">
+          <TextLink size="small" href={`/workspaces/${workspaceId}/data`}>
             {dashboardT("table.editData")}
           </TextLink>
         </p>
@@ -508,18 +509,15 @@ export function RowsFields({
           {confirmedNames.length > 0 || toConfirm.length > 0 ? (
             <InspectorSection title={t("personal")}>
               {confirmedNames.length > 0 ? (
-                <p
-                  role="status"
-                  className="m-0 text-[13px] leading-5 text-ink-muted"
-                >
+                <InlineMessage tone="muted" live="status">
                   {t("personalShown", { names: confirmedNames.join(", ") })}
-                </p>
+                </InlineMessage>
               ) : null}
               {toConfirm.length > 0 ? (
                 <>
-                  <p className="m-0 text-[13px] leading-5 text-ink-muted">
+                  <InlineMessage tone="muted">
                     {t("personalPending", { names: toConfirm.join(", ") })}
-                  </p>
+                  </InlineMessage>
                   <div>
                     <Button
                       size="small"

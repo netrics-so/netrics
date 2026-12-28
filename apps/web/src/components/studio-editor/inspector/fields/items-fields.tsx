@@ -2,6 +2,7 @@
 
 import { Combobox } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { NumberField } from "@netrics/ui/components/number-field";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { Select } from "@netrics/ui/components/select";
@@ -93,12 +94,12 @@ export function ModelField({
           }}
         />
       </Field>
-      <p className="m-0 text-[13px] leading-5 text-ink-muted">
+      <InlineMessage tone="muted">
         {data("publishedOnly")}{" "}
         <TextLink href={`/workspaces/${workspaceId}/data`}>
           {data("editModels")}
         </TextLink>
-      </p>
+      </InlineMessage>
     </>
   );
 }
@@ -151,7 +152,7 @@ export function ItemsDataFields({
   const subtitle = widget.binding.subtitleDimensionId;
   return (
     <>
-      <p className="m-0 text-[13px] leading-5 text-ink-muted">{t("help")}</p>
+      <InlineMessage tone="muted">{t("help")}</InlineMessage>
       <ModelField
         label={t("model")}
         value={widget.binding.modelId}

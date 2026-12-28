@@ -3,16 +3,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { WIDGET_TYPES, type WidgetType } from "@netrics/domain";
+import { AddTile } from "@netrics/ui/components/add-tile";
 import { Disclosure } from "@netrics/ui/components/disclosure";
-import { Icon } from "@netrics/ui/components/icon";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@netrics/ui/components/popover";
 import { PopoverItem } from "@netrics/ui/components/popover-list";
-import { cn } from "@netrics/ui/lib/cn";
-import { DisabledReason } from "@netrics/ui/lib/disabled-reason-tooltip";
 
 import { useLocale, useT } from "@/lib/i18n/client";
 import { addWidgetBlocker, widgetTypeName } from "@/lib/studio-document";
@@ -23,21 +21,6 @@ import {
   useAddWidgetDrag,
   type AddWidgetMenuProps,
 } from "./use-add-widget-drag";
-
-/** A tile of the palette, and the compact rail's Add widget button. */
-const TILE = cn(
-  "flex h-14 w-full min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-small border border-line-soft bg-surface px-1 text-center text-xs leading-[14px] font-medium text-ink outline-none select-none",
-  "not-aria-disabled:hover:bg-fill focus-visible:focus-ring aria-disabled:cursor-not-allowed aria-disabled:opacity-45",
-);
-
-/** The words under a tile's icon: two lines at most, never sideways. */
-function TileText({ children }: { children: string }) {
-  return (
-    <span className="line-clamp-2 max-w-full break-words hyphens-auto">
-      {children}
-    </span>
-  );
-}
 
 type Choice = {
   type: WidgetType;
@@ -60,36 +43,31 @@ function Tile({
   onAdd: () => void;
   drag: ReturnType<typeof useAddWidgetDrag>;
 }) {
-  const reasonId = useId();
   const { made, reason, type } = choice;
+  // A blocked tile takes no press, key or pointer down (AddTile).
   return (
-    <DisabledReason reason={reason ?? undefined} reasonId={reasonId}>
-      <button
-        type="button"
-        aria-label={label}
-        aria-disabled={reason !== null || undefined}
-        aria-describedby={reason !== null ? reasonId : undefined}
-        className={cn(TILE, "touch-none")}
-        onPointerDown={(event) => {
-          if ("widget" in made)
-            drag.onPointerDown(event, type, made.widget, made.filters);
-        }}
-        onPointerMove={drag.onPointerMove}
-        onPointerUp={(event) => drag.onPointerEnd(event, true)}
-        onPointerCancel={(event) => drag.onPointerEnd(event, false)}
-        onClick={() => {
-          // A drag ends with a click on the tile: that click adds nothing.
-          if (drag.suppressClick.current) {
-            drag.suppressClick.current = false;
-            return;
-          }
-          onAdd();
-        }}
-      >
-        <Icon name={`widget-${type}`} size={18} />
-        <TileText>{name}</TileText>
-      </button>
-    </DisabledReason>
+    <AddTile
+      icon={`widget-${type}`}
+      label={name}
+      aria-label={label}
+      {...(reason !== null ? { disabledReason: reason } : {})}
+      draggable
+      onPointerDown={(event) => {
+        if ("widget" in made)
+          drag.onPointerDown(event, type, made.widget, made.filters);
+      }}
+      onPointerMove={drag.onPointerMove}
+      onPointerUp={(event) => drag.onPointerEnd(event, true)}
+      onPointerCancel={(event) => drag.onPointerEnd(event, false)}
+      onSelect={() => {
+        // A drag ends with a click on the tile: that click adds nothing.
+        if (drag.suppressClick.current) {
+          drag.suppressClick.current = false;
+          return;
+        }
+        onAdd();
+      }}
+    />
   );
 }
 
@@ -236,21 +214,15 @@ export function AddWidget(
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger
             render={
-              <button
-                type="button"
-                // As high as its words need: "Widget hinzufügen" takes
-                // two whole lines in the 88 px rail.
-                className={cn(TILE, "h-auto min-h-14 py-2 text-[11px]")}
-              >
-                <Icon name="plus" size={18} />
-                <span className="max-w-full break-words">{t("add")}</span>
-              </button>
+              // As high as its words need: "Widget hinzufügen" takes two
+              // whole lines in the 88 px rail.
+              <AddTile size="small" icon="plus" label={t("add")} />
             }
           />
           <PopoverContent side="right" align="end" aria-label={t("group")}>
             <div className="flex flex-col gap-px">
               {choices.map((choice) => (
-                <ListRow
+                <AddMenuRow
                   key={choice.type}
                   choice={choice}
                   label={label(choice.type)}
@@ -270,7 +242,7 @@ export function AddWidget(
 }
 
 /** A row of the popover's list: icon, name, the reason under a blocked one. */
-function ListRow({
+function AddMenuRow({
   choice,
   label,
   name,

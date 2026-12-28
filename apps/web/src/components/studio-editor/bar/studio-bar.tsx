@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { BarTitle } from "@netrics/ui/components/bar-title";
 import { Button } from "@netrics/ui/components/button";
 import {
   DropdownMenu,
@@ -11,16 +12,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@netrics/ui/components/dropdown-menu";
-import { Icon } from "@netrics/ui/components/icon";
-import {
-  IconButton,
-  iconButtonClasses,
-} from "@netrics/ui/components/icon-button";
+import { IconButton } from "@netrics/ui/components/icon-button";
 import { Popover, PopoverContent } from "@netrics/ui/components/popover";
 import { useStageFrameLayout } from "@netrics/ui/components/stage-frame";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import { Tooltip } from "@netrics/ui/components/tooltip";
-import { Truncate } from "@netrics/ui/components/truncate";
 import { BREAKPOINTS } from "@netrics/ui/lib/breakpoints";
 
 import { ShowOnScreensFlyout } from "@/components/build/show-on-screens-flyout";
@@ -191,22 +187,18 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
       >
         <Link href={back}>{t("back")}</Link>
       </Button>
-      <Tooltip content={t("back")}>
-        <Link
-          href={back}
-          aria-label={t("back")}
-          className={iconButtonClasses("ghost", "narrow:hidden")}
-        >
-          <Icon name="chevron-left" size={18} />
-        </Link>
-      </Tooltip>
-      <h1
-        ref={heading}
-        tabIndex={-1}
-        className="m-0 flex min-w-16 shrink text-[15px] leading-6 font-semibold tracking-[-0.005em] text-ink outline-none"
+      <IconButton
+        asChild
+        variant="ghost"
+        icon="chevron-left"
+        label={t("back")}
+        className="narrow:hidden"
       >
-        <Truncate>{name}</Truncate>
-      </h1>
+        <Link href={back} />
+      </IconButton>
+      <BarTitle ref={heading} tabIndex={-1} className="min-w-16 shrink">
+        {name}
+      </BarTitle>
       <StatusChip
         tone={CHIP[chip].tone}
         busy={CHIP[chip].busy}

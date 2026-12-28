@@ -9,8 +9,8 @@ import {
   DropdownMenuTrigger,
 } from "@netrics/ui/components/dropdown-menu";
 import { Field } from "@netrics/ui/components/field";
-import { Icon } from "@netrics/ui/components/icon";
 import { IconButton } from "@netrics/ui/components/icon-button";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { Input } from "@netrics/ui/components/input";
 import { InspectorPanel } from "@netrics/ui/components/inspector-panel";
 import { FOCUSABLE, focusables } from "@netrics/ui/lib/focusable";
@@ -285,15 +285,9 @@ export function WidgetInspector({
                 />
               </Field>
               {preview?.warning ? (
-                <p
-                  role="status"
-                  className="m-0 flex min-w-0 items-start gap-2 text-[13px] leading-5 text-warn-ink"
-                >
-                  <span className="flex h-5 shrink-0 items-center">
-                    <Icon name="warning" size={16} />
-                  </span>
-                  <span className="min-w-0 break-words">{preview.warning}</span>
-                </p>
+                <InlineMessage tone="warn" live="status">
+                  {preview.warning}
+                </InlineMessage>
               ) : null}
             </div>
             <TabsList aria-label={t("tabsLabel")}>
@@ -351,9 +345,7 @@ export function WidgetInspector({
               {family.style.length > 0 ? (
                 <Groups groups={family.style} ctx={ctx} />
               ) : (
-                <p className="m-0 text-[13px] leading-5 text-ink-muted">
-                  {t("noStyle")}
-                </p>
+                <InlineMessage tone="muted">{t("noStyle")}</InlineMessage>
               )}
             </div>
           </TabsContent>

@@ -42,6 +42,30 @@ export function useRowLabel(): (input: SlideRowFacts) => string {
     });
 }
 
+/**
+ * "1 Sales, 20 s, Hidden, slide 1 of 5": review mode's row name. It
+ * starts with the words the row shows, in their order (the number, the
+ * title, the seconds, each mark), so the name holds what a person sees
+ * (WCAG 2.5.3); its place in the list follows.
+ */
+export function useReviewRowLabel(): (input: SlideRowFacts) => string {
+  const locale = useLocale();
+  const t = useT("studio.rail");
+  const review = useT("studio.review");
+  return ({ slide, index, count, seconds, problems, cutOff }) =>
+    review("rowLabel", {
+      words: [
+        `${index + 1} ${slideTitle(slide, index, locale)}`,
+        t("seconds", { seconds }),
+        ...(slide.enabled ? [] : [t("hidden")]),
+        ...(problems ? [t("check")] : []),
+        ...(cutOff > 0 ? [t("cutOff", { count: cutOff })] : []),
+      ].join(", "),
+      number: index + 1,
+      count,
+    });
+}
+
 /** A row's seconds and its marks: Hidden, Check, cut off. */
 export function SlideRowMarks({
   slide,

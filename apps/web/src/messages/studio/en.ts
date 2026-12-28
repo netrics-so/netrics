@@ -1084,6 +1084,8 @@ export const studioEn = {
       preview: "Preview",
       slides: "Slides",
       editSlide: "Edit slide {number}",
+      /** A row's name: its visible words first ("1 Sales, 20 s, Hidden"), then its place. */
+      rowLabel: "{words}, slide {number} of {count}",
       sheetTitle: "Slide {number}",
       sheetText: "Changes go into your draft. Save keeps them.",
       widgetTitles: "Widget titles",

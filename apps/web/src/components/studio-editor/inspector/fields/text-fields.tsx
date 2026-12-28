@@ -1,6 +1,7 @@
 "use client";
 
 import { Field } from "@netrics/ui/components/field";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { Textarea } from "@netrics/ui/components/textarea";
 
@@ -148,9 +149,9 @@ export function TextPreview({
           ),
         )}
       </div>
-      <p id={helpId} className="text-[13px] text-ink-muted">
+      <InlineMessage tone="muted" id={helpId}>
         {t("textHelp")}
-      </p>
+      </InlineMessage>
     </div>
   );
 }
