@@ -286,3 +286,176 @@ describe("PairingForm", () => {
     ).toBe("ACDE-FGHJ");
   });
 });
+
+/*
+ * The name suggestion never lands under the person's typing: the lookup
+ * that suggests "Apple TV" may answer late, while the Name field has the
+ * focus or after it was edited. Seen as a row named "Apple TVLobby TV"
+ * (#1392): the suggestion filled the focused, empty field and the typed
+ * name went after it.
+ */
+describe("PairingForm: the name suggestion and the person's typing", () => {
+  /** A promise with its resolve in reach. */
+  function held<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((yes) => {
+      resolve = yes;
+    });
+    return { promise, resolve };
+  }
+  const setValue = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )!.set!;
+  /** Types `text` at the end of the field, one key at a time, as a keyboard does. */
+  async function typeInto(input: HTMLInputElement, text: string) {
+    for (const key of text)
+      await act(async () => {
+        setValue.call(input, input.value + key);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+  }
+  async function clear(input: HTMLInputElement) {
+    await act(async () => {
+      setValue.call(input, "");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+  const answer = { pairing: { platform: "tvos" } };
+
+  for (const [locale, catalog] of [
+    ["en", workspaceEn],
+    ["de", workspaceDe],
+  ] as const) {
+    const t = catalog.devices.pairing;
+    const suggestion = catalog.devices.platforms.tvos;
+
+    it(`${locale}: the lookup answers while the Name has the focus; the typed name is exactly what was typed`, async () => {
+      const lookup = held<unknown>();
+      lookupPairing.mockReturnValueOnce(lookup.promise);
+      ({ unmount } = await mountI18n(<Form initialCode="ACDE-FGHJ" />, locale));
+      await settle();
+      const name = field(t.name) as HTMLInputElement;
+      await act(async () => name.focus());
+      await act(async () => lookup.resolve(answer));
+      await settle();
+      // Shown as the placeholder only, not put under the caret.
+      expect.soft(name.value).toBe("");
+      expect.soft(name.placeholder).toBe(suggestion);
+      await typeInto(name, "Lobby TV");
+      expect(name.value).toBe("Lobby TV");
+      approveDevice.mockResolvedValue({
+        device: { id: "s1", name: "Lobby TV" },
+      });
+      await act(async () =>
+        document.querySelector<HTMLFormElement>("form")!.requestSubmit(),
+      );
+      expect(approveDevice.mock.calls[0]![1]).toMatchObject({
+        name: "Lobby TV",
+      });
+    });
+
+    it(`${locale}: typing begun before the lookup answers stays exactly as typed`, async () => {
+      const lookup = held<unknown>();
+      lookupPairing.mockReturnValueOnce(lookup.promise);
+      ({ unmount } = await mountI18n(<Form initialCode="ACDE-FGHJ" />, locale));
+      await settle();
+      const name = field(t.name) as HTMLInputElement;
+      await act(async () => name.focus());
+      await typeInto(name, "Lob");
+      await act(async () => lookup.resolve(answer));
+      await settle();
+      await typeInto(name, "by TV");
+      expect(name.value).toBe("Lobby TV");
+    });
+
+    // The answer is handled before the field takes the focus, but React
+    // renders it only after: the decision must hold at that render, not
+    // only when the answer came (a click into the field, or a fill that
+    // focuses and selects, between the two).
+    it(`${locale}: an answer handled just before the Name takes the focus, rendered after it, stays out of the field`, async () => {
+      const lookup = held<unknown>();
+      lookupPairing.mockReturnValueOnce(lookup.promise);
+      ({ unmount } = await mountI18n(<Form initialCode="ACDE-FGHJ" />, locale));
+      await settle();
+      const name = field(t.name) as HTMLInputElement;
+      // Outside act: the answer's handler runs, its render waits.
+      lookup.resolve(answer);
+      for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+      expect(name.value).toBe("");
+      name.focus();
+      // Now the render.
+      await act(async () => {});
+      await settle();
+      expect.soft(name.value).toBe("");
+      expect.soft(name.placeholder).toBe(suggestion);
+      await typeInto(name, "Lobby TV");
+      expect(name.value).toBe("Lobby TV");
+    });
+
+    it(`${locale}: an untouched, empty Name without the focus gets the suggestion`, async () => {
+      ({ unmount } = await mountI18n(<Form initialCode="ACDE-FGHJ" />, locale));
+      await settle();
+      expect((field(t.name) as HTMLInputElement).value).toBe(suggestion);
+    });
+
+    it(`${locale}: an untouched Name that had the focus when the answer came gets it once it loses the focus`, async () => {
+      const lookup = held<unknown>();
+      lookupPairing.mockReturnValueOnce(lookup.promise);
+      ({ unmount } = await mountI18n(<Form initialCode="ACDE-FGHJ" />, locale));
+      await settle();
+      const name = field(t.name) as HTMLInputElement;
+      await act(async () => name.focus());
+      await act(async () => lookup.resolve(answer));
+      await settle();
+      expect(name.value).toBe("");
+      await act(async () => name.blur());
+      expect(name.value).toBe(suggestion);
+    });
+
+    it(`${locale}: a Name cleared while it has the focus stays empty, also after it loses the focus; Pair screen sends the suggestion`, async () => {
+      ({ unmount } = await mountI18n(<Form initialCode="ACDE-FGHJ" />, locale));
+      await settle();
+      const name = field(t.name) as HTMLInputElement;
+      expect(name.value).toBe(suggestion);
+      await act(async () => name.focus());
+      await clear(name);
+      await settle();
+      expect(name.value).toBe("");
+      await act(async () => name.blur());
+      expect(name.value).toBe("");
+      expect(name.placeholder).toBe(suggestion);
+      approveDevice.mockResolvedValue({
+        device: { id: "s1", name: suggestion },
+      });
+      await act(async () =>
+        document.querySelector<HTMLFormElement>("form")!.requestSubmit(),
+      );
+      expect(approveDevice.mock.calls[0]![1]).toMatchObject({
+        name: suggestion,
+      });
+    });
+
+    it(`${locale}: a second lookup's answer does not overwrite an edited name`, async () => {
+      ({ unmount } = await mountI18n(<Form />, locale));
+      await settle();
+      const code = field(t.code) as HTMLInputElement;
+      const name = field(t.name) as HTMLInputElement;
+      await typeInto(code, "ACDEFGHJ");
+      await settle();
+      expect(name.value).toBe(suggestion);
+      await act(async () => name.focus());
+      await clear(name);
+      await typeInto(name, "Lobby TV");
+      await act(async () => name.blur());
+      lookupPairing.mockResolvedValue({ pairing: { platform: "ipados" } });
+      await act(async () => code.focus());
+      await clear(code);
+      await typeInto(code, "ACDEFGHK");
+      await settle();
+      expect(lookupPairing).toHaveBeenCalledTimes(2);
+      expect(name.placeholder).toBe(catalog.devices.platforms.ipados);
+      expect(name.value).toBe("Lobby TV");
+    });
+  }
+});

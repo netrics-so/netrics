@@ -19,6 +19,11 @@ import {
   signUpThroughPage,
 } from "./support/entry.ts";
 import { hydrated } from "./support/hydrated.ts";
+import {
+  createAccountAndJoin,
+  expectInWorkspace,
+  openInvitation,
+} from "./support/invitation.ts";
 import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { ownerUrl } from "./support/owner-db.ts";
@@ -26,8 +31,10 @@ import {
   pairInWorkspace,
   pairingLabels,
   pendingPairing,
+  platformName,
 } from "./support/pairing.ts";
 import { gotoReady } from "./support/ready.ts";
+import { inviteMember } from "./support/team.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import {
   expectNoA11yViolations,
@@ -399,6 +406,66 @@ test("a source, a dashboard and a paired kiosk (the pairing helper) turn all thr
   await expect(card(page, locale)).toHaveCount(0);
 });
 
+// The pairing step above failed now and then in CI with the new screen
+// named "Apple TVLobby TV" (#1392): the form looks the code up and puts
+// the platform's name into an untouched Name, and an answer that came
+// while the person was already in the field went under the caret, so
+// the typed name followed it. Forced here as a person meets it: the
+// lookup's answer is held until the Name has the focus, then the name is
+// typed. The suggestion shows as the placeholder and the name is exactly
+// what was typed.
+test("a name typed after the code's suggestion arrives in the focused Name is exactly the typed name", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = pairingLabels(locale);
+  const account = newAccount(locale);
+  const { workspaceId } = await createAccount(page, locale, account, {
+    workspace: "Lookup",
+  });
+  await signInThroughPage(page, locale, account);
+  const pending = await pendingPairing(page);
+  let release: () => void = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/v1/device-pairings/lookup", async (route) => {
+    await released;
+    await route.continue();
+  });
+  try {
+    await page.goto(`/workspaces/${workspaceId}/screens?pair=1`);
+    const flyout = page.getByRole("dialog", { name: t.flyoutTitle });
+    const code = flyout.getByLabel(t.code, { exact: true });
+    await hydrated(code);
+    const asked = page.waitForRequest("**/v1/device-pairings/lookup");
+    await code.fill(pending.code);
+    await asked;
+    const name = flyout.getByLabel(t.name, { exact: true });
+    await name.click();
+    await expect(name).toBeFocused();
+    release();
+    await expect(name).toHaveAttribute(
+      "placeholder",
+      platformName(locale, "tvos"),
+    );
+    await page.keyboard.type("Lobby TV");
+    await expect(name).toHaveValue("Lobby TV");
+    await flyout.getByRole("button", { name: t.pair, exact: true }).click();
+    await expect(flyout).toHaveCount(0);
+    const screens = (locale === "de" ? screensDe : screensEn)
+      .screens as typeof screensEn.screens;
+    await expect(
+      page
+        .getByRole("table", { name: screens.tableLabel })
+        .getByRole("link", { name: "Lobby TV", exact: true }),
+    ).toBeVisible();
+  } finally {
+    release();
+    await pending.release();
+  }
+});
+
 test("…/welcome redirects to the Overview and …/welcome?step=screen opens the pair flyout", async ({
   page,
 }, testInfo) => {
@@ -548,12 +615,24 @@ test("an invited viewer sees the steps dimmed with their reasons", async ({
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const t = getStarted(locale);
-  const account = newAccount(locale);
-  const { workspaceId } = await createAccount(page, locale, account, {
+  const owner = newAccount(locale);
+  const { workspaceId } = await createAccount(page, locale, owner, {
     workspace: "Shared",
   });
-  await becomeViewer(workspaceId!);
-  await signInThroughPage(page, locale, account);
+  // Invited as a person is: the owner invites from Team, the invitee
+  // opens the link signed out and joins with a new account.
+  await signInThroughPage(page, locale, owner);
+  const invitee = { ...newAccount(locale), name: `Viewer ${locale}` };
+  const { link } = await inviteMember(page, locale, {
+    workspaceId: workspaceId!,
+    email: invitee.email,
+    role: "viewer",
+  });
+  expect(link, "the invitation's link, shown once").not.toBeNull();
+  await page.context().clearCookies();
+  await openInvitation(page, link!);
+  await createAccountAndJoin(page, locale, invitee);
+  await expectInWorkspace(page, workspaceId!);
   const start = card(page, locale);
   await gotoReady(page, `/workspaces/${workspaceId}`, start);
   const ws = (locale === "de" ? workspaceDe : workspaceEn).workspace;

@@ -539,6 +539,14 @@ test("the measure Data tab works by keyboard alone", async ({
   await page.keyboard.press("Tab");
   await expect(field).toBeFocused();
   await expect(field).toHaveText("Installs");
+  // Forced from here on: every animation frame comes late, as on a busy
+  // machine, where the list once took the focus after Home was pressed
+  // and the key was lost.
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) =>
+      frame((time) => setTimeout(() => callback(time), 200));
+  });
   await page.keyboard.press("Enter");
   const rows = page.getByRole("option", { name: t.table.rows, exact: true });
   await expect(rows).toBeVisible();

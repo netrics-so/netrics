@@ -23,7 +23,14 @@ import { useLocale, useT } from "@/lib/i18n/client";
  * - A complete code is looked up once (a miss counts as a failed
  *   approval on the server), again only when the code changes, to
  *   suggest a name by the platform its device reported. The suggestion
- *   fills a Name nobody typed in and never overwrites a typed one. A
+ *   is never written into the Name's state: what the Name shows is
+ *   derived at each render from what the person typed (once they edit
+ *   it, also by clearing it, that is all it shows), what it showed when
+ *   it took the focus (kept while it has it), and else the suggestion.
+ *   So an answer, whenever it is handled and rendered, never lands
+ *   under the caret ("Apple TVLobby TV", #1392): it shows as the
+ *   placeholder and fills an untouched Name as the focus leaves. Pair
+ *   screen still falls back to the suggestion for a Name left empty. A
  *   code the server does not know (wrong, expired or used: it answers
  *   the same for all three) is the Code field's error at once.
  * - A code the server already called unknown (at the lookup or a Pair
@@ -67,6 +74,11 @@ export type Pairing = {
   setDashboardId(id: string | null): void;
   name: string;
   setName(text: string): void;
+  /**
+   * The Name field took (with the value it showed then) or lost the
+   * focus: the form's onFocus and onBlur.
+   */
+  setNameFocused(focused: boolean, shown: string): void;
   /** By the platform the complete code's device reported; null before. */
   suggestedName: string | null;
   dirty: boolean;
@@ -97,9 +109,15 @@ export function usePairing(input: {
   }));
   const [code, setCodeState] = useState(initial.code);
   const [dashboardId, setDashboardIdState] = useState(initial.dashboardId);
-  const [name, setNameState] = useState("");
-  /** What the form put in Name itself (the suggestion): not typed. */
+  /** What the person typed in Name; null while they have not edited it. */
+  const [typed, setTyped] = useState<string | null>(null);
+  /** What an untouched Name showed as it took the focus; null without. */
+  const [frozen, setFrozen] = useState<string | null>(null);
+  /** The suggestion for the current code's device, kept across codes. */
   const [autoName, setAutoName] = useState("");
+  // Derived, never written: the person's, else what they are looking at
+  // in the focused field, else the suggestion.
+  const name = typed ?? frozen ?? autoName;
   const [suggestedName, setSuggestedName] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
@@ -109,9 +127,9 @@ export function usePairing(input: {
   const [paired, setPaired] = useState(false);
 
   const complete = completePairingCode(code);
-  // The newest values for answers that arrive later.
-  const latest = useRef({ complete, name, autoName });
-  latest.current = { complete, name, autoName };
+  // The newest code for answers that arrive later.
+  const latest = useRef({ complete });
+  latest.current = { complete };
 
   const platformName = useCallback(
     (platform: DevicePlatform | null) =>
@@ -134,11 +152,8 @@ export function usePairing(input: {
         if (latest.current.complete !== asked) return;
         const suggestion = platformName(pairing.platform);
         setSuggestedName(suggestion);
-        // Untouched: the Name is what the form put there (or empty).
-        if (latest.current.name === latest.current.autoName) {
-          setNameState(suggestion);
-          setAutoName(suggestion);
-        }
+        // Shown only where nothing else is (see `name`).
+        setAutoName(suggestion);
       })
       .catch((cause: unknown) => {
         if (cause instanceof ApiError && cause.code === "pairing_not_found")
@@ -172,9 +187,15 @@ export function usePairing(input: {
     setError(null);
   }, []);
   const setName = useCallback((text: string) => {
-    setNameState(text);
+    setTyped(text);
     setNameError(null);
     setError(null);
+  }, []);
+
+  const setNameFocused = useCallback((focused: boolean, shown: string) => {
+    // The value the field shows at that moment (its DOM value): what the
+    // person is looking at, whatever has been handled but not rendered.
+    setFrozen(focused ? shown : null);
   }, []);
 
   const inFlight =
@@ -262,6 +283,7 @@ export function usePairing(input: {
     setDashboardId,
     name,
     setName,
+    setNameFocused,
     suggestedName,
     dirty,
     submitting,

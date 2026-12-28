@@ -19,6 +19,9 @@ import {
   useBackLeavesPage,
   useLeaveGuard,
 } from "./leave-guard";
+import { registerHistoryGuard } from "./leave-guard/back-guards";
+import { placeOfHere } from "./leave-guard/entries";
+import { armSentinel } from "./leave-guard/extra-entry";
 
 let setDirty: (dirty: boolean) => void = () => {};
 function Page() {
@@ -251,6 +254,40 @@ describe("useLeaveGuard with { history: true }: browser Back", () => {
     await back();
     expect(question()).toBeNull();
     expect(window.location.pathname).toBe("/list");
+  });
+
+  // A guard turns clean as its page renders and retires its extra entry
+  // in an effect after that render; a Back can land between the two
+  // (#1290: Data & measures' editor typed back to how it opened, Back,
+  // and the editor stayed). Forced here: the guard reads clean while its
+  // extra entry is still live, as in that moment.
+  it("a Back after the guard turned clean, before its extra entry was retired, goes past the page", async () => {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    window.history.replaceState(null, "", "/list");
+    window.history.pushState(null, "", "/editor?model=m");
+    let dirty = true;
+    const unregister = registerHistoryGuard({
+      depth: 0,
+      since: 1,
+      keyed: false,
+      home: placeOfHere().id,
+      dirty: () => dirty,
+      leaving: { current: false },
+      ask: async () => false,
+      leaveInPlace: () => undefined,
+      alive: true,
+      stopWatching: null,
+    });
+    try {
+      armSentinel();
+      expect(marked()).toBe(true);
+      dirty = false;
+      await back();
+      expect(question()).toBeNull();
+      expect(window.location.pathname).toBe("/list");
+    } finally {
+      unregister();
+    }
   });
 
   it("guards no history without the option", async () => {

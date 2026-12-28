@@ -170,6 +170,13 @@ export function pairingLabels(locale: Locale) {
     .pairing as typeof workspaceEn.devices.pairing;
 }
 
+/** The name the form suggests for a device of `platform` (its catalog). */
+export function platformName(locale: Locale, platform: "tvos" | "web") {
+  return (locale === "de" ? workspaceDe : workspaceEn).devices.platforms[
+    platform
+  ];
+}
+
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
