@@ -36,7 +36,8 @@ export async function readSession(
   forwarded: Headers,
 ): Promise<
   | { state: "signed-in"; user: SessionUser }
-  | { state: "signed-out" | "unknown"; user: null }
+  | { state: "signed-out"; user: null }
+  | { state: "unknown"; user: null }
 > {
   let response: Response;
   try {
