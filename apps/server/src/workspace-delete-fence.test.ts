@@ -81,9 +81,12 @@ async function busyOthers(): Promise<number> {
   return row!.busy;
 }
 
-/** Resolves once no other session of this database is busy. */
+/**
+ * Resolves once no other session of this database is busy. Gives up within
+ * the case's 5 s limit, so a stall fails with its own message.
+ */
 async function untilOthersAtRest(): Promise<void> {
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + 3_000;
   while ((await busyOthers()) > 0) {
     if (Date.now() > deadline) throw new Error("a session is still busy");
     await new Promise((resolve) => setImmediate(resolve));

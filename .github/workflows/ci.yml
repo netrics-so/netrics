@@ -962,10 +962,11 @@ jobs:
         if: failure()
         working-directory: deploy/compose
         run: |
-          docker compose logs --tail 100
-          docker compose -p restore logs --tail 100
-          # What holds the published ports, if anything (#1532).
-          sudo ss -Hltnp '( sport = :80 or sport = :443 or sport = :8080 or sport = :8443 )'
+          # What holds the published ports, if anything (#1532); first, and
+          # every line on its own, so one that fails does not hide the rest.
+          sudo ss -Hltnp '( sport = :80 or sport = :443 or sport = :8080 or sport = :8443 )' || true
+          docker compose logs --tail 100 || true
+          docker compose -p restore logs --tail 100 || true
 
   # Release signing only runs on main (release.yml, promote.yml), so a cosign
   # or cosign-installer update would otherwise first meet it in a release.

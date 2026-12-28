@@ -226,7 +226,8 @@ async function untilHeard(target: ScreenChanges) {
   const before = target.generation(marker);
   await admin`select pg_notify(${SCREENS_CHANNEL}, ${marker})`;
   for (let tries = 0; target.generation(marker) === before; tries++) {
-    if (tries > 400) throw new Error("the marker notification did not arrive");
+    // Within the case's 5 s limit, so a stall fails with this message.
+    if (tries > 120) throw new Error("the marker notification did not arrive");
     await sleep(25);
   }
 }
