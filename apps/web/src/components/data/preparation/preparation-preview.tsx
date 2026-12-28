@@ -9,6 +9,7 @@ import { PreviewNotes } from "../preview-notes";
 import { PreviewTable } from "../preview-table";
 import { SamplePager } from "../sample-pager";
 import { browserStorage } from "./preparation-drafts";
+import { RejectedRows } from "./rejected-rows";
 import type { PreparationEditorController } from "./use-preparation-editor";
 
 /**
@@ -62,6 +63,9 @@ export function PreparationPreview({
     : graph.nodes.find((node) => node.id === selected);
   const shownCalculation =
     shownNode?.type === "calculate" ? shownNode : undefined;
+  // A cast step's own rejected rows (#1182), never the whole graph's.
+  const rejected =
+    shownNode?.type === "cast" ? (shownSample?.rejectedRows ?? 0) : 0;
   // Out of date: a shown draft sample is when the form's newer step failed
   // (or was refused on apply); the step's own sample when its last check
   // failed or the open form's step fails.
@@ -128,6 +132,13 @@ export function PreparationPreview({
         </p>
       ) : null}
       <PreviewNotes warnings={shownSample?.warnings ?? []} />
+      {rejected > 0 ? (
+        <RejectedRows
+          count={rejected}
+          examples={shownSample?.rejectedExamples ?? []}
+          t={t}
+        />
+      ) : null}
       <div className="min-h-60 flex-1">
         {!graph.nodes.length ? (
           // Nothing to preview yet: says what makes it appear (the

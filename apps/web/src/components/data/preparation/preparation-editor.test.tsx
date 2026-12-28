@@ -552,3 +552,117 @@ describe("PreparationEditor", () => {
     expect(filter().getAttribute("aria-current")).toBe("step");
   });
 });
+
+describe("PreparationEditor: a cast step's rejected rows (#1182)", () => {
+  /** A source and a cast step that reads the amount as a number. */
+  const castGraph: PreparationGraph = {
+    version: 1,
+    nodes: [
+      { id: "source", type: "source", datasetId: "sales" },
+      {
+        id: "amount-number",
+        type: "cast",
+        input: "source",
+        fieldId: "amount",
+        to: "decimal",
+        onError: "null",
+        read: { decimalSeparator: ",", dateOrder: "dmy" },
+      },
+    ],
+    outputs: ["amount-number"],
+  };
+  const long = "x".repeat(119) + "…";
+  /**
+   * Every preview answers the cast step with its own count and examples;
+   * the whole graph's `rejectedRows` is another number on purpose, so the
+   * step shows its own.
+   */
+  const castAnswers =
+    (rejectedRows: number, rejectedExamples: string[], total = 7) =>
+    (graph: PreparationGraph) =>
+      json(200, {
+        outputs: Object.fromEntries(
+          graph.outputs.map((id) => [
+            id,
+            graph.nodes.find((node) => node.id === id)?.type === "cast"
+              ? { ...sample, rejectedRows, rejectedExamples }
+              : sample,
+          ]),
+        ),
+        warnings: [],
+        rejectedRows: total,
+      });
+  const preview = () => byRole("group", /^(Preview|Vorschau)$/);
+
+  it.each([
+    [
+      "en",
+      3,
+      "3 rows could not be read",
+      "Examples of texts that could not be read",
+    ],
+    [
+      "de",
+      3,
+      "3 Zeilen konnten nicht gelesen werden",
+      "Beispiele für Texte, die nicht gelesen werden konnten",
+    ],
+    [
+      "en",
+      1,
+      "1 row could not be read",
+      "Examples of texts that could not be read",
+    ],
+    [
+      "de",
+      1,
+      "1 Zeile konnte nicht gelesen werden",
+      "Beispiele für Texte, die nicht gelesen werden konnten",
+    ],
+  ] as const)(
+    "the cast step that rejected rows shows the count and the examples (%s, %i)",
+    async (locale, count, line, examplesLabel) => {
+      const examples = ["12,5 €", "<b>n/a</b>", long].slice(0, count);
+      stubApi(castAnswers(count, examples));
+      await open(draft({ graph: castGraph }), locale);
+      const pane = preview();
+      expect(pane.textContent).toContain(line);
+      // Not the whole graph's count.
+      expect(pane.textContent).not.toMatch(/\b7\b/);
+      // The examples are behind a disclosure, as plain text.
+      const disclosure = byRole("group", line);
+      expect(byRole("button", line).tagName).toBe("SUMMARY");
+      const list = byRole("list", examplesLabel);
+      expect(disclosure.contains(list)).toBe(true);
+      expect(
+        [...list.querySelectorAll("li")].map((item) => item.textContent),
+      ).toEqual(examples);
+      expect(list.querySelector("b")).toBeNull();
+    },
+  );
+
+  /** The whole graph rejected rows; the step's own fields are left out. */
+  const graphOnly = (graph: PreparationGraph) =>
+    json(200, {
+      outputs: Object.fromEntries(graph.outputs.map((id) => [id, sample])),
+      warnings: [],
+      rejectedRows: 5,
+    });
+  it.each([
+    ["a cast step that rejected none", castGraph, castAnswers(0, [], 5)],
+    [
+      "a cast step from a server without the step's count",
+      castGraph,
+      graphOnly,
+    ],
+    ["a step that is no cast step", fiveSteps, graphOnly],
+  ] as const)("%s shows nothing", async (_, graph, answer) => {
+    stubApi(answer);
+    await open(draft({ graph }));
+    const pane = preview();
+    // The sample is shown: the preview answered.
+    expect(pane.textContent).toContain("North");
+    expect(pane.textContent).not.toContain("could not be read");
+    expect(pane.querySelector("details")).toBeNull();
+  });
+});

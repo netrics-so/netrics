@@ -537,6 +537,12 @@ export const dataEn = {
       "The step is not complete yet. The preview shows the last version that was.",
     sampleRows: "{count, plural, one {# row} other {# rows}}",
     sampleRowsAtLeast: "More than {count} rows",
+    /** A cast step's rows it could not read (#1182), and its examples. */
+    rejectedRows:
+      "{count, plural, one {# row could not be read} other {# rows could not be read}}",
+    rejectedRowsHint:
+      "These rows get an empty value. Examples of texts that could not be read:",
+    rejectedExamples: "Examples of texts that could not be read",
     stepAffected:
       "Not checked: this step uses the result of a failed step. Earlier steps still preview.",
     editStep: "Edit step",
