@@ -140,6 +140,9 @@ export function SourceForm({
  * hidden (it still names the control) and one with a control at the end
  * of its label row.
  */
+/** The note's limit in the error state: shorter than its sample note. */
+const NOTE_MAX = 40;
+
 export function FieldStates() {
   const t = useText();
   const s = useT("gallery.states");
@@ -168,8 +171,11 @@ export function FieldStates() {
       <GalleryState caption={t("errorKept")}>
         <Field
           label={t("note")}
-          description={t("noteCount")}
-          error={t("noteTooLong")}
+          description={t("noteCount", {
+            count: t("noteValue").length,
+            max: NOTE_MAX,
+          })}
+          error={t("noteTooLong", { max: NOTE_MAX })}
           keepDescription
           className="w-full"
         >

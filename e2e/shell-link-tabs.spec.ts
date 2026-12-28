@@ -104,6 +104,39 @@ test.describe("link tabs", () => {
   });
 });
 
+test.describe("link tabs drawn by the server", () => {
+  // The server's markup alone, as a phone draws it before the page
+  // hydrates: the current tab is shown whole, clear of the fade, where the
+  // list stays after hydration (scroll-initial-target, Chromium).
+  test.use({ javaScriptEnabled: false, viewport: { width: 320, height: 700 } });
+
+  test("show the current tab whole before any script runs", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale).tabs;
+    await page.goto(
+      `/gallery?theme=light&locale=${locale}&galleryTab=settings`,
+    );
+    const list = tabs(page).getByRole("list");
+    const current = tabs(page).getByRole("link", { name: t.settings });
+    await expect(current).toHaveAttribute("aria-current", "page");
+    const place = await list.evaluate((element) => {
+      const link = element.querySelector<HTMLElement>('[aria-current="page"]')!;
+      return {
+        overflows: element.scrollWidth > element.clientWidth + 1,
+        left: link.offsetLeft - element.scrollLeft,
+        right: link.offsetLeft + link.offsetWidth - element.scrollLeft,
+        width: element.clientWidth,
+      };
+    });
+    // The list holds more than it shows at 320 px, else this proves nothing.
+    expect(place.overflows).toBe(true);
+    expect(place.left).toBeGreaterThanOrEqual(0);
+    expect(place.right).toBeLessThanOrEqual(place.width - 24 + 1);
+  });
+});
+
 test.describe("filter tiles", () => {
   test("filter tiles toggle with Space and Enter and announce pressed", async ({
     page,
