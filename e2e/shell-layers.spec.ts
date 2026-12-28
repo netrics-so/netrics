@@ -349,6 +349,12 @@ test.describe("layers in the gallery", () => {
       expect(gap).toBeLessThanOrEqual(16);
       if (place === "start") expect(below).toBe(true);
       if (place === "end") expect(above).toBe(true);
+      if (place) {
+        // Inside the window, which is why it flips.
+        const viewport = page.viewportSize()!;
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      }
       await page.keyboard.press("Escape");
       await expect(popover).toHaveCount(0);
       await expect(trigger).toBeFocused();
