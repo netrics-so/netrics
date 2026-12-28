@@ -305,33 +305,54 @@ test.describe("layers in the gallery", () => {
     await opened(flyout(page));
   });
 
-  test("a menu item opens a popover anchored to the menu's button, and closing it focuses that button (Task 8 re-review B-M3)", async ({
-    page,
-  }, testInfo) => {
-    const t = text(testInfo.project.name as Locale);
-    await openGallery(page, testInfo.project.name as Locale);
-    const trigger = page.getByTestId("gallery-layers-menu");
-    await trigger.focus();
-    await page.keyboard.press("Enter");
-    const menu = page.getByRole("menu");
-    await expect(menu).toBeVisible();
-    const popover = page.getByRole("dialog", { name: t.popoverTitle });
-    await expect(popover).toHaveCount(0);
-    await menu.getByRole("menuitem", { name: t.openPopover }).click();
-    await expect(menu).toHaveCount(0);
-    await expect(popover).toBeVisible();
-    // Beside the menu's button, not at the page's corner: its end edge
-    // lines up with the button's (align="end"), below it.
-    const button = (await trigger.boundingBox())!;
-    const box = (await popover.boundingBox())!;
-    expect(
-      Math.abs(box.x + box.width - (button.x + button.width)),
-    ).toBeLessThanOrEqual(1);
-    expect(box.y).toBeGreaterThan(button.y + button.height);
-    await page.keyboard.press("Escape");
-    await expect(popover).toHaveCount(0);
-    await expect(trigger).toBeFocused();
-  });
+  // Anchored to the menu's button: its end edge lines up with the
+  // button's (align="end"), and it sits against the button, below it or,
+  // with too little room below, above it (Floating UI's flip). Where the
+  // button ends up in the window depends on how the gallery scrolled it
+  // into view, so "below" alone failed now and then (#1528: the popover
+  // above the button, at y 448). The two placed cases scroll the button
+  // to the window's top and to its bottom edge first.
+  for (const place of [null, "start", "end"] as const)
+    test(`a menu item opens a popover anchored to the menu's button, and closing it focuses that button (Task 8 re-review B-M3)${place ? ` (the button at the window's ${place === "start" ? "top" : "bottom"})` : ""}`, async ({
+      page,
+    }, testInfo) => {
+      const t = text(testInfo.project.name as Locale);
+      await openGallery(page, testInfo.project.name as Locale);
+      const trigger = page.getByTestId("gallery-layers-menu");
+      if (place)
+        await trigger.evaluate(
+          (element, block) => element.scrollIntoView({ block }),
+          place,
+        );
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const menu = page.getByRole("menu");
+      await still(menu);
+      const popover = page.getByRole("dialog", { name: t.popoverTitle });
+      await expect(popover).toHaveCount(0);
+      await menu.getByRole("menuitem", { name: t.openPopover }).click();
+      await expect(menu).toHaveCount(0);
+      await still(popover);
+      const button = (await trigger.boundingBox())!;
+      const box = (await popover.boundingBox())!;
+      expect(
+        Math.abs(box.x + box.width - (button.x + button.width)),
+      ).toBeLessThanOrEqual(1);
+      const below = box.y >= button.y + button.height;
+      const above = box.y + box.height <= button.y;
+      expect(below || above, JSON.stringify({ box, button })).toBe(true);
+      // Against the button, not somewhere in the page: within the side
+      // offset of its edge.
+      const gap = below
+        ? box.y - (button.y + button.height)
+        : button.y - (box.y + box.height);
+      expect(gap).toBeLessThanOrEqual(16);
+      if (place === "start") expect(below).toBe(true);
+      if (place === "end") expect(above).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(popover).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    });
 
   test("row menu → modal → cancel returns focus to the row's more button", async ({
     page,
