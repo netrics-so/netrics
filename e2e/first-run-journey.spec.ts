@@ -19,6 +19,11 @@ import {
   signUpThroughPage,
 } from "./support/entry.ts";
 import { hydrated } from "./support/hydrated.ts";
+import {
+  createAccountAndJoin,
+  expectInWorkspace,
+  openInvitation,
+} from "./support/invitation.ts";
 import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { ownerUrl } from "./support/owner-db.ts";
@@ -28,6 +33,7 @@ import {
   pendingPairing,
 } from "./support/pairing.ts";
 import { gotoReady } from "./support/ready.ts";
+import { inviteMember } from "./support/team.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import {
   expectNoA11yViolations,
@@ -620,12 +626,24 @@ test("an invited viewer sees the steps dimmed with their reasons", async ({
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const t = getStarted(locale);
-  const account = newAccount(locale);
-  const { workspaceId } = await createAccount(page, locale, account, {
+  const owner = newAccount(locale);
+  const { workspaceId } = await createAccount(page, locale, owner, {
     workspace: "Shared",
   });
-  await becomeViewer(workspaceId!);
-  await signInThroughPage(page, locale, account);
+  // Invited as a person is: the owner invites from Team, the invitee
+  // opens the link signed out and joins with a new account.
+  await signInThroughPage(page, locale, owner);
+  const invitee = { ...newAccount(locale), name: `Viewer ${locale}` };
+  const { link } = await inviteMember(page, locale, {
+    workspaceId: workspaceId!,
+    email: invitee.email,
+    role: "viewer",
+  });
+  expect(link, "the invitation's link, shown once").not.toBeNull();
+  await page.context().clearCookies();
+  await openInvitation(page, link!);
+  await createAccountAndJoin(page, locale, invitee);
+  await expectInWorkspace(page, workspaceId!);
   const start = card(page, locale);
   await gotoReady(page, `/workspaces/${workspaceId}`, start);
   const ws = (locale === "de" ? workspaceDe : workspaceEn).workspace;
