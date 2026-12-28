@@ -13,10 +13,12 @@ import type { SyntheticEvent } from "react";
  * Escape stops at the layer's portal container like every other key:
  * the synthetic stopPropagation (contain's first line) stops the native
  * event where React hears it (the portal's container, the body), so no
- * listener on the document or the window hears it. The layer closes on it all the same:
- * Base UI handles Escape on its popup's own element (and stops it there
- * too when it closes), and lib/layer-stack decides which layer closes.
- * The branch below only skips a second, redundant stop for Escape.
+ * bubbling listener on the document or the window hears it (a capture
+ * listener does, before the event reaches the layer). The layer closes
+ * on it all the same: Base UI handles Escape on its popup's own element
+ * (and stops it there too when it closes), and lib/layer-stack decides
+ * which layer closes. The branch below only skips a second, redundant
+ * stop for Escape.
  */
 function contain(event: SyntheticEvent) {
   event.stopPropagation();

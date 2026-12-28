@@ -47,18 +47,20 @@ export { fadeEdges, revealScrollLeft };
 /*
  * The list's hairline, scrolling and edge fade, shared by both kinds.
  *
- * Until it hydrates the list snaps (mandatory), the selected tab
+ * At its first layout the list snaps (mandatory), the selected tab
  * (aria-selected, a LinkTab's aria-current, `snap-end`) its only snap
- * target: the browser's first layout scrolls the server's list to show
- * that tab whole, clear of the fade (the list's scroll padding), in
- * every engine, where the reveal of useScrollEdges keeps it. A phone
- * that loads a page on its fifth tab draws the list where it stays after
- * hydration. Hydrated (data-scroll-ready, set by useScrollEdges), the
- * list no longer snaps and scrolls freely.
+ * target: every engine draws the server's list showing that tab whole,
+ * clear of the fade (the list's scroll padding), where the reveal of
+ * useScrollEdges keeps it. A phone that loads a page on its fifth tab
+ * draws the list where it stays after hydration. The snapping then ends
+ * on its own, 150 ms after the list is drawn (animate-scroll-unsnap, no
+ * script needed), and at once when it hydrates (data-scroll-ready, set
+ * by useScrollEdges): every tab is reachable by scrolling and by focus,
+ * also before hydration and without scripts.
  */
 const LIST = [
   "flex min-w-0 gap-1 border-b border-line phone:gap-2",
-  "not-data-scroll-ready:snap-x not-data-scroll-ready:snap-mandatory",
+  "not-data-scroll-ready:snap-x not-data-scroll-ready:snap-mandatory animate-scroll-unsnap",
   ...SCROLL_EDGES,
 ];
 

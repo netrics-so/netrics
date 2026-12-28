@@ -107,7 +107,8 @@ test.describe("link tabs", () => {
 test.describe("link tabs drawn by the server", () => {
   // The server's markup alone, as a phone draws it before the page
   // hydrates: the current tab is shown whole, clear of the fade, where the
-  // list stays after hydration (scroll-initial-target, Chromium).
+  // list stays after hydration (the list snaps to the current tab at its
+  // first layout, tabs.tsx).
   test.use({ javaScriptEnabled: false, viewport: { width: 320, height: 700 } });
 
   test("show the current tab whole before any script runs", async ({
@@ -137,6 +138,64 @@ test.describe("link tabs drawn by the server", () => {
     expect(place.scrolled).toBeGreaterThan(0);
     expect(place.left).toBeGreaterThanOrEqual(0);
     expect(place.right).toBeLessThanOrEqual(place.width + 1);
+  });
+});
+
+test.describe("link tabs before hydration", () => {
+  // Scripts on, the client's chunks blocked: the page never hydrates (a
+  // slow phone, a failed bundle). The list first shows the current tab,
+  // then stops snapping on its own, so every tab stays reachable by
+  // scrolling and by keyboard focus.
+  test.use({ viewport: { width: 320, height: 700 } });
+
+  test("show the current tab, then let every tab be scrolled to and focused", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale).tabs;
+    await page.route("**/_next/static/chunks/**/*.js", (route) =>
+      route.abort(),
+    );
+    await page.goto(
+      `/gallery?theme=light&locale=${locale}&galleryTab=settings`,
+    );
+    const list = tabs(page).getByRole("list");
+    await expect(
+      tabs(page).getByRole("link", { name: t.settings }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(
+      await list.evaluate((element) => element.scrollLeft),
+    ).toBeGreaterThan(0);
+    expect(
+      await list.evaluate((element) =>
+        element.hasAttribute("data-scroll-ready"),
+      ),
+    ).toBe(false);
+    // Unhydrated, it stops snapping by itself.
+    await expect
+      .poll(() =>
+        list.evaluate((element) => getComputedStyle(element).scrollSnapType),
+      )
+      .toBe("none");
+    // A scroll back to the first tab stays there.
+    await list.evaluate((element) => element.scrollTo({ left: 0 }));
+    await expect
+      .poll(() => list.evaluate((element) => element.scrollLeft))
+      .toBe(0);
+    // The first link, focused from the list's end, is not hidden: at
+    // least part of it is in view (the list does not snap it away).
+    await list.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth;
+    });
+    await tabs(page).getByRole("link", { name: t.overview }).focus();
+    await expect
+      .poll(() =>
+        list.evaluate((element) => {
+          const link = element.querySelector("a")!;
+          return link.offsetLeft + link.offsetWidth - element.scrollLeft;
+        }),
+      )
+      .toBeGreaterThan(0);
   });
 });
 

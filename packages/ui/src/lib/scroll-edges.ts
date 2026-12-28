@@ -45,7 +45,8 @@ export function revealScrollLeft(
 export const SCROLL_EDGES = [
   // Positioned: the items' offsetLeft is measured from the row, the
   // coordinates its scrollLeft uses. The scroll padding is the fade's
-  // width: the browser keeps a focused or initial target clear of it.
+  // width: the browser keeps a focused item, and the Tabs' snapped
+  // selected tab before hydration, clear of it.
   "relative overflow-x-auto [scrollbar-width:none] scroll-px-6",
   // A fade on each edge that hides more (set by useScrollEdges).
   "[--fade-end:0px] [--fade-start:0px] data-fade-end:[--fade-end:24px] data-fade-start:[--fade-start:24px]",

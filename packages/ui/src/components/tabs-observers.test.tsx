@@ -217,6 +217,8 @@ describe("Tabs' edge fade and reveal", () => {
       expect(list).toContain("scroll-px-6");
       expect(list).toContain("not-data-scroll-ready:snap-x");
       expect(list).toContain("not-data-scroll-ready:snap-mandatory");
+      // …and stops snapping on its own soon after, scripts or not.
+      expect(list).toContain("animate-scroll-unsnap");
       expect(html).not.toMatch(/\sdata-scroll-ready[=\s>]/);
       const tab = html.match(
         /<(?:button|a)[^>]*(?:aria-selected="true"|aria-current="page")[^>]*>/,
