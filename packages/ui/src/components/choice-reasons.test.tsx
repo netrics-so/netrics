@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { act } from "react";
+
 import { cleanup, click, mount, press } from "../test/dom";
 
 import { CardOption, CardOptionGroup } from "./card";
@@ -157,5 +159,77 @@ describe("CardOption with disabledReason", () => {
     await click(locked);
     expect(onValueChange).not.toHaveBeenCalled();
     expect(locked.getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+/*
+ * A mouse press focuses the option before its click. After an arrow key
+ * that left the focus where it was (the only other option is the held
+ * one, which the arrow keys skip), Base UI still counts the group as
+ * touched and chooses the next radio that takes the focus. A held option
+ * must not be chosen that way.
+ */
+describe("an option held with a reason, focused after an arrow key", () => {
+  const focus = async (element: HTMLElement) => {
+    await act(async () => element.focus());
+  };
+
+  it("CardOption is not chosen", async () => {
+    const onValueChange = vi.fn();
+    await mount(
+      <CardOptionGroup
+        label="Interval"
+        value="hourly"
+        onValueChange={onValueChange}
+      >
+        <CardOption value="hourly" title="Hourly" />
+        <CardOption
+          value="minute"
+          title="Every minute"
+          disabled
+          disabledReason={REASON}
+        />
+      </CardOptionGroup>,
+    );
+    const radios = [
+      ...document.querySelectorAll<HTMLElement>('[role="radio"]'),
+    ];
+    radios[0]!.focus();
+    await press("ArrowRight");
+    expect(document.activeElement).toBe(radios[0]);
+    await focus(radios[1]!);
+    expect(document.activeElement).toBe(radios[1]);
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(radios[1]!.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("a RadioGroup option is not chosen", async () => {
+    const onValueChange = vi.fn();
+    await mount(
+      <RadioGroup
+        label="Access"
+        options={[
+          { value: "all", label: "All projects" },
+          {
+            value: "some",
+            label: "Selected projects",
+            disabled: true,
+            disabledReason: REASON,
+          },
+        ]}
+        value="all"
+        onValueChange={onValueChange}
+      />,
+    );
+    const radios = [
+      ...document.querySelectorAll<HTMLElement>('[role="radio"]'),
+    ];
+    radios[0]!.focus();
+    await press("ArrowDown");
+    expect(document.activeElement).toBe(radios[0]);
+    await focus(radios[1]!);
+    expect(document.activeElement).toBe(radios[1]);
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(radios[1]!.getAttribute("aria-checked")).toBe("false");
   });
 });

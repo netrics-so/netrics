@@ -36,11 +36,20 @@ export function ReasonLine({
  * but `aria-disabled`, which Base UI's radiogroup treats as disabled for
  * the keyboard: the arrow keys and Tab skip it, as every disabled option
  * of a radiogroup. Its reason is its description and a line in the
- * reading order. A press or a click on it never chooses it (the click's
- * default, which Base UI turns into a choice, is prevented here; a click
- * on its label reaches its hidden input, which the group refuses).
+ * reading order. Nothing chooses it:
+ *
+ * - a click: its default, which Base UI turns into a choice, is
+ *   prevented; a click on a RadioGroup option's label reaches its hidden
+ *   input, which RadioGroup refuses;
+ * - a focus (a mouse press focuses it before its click): after an arrow
+ *   key the group counts as touched, and Base UI's own focus handler
+ *   then clicks the radio's hidden input, choosing it. It returns early
+ *   when the React event is marked `defaultPrevented`, so this handler,
+ *   which runs before it, marks the event. It does not cancel the focus
+ *   (a focus event cannot be cancelled); it only stops the choice.
  */
 export const HELD_RADIO = {
   "aria-disabled": true,
   onClick: (event: { preventDefault(): void }) => event.preventDefault(),
+  onFocus: (event: { preventDefault(): void }) => event.preventDefault(),
 } as const;
