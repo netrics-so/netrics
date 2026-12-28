@@ -73,6 +73,11 @@ export type AdminSeedOptions = {
   workspace?: boolean;
   /** A second seed inside one test. */
   salt?: string;
+  /**
+   * The signed-in account's address is a long one (LONG_OWNER_LOCAL): how
+   * an address that has to wrap looks on a phone, in German.
+   */
+  longAddress?: boolean;
 };
 
 type Role = "owner" | "admin" | "editor" | "viewer";
@@ -152,11 +157,22 @@ export function seedTag(testInfo: TestInfo, salt = ""): string {
     .slice(0, 8);
 }
 
-/** The seed's addresses for `tag`. */
-export function adminAddresses(tag: string): Record<Person, string> {
-  const entries = Object.entries(PEOPLE).map(
-    ([person, { local }]) => [person, `${local}.${tag}@example.org`] as const,
-  );
+/**
+ * The local part of the owner's long address (`longAddress`): an invented
+ * double first name and double surname, as long German addresses are.
+ */
+export const LONG_OWNER_LOCAL = "alexandra-katharina.schneider-hohenzollern";
+
+/** The seed's addresses for `tag`; the owner's a long one with `longAddress`. */
+export function adminAddresses(
+  tag: string,
+  options: { longAddress?: boolean } = {},
+): Record<Person, string> {
+  const entries = Object.entries(PEOPLE).map(([person, { local }]) => {
+    const name =
+      person === "owner" && options.longAddress ? LONG_OWNER_LOCAL : local;
+    return [person, `${name}.${tag}@example.org`] as const;
+  });
   return Object.fromEntries(entries) as Record<Person, string>;
 }
 
@@ -191,7 +207,9 @@ export async function seedAdminWorkspace(
   const withWorkspace = (options.workspace ?? true) && account === "confirmed";
   // Resolved first: a run without its own database fails before anything.
   const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
-  const addresses = adminAddresses(seedTag(testInfo, options.salt));
+  const addresses = adminAddresses(seedTag(testInfo, options.salt), {
+    longAddress: options.longAddress ?? false,
+  });
   const names = adminNames(locale);
   // A whole minute, so "5 minutes ago" never rounds differently.
   const clock = new Date(Math.floor(Date.now() / MINUTE) * MINUTE);

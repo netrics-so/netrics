@@ -676,9 +676,11 @@ async function openConfirmLink(
   page: Page,
   context: BrowserContext,
   v: Variant,
+  options: { longAddress?: boolean } = {},
 ) {
   const seed = await openAdminPage(page, context, v, () => "/confirm-email", {
     account: "unconfirmed",
+    ...options,
   });
   const mail = await waitForMail(seed.email, {
     subject: mailSubject(v.locale, "verification"),
@@ -720,6 +722,81 @@ test.describe("confirm-done", () => {
       await expect(page).toHaveURL(`${ORIGIN}/confirm-email`);
       await page.mouse.move(0, 0);
       await checkAdminPage(page, "confirm-done", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});
+
+/*
+ * The confirm flow in German with a long address on a phone (#1405):
+ * German strings are the entry pages' longest, and an address has no
+ * break of its own, so these show how the sentence, the footer's
+ * "Angemeldet als" and the confirmed state wrap at 375 px, in both
+ * themes. The seed's account has the long address (`longAddress`).
+ *
+ * - `confirm-step-long`: `/` for the signed-in, unconfirmed account
+ *   (the sentence and the footer name the address);
+ * - `confirm-done-long`: the mailed link pressed signed out ("… ist
+ *   bestätigt. Melde dich an, um weiterzumachen.");
+ * - `confirm-invalid-long`: the link's page without a token, signed in
+ *   (the page names nobody; the footer names the account).
+ *
+ * The browser asks for German, so the signed-out page is German too.
+ */
+const CONFIRM_LONG = ["phone-de-light", "phone-de-dark"] as const;
+
+test.describe("confirm-long", () => {
+  test.use({ locale: "de-DE" });
+
+  pageVariants(CONFIRM_LONG, (v) => {
+    test(`confirm-step-long ${v.id}`, async ({ page, context }) => {
+      const seed = await openAdminPage(page, context, v, () => "/", {
+        account: "unconfirmed",
+        longAddress: true,
+      });
+      const t = confirmAddressText(v.locale);
+      await hydrated(page.getByRole("button", { name: t.check, exact: true }));
+      await expect(page.getByTestId("entry-account")).toContainText(seed.email);
+      await page.mouse.move(0, 0);
+      await checkAdminPage(page, "confirm-step-long", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+
+    test(`confirm-done-long ${v.id}`, async ({ page, context }) => {
+      const { seed, confirm, t } = await openConfirmLink(page, context, v, {
+        longAddress: true,
+      });
+      await confirm.click();
+      await expect(page.getByTestId("confirm-done")).toContainText(
+        t.doneSignedOut.replace("{confirmed}", seed.email),
+      );
+      await expect(page).toHaveURL(`${ORIGIN}/confirm-email`);
+      await page.mouse.move(0, 0);
+      await checkAdminPage(page, "confirm-done-long", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+
+    test(`confirm-invalid-long ${v.id}`, async ({ page, context }) => {
+      const seed = await openAdminPage(
+        page,
+        context,
+        v,
+        () => "/confirm-email",
+        { account: "unconfirmed", longAddress: true },
+      );
+      const t = confirmAddressText(v.locale);
+      const sendNew = page.getByRole("link", { name: t.sendNew, exact: true });
+      await hydrated(sendNew);
+      await expect(page.getByTestId("confirm-invalid")).toBeVisible();
+      await expect(page.getByTestId("entry-account")).toContainText(seed.email);
+      await page.mouse.move(0, 0);
+      await checkAdminPage(page, "confirm-invalid-long", v, {
         viewport: true,
         target: page.locator(ENTRY_TARGET),
       });
