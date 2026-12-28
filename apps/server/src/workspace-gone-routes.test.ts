@@ -167,10 +167,11 @@ async function across(
 ) {
   const workspaceId = await newWorkspace();
   let removed = false;
-  between.next = async () => {
+  const hook = async () => {
     await remove(workspaceId, moment);
     removed = true;
   };
+  between.next = hook;
   try {
     const response = await fixture.app.inject({
       method,
@@ -189,7 +190,9 @@ async function across(
     });
     return { response, removed };
   } finally {
-    between.next = null;
+    // Only its own: a case that ran past its time limit must not take the
+    // hook of the case after it.
+    if (between.next === hook) between.next = null;
   }
 }
 
@@ -252,10 +255,20 @@ describe.each(MOMENTS)(
       expect(response.json()).toEqual({ error: "workspace_not_found" });
     });
 
+    // pairScreen pairs in the fixture's own workspace: a screen there, and
+    // that workspace removed under its request. Its database is made here,
+    // with the setup's time limit: made inside the case it took half of the
+    // case's 5 s alone, and the whole of it on a busy machine.
+    let local: ItemsFixture;
+    beforeAll(async () => {
+      local = await createItemsFixture(`wsgone-${moment}`);
+    }, TEST_DATABASE_SETUP_TIMEOUT_MS);
+    afterAll(async () => {
+      await local?.close();
+    });
+
     it("a screen's request is answered 401", async () => {
-      // pairScreen pairs in the fixture's own workspace: a screen there, and
-      // that workspace removed under its request.
-      const local = await createItemsFixture(`wsgone-${moment}`);
+      let hook: (() => Promise<void>) | null = null;
       try {
         const { token } = await local.pairScreen(null);
         // An owner's only workspace is not deleted (#855).
@@ -266,7 +279,7 @@ describe.each(MOMENTS)(
           payload: { name: "Spare" },
         });
         expect(spare.statusCode, spare.body).toBe(200);
-        between.next = async () => {
+        hook = async () => {
           const deleted = await local.app.inject({
             method: "POST",
             url: `/v1/workspaces/${local.workspaceId}/delete`,
@@ -280,6 +293,7 @@ describe.each(MOMENTS)(
             delete from workspaces where id = ${local.workspaceId}`;
           }
         };
+        between.next = hook;
         const response = await local.app.inject({
           method: "GET",
           url: "/v1/device/dashboard",
@@ -289,8 +303,7 @@ describe.each(MOMENTS)(
         expect(response.statusCode, response.body).toBe(401);
         expect(response.json()).toEqual({ error: "unauthorized" });
       } finally {
-        between.next = null;
-        await local.close();
+        if (between.next === hook) between.next = null;
       }
     });
   },
