@@ -63,9 +63,15 @@ export function PreparationPreview({
     : graph.nodes.find((node) => node.id === selected);
   const shownCalculation =
     shownNode?.type === "calculate" ? shownNode : undefined;
-  // A cast step's own rejected rows (#1182), never the whole graph's.
+  // A cast step's own rejected rows (#1182), never the whole graph's, and
+  // only from that step's own sample: while a newly selected step's sample
+  // loads (or after it failed) the previous step's sample is still shown,
+  // and its count is not this step's.
+  const sampleStep = shownDraft ? shownDraft.target.output : preview?.step;
   const rejected =
-    shownNode?.type === "cast" ? (shownSample?.rejectedRows ?? 0) : 0;
+    shownNode?.type === "cast" && sampleStep === shownNode.id
+      ? (shownSample?.rejectedRows ?? 0)
+      : 0;
   // Out of date: a shown draft sample is when the form's newer step failed
   // (or was refused on apply); the step's own sample when its last check
   // failed or the open form's step fails.

@@ -655,7 +655,23 @@ describe("PreparationEditor: a cast step's rejected rows (#1182)", () => {
       castGraph,
       graphOnly,
     ],
-    ["a step that is no cast step", fiveSteps, graphOnly],
+    [
+      // The fields on a step that is no cast step (which a server never
+      // sends): only a cast step shows them.
+      "a step that is no cast step",
+      fiveSteps,
+      (graph: PreparationGraph) =>
+        json(200, {
+          outputs: Object.fromEntries(
+            graph.outputs.map((id) => [
+              id,
+              { ...sample, rejectedRows: 3, rejectedExamples: ["n/a"] },
+            ]),
+          ),
+          warnings: [],
+          rejectedRows: 3,
+        }),
+    ],
   ] as const)("%s shows nothing", async (_, graph, answer) => {
     stubApi(answer);
     await open(draft({ graph }));
@@ -664,5 +680,59 @@ describe("PreparationEditor: a cast step's rejected rows (#1182)", () => {
     expect(pane.textContent).toContain("North");
     expect(pane.textContent).not.toContain("could not be read");
     expect(pane.querySelector("details")).toBeNull();
+  });
+
+  it("a cast step whose own sample is not shown yet does not show another step's count", async () => {
+    // Two cast steps; the second is shown first, with its own count. The
+    // first one's removal is asked for: it is selected at once, while its
+    // own sample is still on its way and the second step's is on screen.
+    const twoCasts: PreparationGraph = {
+      ...castGraph,
+      nodes: [
+        ...castGraph.nodes,
+        {
+          id: "region-number",
+          type: "cast",
+          input: "amount-number",
+          fieldId: "region",
+          to: "integer",
+          onError: "null",
+        },
+      ],
+      outputs: ["region-number"],
+    };
+    const answer = castAnswers(3, ["North", "South", "East"]);
+    stubApi((graph) =>
+      graph.outputs[0] === "amount-number"
+        ? new Promise<Response>(() => {})
+        : answer(graph),
+    );
+    await open(draft({ graph: twoCasts }));
+    const line = "3 rows could not be read";
+    expect(preview().textContent).toContain(line);
+    const menu = allByRole("button", "Actions for Change column type")[0]!;
+    menu.focus();
+    await act(async () => {
+      menu.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowDown",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    await settle(30);
+    const remove = byRole("menuitem", "Remove step");
+    await act(async () => {
+      remove.focus();
+      remove.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    });
+    for (let i = 0; i < 8; i++) await settle(20);
+    // The first step is selected; the sample is still the second's.
+    expect(stepButtons()[1]!.getAttribute("aria-current")).toBe("step");
+    expect(preview().textContent).toContain("North");
+    expect(preview().textContent).not.toContain(line);
   });
 });

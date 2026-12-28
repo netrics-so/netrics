@@ -557,8 +557,8 @@ function Workspace({
 
   return (
     <DataNavContext.Provider value={nav}>
-      {/* The page's own marker (DATA_PAGE): where the list's rows and
-        tabs are looked up. */}
+      {/* The page's own marker (DATA_PAGE): where the tabs and the New
+        action are looked up (the list's rows are asked of its table). */}
       <Page width="full" data-data-page="">
         {header}
         <UpdateBanners workspaceId={workspaceId} offered={updates.offered} />

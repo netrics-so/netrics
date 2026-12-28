@@ -16,6 +16,11 @@ export type SamplePage = DataPreview & {
   offset?: number;
   rejectedRows?: number;
   rejectedExamples?: string[];
+  /**
+   * The step this sample is of, when the editor's selection can move on
+   * before its sample arrives (the selected step's own sample).
+   */
+  step?: string;
 };
 
 /** Rows per sample page; the API's preview maximum. */
