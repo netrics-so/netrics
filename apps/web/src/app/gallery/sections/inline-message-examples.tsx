@@ -186,14 +186,22 @@ export function InlineMessageStates() {
       </GalleryNarrow>
       <GalleryGroup label={t("narrowAction")}>
         {/* The Studio's compact rail: 64 px for its note and the action,
-            whose words wrap rather than run past the column. */}
+            whose words wrap rather than run past the column; a single
+            word wider than the column (an error is never hyphenated)
+            breaks inside itself. */}
         <div className="w-fit rounded-control border border-dashed border-line-strong p-2">
-          <div className="w-16">
+          <div className="flex w-16 flex-col gap-3">
             <InlineMessage
               tone="muted"
               action={{ label: t("switchFormat"), onAction: inert }}
             >
               {t("primaryNote")}
+            </InlineMessage>
+            <InlineMessage
+              tone="bad"
+              action={{ label: t("troubleshoot"), onAction: inert }}
+            >
+              {t("notConnected")}
             </InlineMessage>
           </div>
         </div>

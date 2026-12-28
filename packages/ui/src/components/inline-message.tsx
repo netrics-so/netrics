@@ -149,8 +149,12 @@ export function InlineMessage({
             className={cn(
               // An inline block: whole after the text where it fits,
               // its own words wrapped (from its start) only in a column
-              // narrower than its label (an 88 px rail).
-              "text-link cursor-pointer text-start",
+              // narrower than its label (an 88 px rail), and a word broken
+              // inside itself only when it alone is wider than the column
+              // (anywhere: it counts for the block's min-content, so the
+              // word never runs past the column where nothing hyphenates
+              // it: a warning, an error, WebKit's German).
+              "text-link cursor-pointer text-start [overflow-wrap:anywhere]",
               TAP_AREA,
             )}
           >

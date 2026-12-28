@@ -198,6 +198,26 @@ describe("InlineMessage", () => {
     expect(button).toContain("text-start");
   });
 
+  it("an action word wider than the column breaks inside the word, in every tone (not left to hyphenation)", () => {
+    // "Fehlerbehebung" alone is wider than a 64 px column; a warning or an
+    // error is never hyphenated, and an engine without a language's
+    // hyphenation (WebKit's German) does not hyphenate a note either: the
+    // word breaks inside itself only then, so it never runs past the
+    // column (its min-content is no wider than the column).
+    for (const tone of ["muted", "warn", "bad"] as const) {
+      const html = render(
+        <InlineMessage
+          tone={tone}
+          action={{ label: "Fehlerbehebung", onAction: () => {} }}
+        >
+          Nicht verbunden.
+        </InlineMessage>,
+      );
+      const button = /<button[^>]*class="([^"]*)"/.exec(html)![1]!.split(" ");
+      expect(button, tone).toContain("[overflow-wrap:anywhere]");
+    }
+  });
+
   it("lang marks the text, not the action", () => {
     const html = render(
       <InlineMessage

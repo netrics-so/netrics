@@ -1275,6 +1275,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       narrowAction: "Eine Aktion in einer 64-px-Spalte",
       primaryNote: "Widgets fügst du im primären Format hinzu.",
       switchFormat: "Zu Hochformat-TV wechseln",
+      notConnected: "Nicht verbunden.",
+      troubleshoot: "Fehlerbehebung",
       long: "Die Werte von Umsatz nach Filiale und Tarif konnten nicht geladen werden, weil die Verbindung zum Shop eine Zeitüberschreitung hatte.",
       inFields: "In einem Feld",
       fieldWarning: "Feld mit Warnung",

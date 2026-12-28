@@ -1251,6 +1251,8 @@ export const galleryEn = {
       narrowAction: "An action in a 64 px column",
       primaryNote: "Widgets are added in the primary format.",
       switchFormat: "Switch to Portrait TV",
+      notConnected: "Not connected.",
+      troubleshoot: "Troubleshooting",
       long: "The values of Revenue by store and plan could not be loaded because the connection to the shop timed out.",
       inFields: "In a field",
       fieldWarning: "Field with a warning",

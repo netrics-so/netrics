@@ -729,7 +729,8 @@ words).
   reading order, with a 44 px tap area below 720 px. It goes to the
   next line whole when it does not fit after the text, and wraps its own
   words (from its start) only in a column narrower than its label (the
-  Studio's 88 px rail). In an announced
+  Studio's 88 px rail); a word alone wider than the column breaks inside
+  itself, in every tone, so the action never runs past the column. In an announced
   line its label is read after the message ("… could not be loaded.
   Try again, button"). It has no busy state: while the retry runs, the
   caller takes the line away or ignores a second press.
