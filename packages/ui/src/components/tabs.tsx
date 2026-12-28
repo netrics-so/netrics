@@ -50,6 +50,17 @@ const LIST = [
   ...SCROLL_EDGES,
 ];
 
+/*
+ * The selected tab (aria-selected, a LinkTab's aria-current) takes
+ * `scroll-initial-target: nearest` and `snap-end`: the browser's first
+ * layout scrolls the list to show it whole, clear of the fade (the
+ * list's scroll padding), before any script runs. A phone that loads a
+ * page on its fifth tab draws the list where it stays after hydration;
+ * browsers without scroll-initial-target (Safari, Firefox in 2026) show
+ * it from its start until it hydrates. No scroll-snap-type: the list
+ * never snaps while scrolled.
+ */
+
 /**
  * A tab's label and accent underline, shared by both kinds: 38 px high,
  * 44 × 44 px at least on phones (a finger's target, as every Button and
@@ -110,6 +121,7 @@ export function TabsTrigger({
         ...TAB,
         marked && "gap-1.5",
         "data-active:text-ink data-active:after:opacity-100",
+        "aria-selected:[scroll-initial-target:nearest] aria-selected:snap-end",
         "disabled:pointer-events-none disabled:opacity-45 data-disabled:pointer-events-none data-disabled:opacity-45",
         className,
       )}
@@ -216,6 +228,7 @@ export function LinkTab({
     ...TAB,
     "gap-1.5 no-underline",
     "aria-[current=page]:text-ink aria-[current=page]:after:opacity-100",
+    "aria-[current=page]:[scroll-initial-target:nearest] aria-[current=page]:snap-end",
     element.props.className as string | undefined,
   );
   return (

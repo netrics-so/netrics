@@ -2058,6 +2058,13 @@ its content.
   attention (an editor's tab holding an error), with `problem`'s words
   ("needs attention") in the tab's name, so it is not told by colour
   alone.
+- `TabsList` and `LinkTabs` show the selected tab whole, clear of the
+  fade: before the browser paints a list drawn on the client, and, in
+  browsers with `scroll-initial-target` (Chromium), already in the
+  server's markup, so a phone loading a page on a later tab draws the
+  list where it stays after hydration. Tabs added after mount get the
+  same fade. Left to right only: no locale of the app is written right
+  to left.
 - In forced colours (Windows high contrast) the selected tab of
   `TabsList` and `LinkTabs` keeps its underline in the system's
   `Highlight` (`--system-selected`), and a `SegmentedControl`'s chosen

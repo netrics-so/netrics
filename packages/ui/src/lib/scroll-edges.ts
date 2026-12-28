@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 /*
  * A row that scrolls sideways with a fade on each edge that hides more
- * (the Tabs' list and ScrollRow share it; stage 5, Task 18). Only the row
- * scrolls, never the page (no scrollIntoView); left-to-right only, like
- * the admin interface.
+ * (the Tabs' list and ScrollRow share it). Only the row scrolls, never
+ * the page (no scrollIntoView). Left-to-right only, like the admin
+ * interface: no locale of the app is written right to left.
  */
 
 /** Width of the edge fade, and how far clear of it a revealed item sits. */
@@ -44,8 +44,9 @@ export function revealScrollLeft(
  */
 export const SCROLL_EDGES = [
   // Positioned: the items' offsetLeft is measured from the row, the
-  // coordinates its scrollLeft uses.
-  "relative overflow-x-auto [scrollbar-width:none]",
+  // coordinates its scrollLeft uses. The scroll padding is the fade's
+  // width: the browser keeps a focused or initial target clear of it.
+  "relative overflow-x-auto [scrollbar-width:none] scroll-px-6",
   // A fade on each edge that hides more (set by useScrollEdges).
   "[--fade-end:0px] [--fade-start:0px] data-fade-end:[--fade-end:24px] data-fade-start:[--fade-start:24px]",
   "[mask-image:linear-gradient(to_right,transparent,black_var(--fade-start),black_calc(100%-var(--fade-end)),transparent)]",
@@ -75,13 +76,16 @@ function itemOf(list: HTMLElement, target: EventTarget | null) {
  * nothing), and, with `selected` (the attribute that marks
  * a selected item: aria-selected for TabsList, aria-current for
  * LinkTabs), the selected one when the row mounts and when the selection
- * changes.
+ * changes. On mount it runs before the browser paints, so a row drawn on
+ * the client never shows another position first (the server's markup:
+ * the Tabs' selected item, tabs.tsx).
+ * Items added after mount are watched like the first ones.
  */
 export function useScrollEdges<E extends HTMLElement>(
   selected: "aria-selected" | "aria-current" | null = null,
 ) {
   const ref = useRef<E>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const list = ref.current;
     if (!list) return;
     const update = () => {
@@ -126,11 +130,21 @@ export function useScrollEdges<E extends HTMLElement>(
     for (const item of list.children) resize?.observe(item);
     const selection = selected === null ? null : new MutationObserver(reveal);
     selection?.observe(list, { subtree: true, attributeFilter: [selected!] });
+    // Items added later (a tab that appears after loading): their size
+    // is watched too, and the edges and the selection follow at once.
+    const items = new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (node instanceof Element) resize?.observe(node);
+      reveal();
+    });
+    items.observe(list, { childList: true });
     return () => {
       list.removeEventListener("scroll", update);
       list.removeEventListener("focusin", focused);
       resize?.disconnect();
       selection?.disconnect();
+      items.disconnect();
     };
   }, [selected]);
   return ref;
