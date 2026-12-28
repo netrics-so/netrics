@@ -8,6 +8,7 @@ import { Button } from "@netrics/ui/components/button";
 import { TextLink } from "@netrics/ui/components/text-link";
 
 import { EntryBanner, EntryBlock } from "@/components/entry/entry-block";
+import { EntryMuted } from "@/components/entry/entry-muted";
 import { NewWorkspaceForm } from "@/components/workspace/new-workspace-form";
 import { useNewWorkspace } from "@/components/workspace/use-new-workspace";
 import { overviewHref } from "@/lib/admin-links";
@@ -92,9 +93,7 @@ export function NameWorkspace({
           <Button type="submit" size="form" loading={busy}>
             {busy ? fields("creating") : fields("create")}
           </Button>
-          <p className="m-0 text-[13px] leading-5 text-ink-muted">
-            {t("next")}
-          </p>
+          <EntryMuted>{t("next")}</EntryMuted>
         </div>
       </form>
     </EntryBlock>

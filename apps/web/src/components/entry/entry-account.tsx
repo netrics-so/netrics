@@ -6,6 +6,8 @@ import { Verbatim } from "@netrics/ui/components/verbatim";
 import { useT } from "@/lib/i18n/client";
 import { useSignOut } from "@/lib/use-sign-out";
 
+import { EntryMuted } from "./entry-muted";
+
 /**
  * The entry footer's first line while someone is signed in ("Name your
  * workspace", "Confirm your address"): who it is, and Sign out, which
@@ -16,9 +18,10 @@ export function EntryAccount({ email }: { email: string }) {
   const t = useT("entryFrame");
   const { pending, failed, signOut } = useSignOut();
   return (
-    <div
+    <EntryMuted
+      as="div"
       data-testid="entry-account"
-      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13px] leading-5 text-ink-muted"
+      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
     >
       <span className="min-w-0 break-words">
         {t.rich("signedInAs", {
@@ -38,6 +41,6 @@ export function EntryAccount({ email }: { email: string }) {
           {t("signOutFailed")}
         </span>
       ) : null}
-    </div>
+    </EntryMuted>
   );
 }

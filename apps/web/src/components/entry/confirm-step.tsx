@@ -11,6 +11,7 @@ import { Verbatim } from "@netrics/ui/components/verbatim";
 import { useT } from "@/lib/i18n/client";
 
 import { EntryBanner, EntryBlock } from "./entry-block";
+import { EntryMuted } from "./entry-muted";
 import { useAddressConfirmation } from "./use-address-confirmation";
 import { useEntryForm } from "./use-entry-form";
 
@@ -107,9 +108,7 @@ export function ConfirmStep({ email: serverEmail }: { email: string }) {
             {/* Always there, so its line is read out when it appears. */}
             <div role="status" data-testid="confirm-not-yet">
               {step.notYet && !step.checking ? (
-                <p className="m-0 mt-2 text-[13px] leading-5 text-ink-muted">
-                  {t("notYet")}
-                </p>
+                <EntryMuted className="mt-2">{t("notYet")}</EntryMuted>
               ) : null}
             </div>
           </div>
