@@ -601,3 +601,55 @@ function GoalFlyout({ goal, close }: { goal: string; close: () => void }) {
     </GuardedFlyout>
   );
 }
+
+/**
+ * A menu opened by something else than its trigger (DropdownMenuContent
+ * `anchor`): on the focused row, the context menu key or Shift+F10 opens
+ * the row's menu beside the row, as the Studio's slide rows do; its
+ * button opens it beside itself. Closing gives the focus back to the
+ * control that had it.
+ */
+export function AnchoredMenu() {
+  const t = useT("gallery.layers");
+  const row = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<"trigger" | "row" | null>(null);
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <p className="m-0 text-ink-muted">{t("anchorHint")}</p>
+      <div
+        ref={row}
+        tabIndex={0}
+        role="group"
+        aria-label={t("anchorRow")}
+        data-testid="gallery-anchored-row"
+        onKeyDown={(event) => {
+          if (
+            event.key === "ContextMenu" ||
+            (event.shiftKey && event.key === "F10")
+          ) {
+            event.preventDefault();
+            setMenu("row");
+          }
+        }}
+        className="flex min-w-0 items-center justify-between gap-3 rounded-control bg-subtle py-1.5 ps-3.5 pe-1.5 text-sm text-ink outline-none focus-visible:focus-ring"
+      >
+        <span className="min-w-0">{t("anchorRow")}</span>
+        <DropdownMenu
+          open={menu !== null}
+          onOpenChange={(next) => setMenu(next ? (menu ?? "trigger") : null)}
+        >
+          <DropdownMenuTrigger
+            render={<IconButton icon="more" label={t("anchorMenu")} />}
+          />
+          <DropdownMenuContent
+            align="start"
+            anchor={menu === "row" ? row : undefined}
+          >
+            <DropdownMenuItem icon="pencil">{t("edit")}</DropdownMenuItem>
+            <DropdownMenuItem icon="refresh">{t("sync")}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
+  );
+}

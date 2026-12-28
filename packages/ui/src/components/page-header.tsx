@@ -218,7 +218,11 @@ export type BreadcrumbProps = {
   items: ReactNode[];
 } & NativeAttributes;
 
-/** Where the page sits, for PageHeader's `breadcrumb`. */
+/**
+ * Where the page sits, for PageHeader's `breadcrumb`. Below 720 px each
+ * link takes a 44 × 44 px tap area around its 13 px text (its ::after,
+ * as a Button's `phoneTarget="area"`), its look unchanged.
+ */
 export function Breadcrumb({ label, items, ...native }: BreadcrumbProps) {
   return (
     <nav {...native} aria-label={label} data-slot="breadcrumb">
@@ -230,7 +234,13 @@ export function Breadcrumb({ label, items, ...native }: BreadcrumbProps) {
                 /
               </span>
             ) : null}
-            <span className="min-w-0 break-words [&_a]:rounded-small [&_a]:text-ink-muted [&_a]:no-underline [&_a]:outline-none [&_a]:transition-colors [&_a]:duration-fast [&_a:focus-visible]:focus-ring [&_a:hover]:text-ink">
+            <span
+              className={cn(
+                "min-w-0 break-words [&_a]:rounded-small [&_a]:text-ink-muted [&_a]:no-underline [&_a]:outline-none [&_a]:transition-colors [&_a]:duration-fast [&_a:focus-visible]:focus-ring [&_a:hover]:text-ink",
+                // The tap area (lib/phone-target.ts's TAP_AREA, on the link).
+                "[&_a]:relative max-phone:[&_a]:after:absolute max-phone:[&_a]:after:top-1/2 max-phone:[&_a]:after:left-1/2 max-phone:[&_a]:after:size-full max-phone:[&_a]:after:min-h-11 max-phone:[&_a]:after:min-w-11 max-phone:[&_a]:after:-translate-x-1/2 max-phone:[&_a]:after:-translate-y-1/2",
+              )}
+            >
               {item}
             </span>
           </li>

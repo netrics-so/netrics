@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 
 import { cn } from "#lib/cn";
 
@@ -41,7 +41,29 @@ export type InputProps = ComponentProps<"input"> & {
    * value (spaces, dashes) where it reads it.
    */
   variant?: "default" | "code";
+  /**
+   * A unit after the value ("EUR", "%", "s"), inside the field, in the
+   * muted ink: the input and the unit share one box (its hover, focus,
+   * invalid, read-only and disabled looks), and the unit describes the
+   * input after its Field's lines, so the value is heard with it. Not
+   * with `variant="code"`. `className` then reaches the box.
+   */
+  suffix?: ReactNode;
 };
+
+/**
+ * The box of an Input with a suffix: the field's look (FIELD_BOX) on the
+ * wrapper, its states read from the input inside.
+ */
+const SUFFIX_BOX =
+  "flex w-full min-w-0 items-center rounded-control bg-surface " +
+  "shadow-[inset_0_0_0_1px_var(--line)] " +
+  "transition-[box-shadow,background-color] duration-fast ease-standard " +
+  "hover:shadow-[inset_0_0_0_1px_var(--line-strong)] " +
+  "has-[input:focus-visible]:field-focus has-[input[aria-invalid=true]]:field-invalid " +
+  "has-[input[aria-invalid=true]:focus-visible]:shadow-(--field-ring-invalid-focus) " +
+  "has-[input:read-only:enabled]:bg-subtle has-[input:read-only:enabled]:hover:shadow-[inset_0_0_0_1px_var(--line)] " +
+  "has-[input:disabled]:cursor-not-allowed has-[input:disabled]:bg-subtle has-[input:disabled]:opacity-45";
 
 /** The code variant's look on top of the field box (input-code.tsx). */
 export const CODE_LOOK =
@@ -51,8 +73,10 @@ export function Input({
   className,
   type = "text",
   variant = "default",
+  suffix,
   ...props
 }: InputProps) {
+  const suffixId = `${useId()}suffix`;
   if (variant === "code")
     return (
       <CodeInput
@@ -60,6 +84,31 @@ export function Input({
         className={cn(FIELD_BOX, "h-11 px-3.5", CODE_LOOK, className)}
         {...props}
       />
+    );
+  if (suffix !== undefined && suffix !== null && suffix !== false)
+    return (
+      <span data-slot="input-box" className={cn(SUFFIX_BOX, className)}>
+        {/* No width of its own (w-0, it takes the rest): an input's
+            default width would make the box wider than a 320 px column
+            in WebKit. */}
+        <input
+          type={type}
+          data-slot="input"
+          {...props}
+          aria-describedby={
+            [props["aria-describedby"], suffixId].filter(Boolean).join(" ") ||
+            undefined
+          }
+          className="h-11 w-0 min-w-0 flex-1 bg-transparent ps-3.5 pe-2 text-base text-ink outline-none placeholder:text-ink-muted disabled:cursor-not-allowed phone:text-sm"
+        />
+        <span
+          id={suffixId}
+          data-slot="input-suffix"
+          className="shrink-0 pe-3.5 text-base whitespace-nowrap text-ink-muted tabular-nums select-none phone:text-sm"
+        >
+          {suffix}
+        </span>
+      </span>
     );
   return (
     <input

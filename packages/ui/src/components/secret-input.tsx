@@ -4,6 +4,8 @@ import {
   useEffect,
   useState,
   type ClipboardEvent,
+  type DragEvent,
+  type FocusEvent,
   type InputEvent,
   type Ref,
 } from "react";
@@ -30,8 +32,8 @@ import { Textarea, type TextareaProps } from "./textarea";
  * `data-form-type="other"`), and the opt-outs of spelling, autocorrection,
  * capitalisation and grammar extensions. No manager saves or fills it:
  * filling would put the site password into an API key field, the bug this
- * started from. Copying and cutting the masked value are blocked, as in a
- * password field; pasting works. Callers never show a stored value back
+ * started from. Copying, cutting and dragging the masked value out are
+ * blocked, as in a password field; pasting works. Callers never show a stored value back
  * (write-only): the field starts empty, and the page says that a value is
  * stored and offers to replace it.
  *
@@ -45,8 +47,13 @@ import { Textarea, type TextareaProps } from "./textarea";
  * Show and hide: a toggle button at the field's end, named by
  * `revealLabel` ("Show API key"), its state `aria-pressed` (the name stays
  * the same). Shown, the value is plain text that may be copied. It is
- * hidden again when the field is emptied or its form resets. 44 × 44 px
- * on phones, like every IconButton.
+ * hidden again when the focus leaves the field and its toggle, when the
+ * field is emptied or its form resets. 44 × 44 px on phones, like every
+ * IconButton.
+ *
+ * WebKit draws a masked textarea's line breaks as dots too: a pasted
+ * private key shows as one line of dots there (Chromium and Firefox keep
+ * its lines). The value keeps its lines; the toggle shows them.
  *
  * Accepted trade-off: the masked value is still the field's value for
  * assistive technology. A screen reader echoes each typed character and
@@ -94,8 +101,10 @@ export type SecretTextareaProps = TextareaProps & RevealProps;
 
 /**
  * The state both fields share: whether the browser masks, whether the
- * value is shown, and the handlers that block copying while it is masked
- * and hide it again when the field is emptied or its form resets.
+ * value is shown, the handlers that block copying and dragging while it
+ * is masked and hide it again when the field is emptied or its form
+ * resets, and the wrapper's, which hides it when the focus leaves the
+ * field and its toggle.
  */
 function useSecret<E extends SecretElement>(
   value: unknown,
@@ -103,6 +112,7 @@ function useSecret<E extends SecretElement>(
   handlers: {
     onCopy?: ((event: ClipboardEvent<E>) => void) | undefined;
     onCut?: ((event: ClipboardEvent<E>) => void) | undefined;
+    onDragStart?: ((event: DragEvent<E>) => void) | undefined;
     onInput?: ((event: InputEvent<E>) => void) | undefined;
   },
   /** Without the mask the value is in clear (a textarea): nothing to block. */
@@ -122,8 +132,8 @@ function useSecret<E extends SecretElement>(
   const masked = !shown;
   const hidden = masked && (maskable || !clearWithoutMask);
   const block =
-    (own?: (event: ClipboardEvent<E>) => void) =>
-    (event: ClipboardEvent<E>) => {
+    <V extends ClipboardEvent<E> | DragEvent<E>>(own?: (event: V) => void) =>
+    (event: V) => {
       if (hidden) event.preventDefault();
       own?.(event);
     };
@@ -132,12 +142,22 @@ function useSecret<E extends SecretElement>(
     shown,
     masked,
     toggle: () => setShown((current) => !current),
+    wrapperProps: {
+      // The focus left the field and its toggle (to another field, the
+      // page): the value is masked again, not left in sight.
+      onBlur: (event: FocusEvent<HTMLDivElement>) => {
+        const next = event.relatedTarget;
+        if (!(next instanceof Node && event.currentTarget.contains(next)))
+          setShown(false);
+      },
+    },
     elementProps: {
       ...SECRET_ATTRIBUTES,
       ref: setRef,
       "data-masked": hidden || undefined,
       onCopy: block(handlers.onCopy),
       onCut: block(handlers.onCut),
+      onDragStart: block(handlers.onDragStart),
       onInput: (event: InputEvent<E>) => {
         if (event.currentTarget.value === "") setShown(false);
         handlers.onInput?.(event);
@@ -156,6 +176,7 @@ export function SecretInput({
   revealLabel,
   onCopy,
   onCut,
+  onDragStart,
   onInput,
   ref,
   ...props
@@ -166,13 +187,18 @@ export function SecretInput({
     {
       onCopy,
       onCut,
+      onDragStart,
       onInput,
     },
     false,
   );
   const masking = secret.masked && secret.maskable;
   return (
-    <div data-slot="secret-input" className="relative min-w-0">
+    <div
+      data-slot="secret-input"
+      className="relative min-w-0"
+      {...secret.wrapperProps}
+    >
       <Input
         {...props}
         {...secret.elementProps}
@@ -203,6 +229,7 @@ export function SecretTextarea({
   revealLabel,
   onCopy,
   onCut,
+  onDragStart,
   onInput,
   ref,
   ...props
@@ -210,12 +237,16 @@ export function SecretTextarea({
   const secret = useSecret<HTMLTextAreaElement>(
     props.value,
     ref,
-    { onCopy, onCut, onInput },
+    { onCopy, onCut, onDragStart, onInput },
     true,
   );
   const masking = secret.masked && secret.maskable;
   return (
-    <div data-slot="secret-textarea" className="flex min-w-0 items-start gap-2">
+    <div
+      data-slot="secret-textarea"
+      className="flex min-w-0 items-start gap-2"
+      {...secret.wrapperProps}
+    >
       <Textarea
         {...props}
         {...secret.elementProps}

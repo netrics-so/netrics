@@ -554,6 +554,51 @@ describe("flyouts in apps/web", () => {
   });
 });
 
+describe("FieldLabel in apps/web", () => {
+  const fieldLabel =
+    'import { FieldLabel } from "@netrics/ui/components/field";\nexport { FieldLabel };\n';
+  const field =
+    'import { Field } from "@netrics/ui/components/field";\nexport { Field };\n';
+  const flyout =
+    'import { Flyout } from "@netrics/ui/components/flyout";\nexport { Flyout };\n';
+  // An app page, and a file under a Studio region, whose block sets the
+  // rule again with its own patterns (flat config replaces the options).
+  const files = [
+    "apps/web/src/app/reports/page.tsx",
+    "apps/web/src/components/studio-editor/rail/x.tsx",
+  ];
+
+  it.each(files)(
+    "is refused in %s: a field is labelled by Field",
+    async (file) => {
+      expect(await layeringErrors(file, fieldLabel)).toEqual([
+        expect.objectContaining({ message: expect.stringContaining("Field") }),
+      ]);
+    },
+  );
+
+  it.each(files)("Field itself is allowed in %s", async (file) => {
+    expect(await layeringErrors(file, field)).toEqual([]);
+  });
+
+  it.each(files)("the bare Flyout is still refused in %s", async (file) => {
+    expect(await layeringErrors(file, flyout)).toEqual([
+      expect.objectContaining({
+        message: expect.stringContaining("GuardedFlyout"),
+      }),
+    ]);
+  });
+
+  it("the package's own components still use it", async () => {
+    expect(
+      await layeringErrors(
+        "packages/ui/src/components/x.tsx",
+        'import { FieldLabel } from "./field";\nexport { FieldLabel };\n',
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe("cn", () => {
   it.each([
     "packages/ui/src/components/x.tsx",

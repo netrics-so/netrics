@@ -67,7 +67,7 @@ export async function TabsSection({ query }: { query: GalleryQuery }) {
     <GallerySection name="tabs" heading={t("heading")}>
       <GalleryGroup label={t("inPage")}>
         <Tabs defaultValue="overview">
-          <TabsList aria-label={t("label")}>
+          <TabsList aria-label={t("label")} data-testid="gallery-tabs-in-page">
             {TABS.map((tab) => (
               <TabsTrigger
                 key={tab}

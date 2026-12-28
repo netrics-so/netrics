@@ -301,17 +301,24 @@ describe("useFilterValues", () => {
   });
 
   it("typed: the entered value as an option, null when it is not one", async () => {
-    await mount(AMOUNT);
-    expect(result.typed("42")).toEqual({
+    await mount(AMOUNT, undefined, undefined, true);
+    expect(result.typed!("42")).toEqual({
       value: filterValueKey(42),
       label: "42",
     });
-    expect(result.typed("forty-two")).toBeNull();
-    expect(result.typed("")).toBeNull();
+    expect(result.typed!("forty-two")).toBeNull();
+    expect(result.typed!("")).toBeNull();
+  });
+
+  it("offers typed values only with typedValues, so createOption and typedValues cannot disagree", async () => {
+    await mount(AMOUNT);
+    // Nothing to pass as createOption: a typed value is offered only by
+    // a field that reads a value not in the data as its own text.
+    expect(result.typed).toBeUndefined();
   });
 
   it("a role that may not read the values: said so, and no retry is offered", async () => {
-    await mount();
+    await mount(COUNTRY, undefined, undefined, true);
     await wait(150);
     await act(async () => {
       calls[0]!.reject(new ApiError(403, "forbidden"));
@@ -323,7 +330,7 @@ describe("useFilterValues", () => {
     await wait(500);
     expect(calls).toHaveLength(1);
     // A value typed by hand still works.
-    expect(result.typed("Berlin")).toEqual({
+    expect(result.typed!("Berlin")).toEqual({
       value: filterValueKey("Berlin"),
       label: "Berlin",
     });
@@ -385,11 +392,11 @@ describe("useFilterValues", () => {
   });
 
   it("a typed value taken in multiple mode reads its own text, not gone, and is marked not in the data", async () => {
-    await mount(COUNTRY, true, []);
+    await mount(COUNTRY, true, [], true);
     await wait(150);
     await answer(calls[0]!, { values: ["de"], total: 1, offset: 0 });
     // The user types 4711 and takes it: the scope's keys now hold it.
-    const offered = result.typed("4711")!;
+    const offered = result.typed!("4711")!;
     await rerender([offered.value]);
     const lookup = calls.find((call) => call.search === "4711")!;
     await answer(lookup, { values: [], total: 0, offset: 0 });
@@ -460,6 +467,47 @@ describe("useFilterValues", () => {
     expect(pages).toBe(5);
     expect(result.inData(filterValueKey(1))).toBeNull();
     expect(result.labelOf(filterValueKey(1))).toBe("1");
+  });
+
+  it("looks up at most 40 saved values; the rest read their own text, unmarked", async () => {
+    const chosen = Array.from({ length: 50 }, (_, index) =>
+      filterValueKey(`c${index}`),
+    );
+    await mount(COUNTRY, true, chosen);
+    await wait(150);
+    await answer(calls[0]!, { values: ["de"], total: 1, offset: 0 });
+    // Every lookup answers "not in the data", round after round.
+    for (let round = 0; round < 20; round++) {
+      const open = calls.filter(
+        (call, index) => index > 0 && !(call as { done?: boolean }).done,
+      );
+      if (open.length === 0) break;
+      for (const call of open) {
+        (call as { done?: boolean }).done = true;
+        await answer(call, { values: [], total: 0, offset: 0 });
+      }
+    }
+    const looked = new Set(calls.slice(1).map((call) => call.search));
+    expect(looked.size).toBe(40);
+    expect(result.inData(filterValueKey("c0"))).toBe(false);
+    expect(result.inData(filterValueKey("c49"))).toBeNull();
+    expect(result.labelOf(filterValueKey("c49"))).toBe("c49");
+  });
+
+  it("a lookup stops paging when its values change while a page is read", async () => {
+    await mount(AMOUNT, true, [filterValueKey(1)]);
+    await wait(150);
+    await answer(calls[0]!, { values: [5], total: 1, offset: 0 });
+    const first = calls.find((call) => call.search === "1")!;
+    // The value is no longer chosen before its first page is in.
+    await rerender([]);
+    await answer(first, {
+      values: Array.from({ length: 100 }, (_, index) => -index - 2),
+      total: 250,
+      offset: 0,
+    });
+    await wait(500);
+    expect(calls.filter((call) => call.search === "1")).toHaveLength(1);
   });
 
   it("no lookups after a 403: the saved values read their own text, unmarked", async () => {

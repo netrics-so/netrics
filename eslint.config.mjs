@@ -451,6 +451,12 @@ export const WEB_RESTRICTED_IMPORT_PATHS = [
     message:
       "Use GuardedFlyout from @/components/guarded-flyout: it registers the leave guard of a dirty flyout.",
   },
+  {
+    name: "@netrics/ui/components/field",
+    importNames: ["FieldLabel"],
+    message:
+      "Label a control with Field (or FieldGroup, MediaField): FieldLabel is the package's own part, so a page cannot draw a field's label without its wiring.",
+  },
 ];
 
 /** The Studio: apps/web/src/components/studio-editor. */

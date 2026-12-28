@@ -261,6 +261,36 @@ test("with reduced motion the bar shows and hides without a transition", async (
   expect(await duration()).toBe("0s");
 });
 
+test("on a phone a breadcrumb link takes a 44 × 44 px tap area", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const container = await openDemo(page, locale);
+  const link = container
+    .getByRole("navigation", { name: t.breadcrumbLabel })
+    .getByRole("link", { name: t.crumbGallery });
+  const area = await link.evaluate((element) => {
+    const after = getComputedStyle(element, "::after");
+    return {
+      position: after.position,
+      width: parseFloat(after.width),
+      height: parseFloat(after.height),
+      text: element.getBoundingClientRect().height,
+    };
+  });
+  // The text stays its 13 px line; its tap area is a finger's.
+  expect(area.text).toBeLessThan(44);
+  expect(area.position).toBe("absolute");
+  expect(area.width).toBeGreaterThanOrEqual(44);
+  expect(area.height).toBeGreaterThanOrEqual(44);
+  // A tap at the area's edge, outside the text, follows the link.
+  const box = (await link.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 18);
+  await expect(page).toHaveURL(/\/gallery(\?|$)/);
+});
+
 test("on a phone the secondary actions are in the overflow menu and run", async ({
   page,
 }, testInfo) => {

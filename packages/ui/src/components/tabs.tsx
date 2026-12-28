@@ -22,8 +22,9 @@ type WithClassName<P> = Omit<P, "className"> & { className?: string };
 /*
  * Registry item (shadcn base-nova "tabs", Base UI), restyled to the
  * mockup: plain labels on a hairline, the selected one in ink with an
- * accent underline. Base UI gives the roles and the keyboard: arrow keys
- * move between tabs, Home and End jump.
+ * accent underline (in forced colours the system's Highlight). Base UI
+ * gives the roles and the keyboard: arrow keys move between tabs, Home
+ * and End jump.
  */
 
 export function Tabs({
@@ -51,14 +52,17 @@ const LIST = [
 
 /**
  * A tab's label and accent underline, shared by both kinds: 38 px high,
- * 44 px on phones (a finger's target, as every Button and the menu rows), the
- * label centred in it.
+ * 44 × 44 px at least on phones (a finger's target, as every Button and
+ * the menu rows, also for a short label), the label centred in it.
  */
 const TAB = [
-  "relative inline-flex shrink-0 cursor-pointer items-center rounded-small px-2 pt-2 pb-2.5 text-sm font-[540] whitespace-nowrap text-ink-muted max-phone:min-h-11",
+  "relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-small px-2 pt-2 pb-2.5 text-sm font-[540] whitespace-nowrap text-ink-muted max-phone:min-h-11 max-phone:min-w-11",
   "transition-colors duration-fast ease-standard hover:text-ink",
   "outline-none focus-visible:focus-ring focus-visible:outline-offset-[-2px]",
   "after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent after:opacity-0 after:transition-opacity after:duration-fast",
+  // Forced colours would paint the underline in the canvas colour: it
+  // keeps its own, the system's Highlight (the selected tab's mark).
+  "forced-colors:after:[forced-color-adjust:none] forced-colors:after:bg-system-selected",
 ];
 
 export function TabsList({
