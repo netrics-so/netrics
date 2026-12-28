@@ -136,8 +136,14 @@ export function WidgetInspector({
   const own = problems.filter((problem) => problem.widgetId === widget.id);
   const customFormat = format.customFormat;
   const ratio = customFormat ? formatRatio(customFormat) : "";
-  const update = (patch: WidgetPatch) =>
-    dispatch({ type: "updateWidget", widgetId: widget.id, patch });
+  // The title is typed: its keystrokes join one undo step (#1466).
+  const typeTitle = (patch: WidgetPatch) =>
+    dispatch({
+      type: "updateWidget",
+      widgetId: widget.id,
+      patch,
+      step: "typing",
+    });
   const metric = isDataWidgetType(widget.type)
     ? findMetric(model.pickerMetrics, widget as DataWidget)
     : undefined;
@@ -277,7 +283,7 @@ export function WidgetInspector({
                   maxLength={STUDIO_LIMITS.widgetTitleLength}
                   placeholder={preview?.defaultLabel || undefined}
                   onChange={(event) =>
-                    update({
+                    typeTitle({
                       title:
                         event.target.value === "" ? null : event.target.value,
                     })

@@ -19,11 +19,14 @@ import {
   stubStudioBrowser,
   testDashboard,
   type,
+  focusOn,
+  undoAll,
 } from "./test-studio";
+import { choose } from "@/test/interact";
 
 /*
- * The Filters tab (spec "The slide inspector", "Filters tab"; web UI
- * redesign, stage 5, Task 18), in the real Studio with nothing selected:
+ * The Filters tab (spec "The slide inspector", "Filters tab"), in the
+ * real Studio with nothing selected:
  * a pinned preparation's history read once however many filters and
  * outputs show it (#1016), Remove filter without a question and with
  * Undo, and a mapping to a source no widget reads any more listed with
@@ -268,8 +271,8 @@ describe("the Filters tab", () => {
     expect(tableFields(SALES).map((field) => field.textContent)).toEqual([
       "Region",
     ]);
-    // The pressed button went with its row: the focus is on the Label
-    // (final review B-I4), not on the page.
+    // The pressed button went with its row: the focus is on the Label,
+    // not on the page.
     expect(document.activeElement).toBe(labelOf("Region"));
   });
 
@@ -297,7 +300,7 @@ describe("the Filters tab", () => {
     expect(document.activeElement).toBe(removes()[0]);
   });
 
-  it("Undo of Remove filter takes back the removal only, not the edits before it (final review B-I1)", async () => {
+  it("Undo of Remove filter takes back the removal only, not the edits before it", async () => {
     ({ unmount } = await mountStudio(
       dashboard([
         filter("region", "Region", [{ table: SALES, fieldId: "region" }]),
@@ -357,3 +360,94 @@ function sectionOf(title: string): HTMLElement | undefined {
 function labelOf(title: string): HTMLInputElement {
   return byRole("textbox", t.label, sectionOf(title)!) as HTMLInputElement;
 }
+
+describe("one Undo per action in the Filters tab (#1466)", () => {
+  it("a label typed joins one step; a mapping, an orphaned mapping removed, a filter added and one removed are one each", async () => {
+    const gone = `prepared:${ID(60)}:gone`;
+    // A published model: Add filter starts a filter on its dimension.
+    const others = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        String(input).includes("/dashboards/published-models")
+          ? Response.json({
+              models: [
+                {
+                  modelId: ID(70),
+                  modelName: "Sales",
+                  measures: [{ id: "n", name: "N" }],
+                  dimensions: [{ id: "team", name: "Team", type: "string" }],
+                },
+              ],
+            })
+          : others(input, init),
+      ),
+    );
+    ({ unmount } = await mountStudio(
+      dashboard([
+        filter("region", "Region", [
+          { table: SALES, fieldId: "region" },
+          { table: gone, fieldId: "area" },
+        ]),
+        filter("channel", "Channel", []),
+      ]),
+    ));
+    await openFilters();
+    await focusOn(labelOf("Channel"));
+    await type(labelOf("Channel"), "Channels");
+    await type(labelOf("Channels"), "Channels!");
+    // One mapping: the Channel filter on the sales output's Region.
+    await choose(
+      allByRole("combobox", SALES, sectionOf("Channels!"))[0]!,
+      "Region",
+    );
+    await click(
+      byRole(
+        "button",
+        t.orphanedRemove.replace("{source}", t.unknownSource),
+        inspector(),
+      ),
+    );
+    await click(byRole("button", t.addFilter, inspector()));
+    expect(allByRole("button", t.removeFilter, inspector())).toHaveLength(3);
+    await click(byRole("button", t.removeFilter, sectionOf("Region")!));
+    expect(await undoAll()).toBe(5);
+  });
+});
+
+describe("a range's ends in the Filters tab (#1466)", () => {
+  it("a date picked twice is two steps; a number typed is one", async () => {
+    const range = (
+      id: string,
+      name: string,
+      type: "date" | "integer",
+    ): DashboardDataFilter => ({
+      ...filter(id, name, []),
+      type,
+      mode: "range",
+    });
+    ({ unmount } = await mountStudio(
+      dashboard([
+        range("day", "Day", "date"),
+        range("score", "Score", "integer"),
+      ]),
+    ));
+    await openFilters();
+    const from = (title: string) =>
+      allByRole("textbox", "From", sectionOf(title)!)[0] ??
+      sectionOf(title)!.querySelector<HTMLInputElement>('input[type="date"]')!;
+    // The browser's date picker: each date chosen is a choice.
+    const day =
+      sectionOf("Day")!.querySelector<HTMLInputElement>('input[type="date"]')!;
+    await focusOn(day);
+    await type(day, "2026-01-01");
+    await type(day, "2026-02-01");
+    expect(await undoAll()).toBe(2);
+    // A number typed digit by digit joins.
+    const score = from("Score");
+    await focusOn(score);
+    await type(score, "1");
+    await type(score, "12");
+    expect(await undoAll()).toBe(1);
+  });
+});

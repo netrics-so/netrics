@@ -1,5 +1,6 @@
 "use client";
 import { useRowsWidgetConsent } from "../shared/use-rows-consent";
+import { useScopeNaming } from "../shared/use-scope-name";
 import { requestSequence } from "@/lib/studio-rows";
 import { addedMappings } from "@/lib/studio-tables";
 import { useEffect, useRef, useState } from "react";
@@ -79,6 +80,10 @@ export function useTypeChange({
     tables ?? [],
     models ?? [],
   );
+  // A data widget is named by its metric's scope: in the change when the
+  // session has read the resources, else into its step once read. The
+  // change never waits for it.
+  const naming = useScopeNaming(workspaceId, metrics, dispatch);
   // A newer type choice, or another widget, makes a pending one moot
   // (#948).
   const [sequence] = useState(requestSequence);
@@ -107,9 +112,10 @@ export function useTypeChange({
     dispatch({
       type: "changeWidgetType",
       widgetId: widget.id,
-      widget: next,
+      widget: naming.named(next),
       ...(added.length ? { addMappings: added } : {}),
     });
+    naming.later(widget.id, next);
   };
   const blocked = options.filter(
     (option) => option.type !== widget.type && "reason" in option.made,

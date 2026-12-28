@@ -17,7 +17,11 @@ import { CUSTOM_API_IMAGE_NEWEST_MAX } from "@netrics/contracts";
 import type { DashboardDataFilter } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
-import type { StudioAction } from "@/lib/studio-document";
+import {
+  typedStep,
+  type EditStep,
+  type StudioAction,
+} from "@/lib/studio-document";
 import {
   imageDimensions,
   itemsBindingFor,
@@ -127,10 +131,15 @@ export function ItemsDataFields({
   const model = models.find(
     (entry) => entry.modelId === widget.binding.modelId,
   );
-  const setBinding = (binding: ItemsWidget["binding"]) =>
-    dispatch({ type: "updateWidget", widgetId: widget.id, patch: { binding } });
-  const update = (patch: Partial<ItemsWidget["binding"]>) =>
-    setBinding({ ...widget.binding, ...patch });
+  const setBinding = (binding: ItemsWidget["binding"], step?: EditStep) =>
+    dispatch({
+      type: "updateWidget",
+      widgetId: widget.id,
+      patch: { binding },
+      ...(step ? { step } : {}),
+    });
+  const update = (patch: Partial<ItemsWidget["binding"]>, step?: EditStep) =>
+    setBinding({ ...widget.binding, ...patch }, step);
   const strings =
     model?.dimensions.filter((dimension) => dimension.type !== "json") ?? [];
   const required = (
@@ -199,7 +208,7 @@ export function ItemsDataFields({
       <FilterExclusions
         filters={filters}
         exclusions={widget.binding.exclusions}
-        onChange={(exclusions) => update({ exclusions })}
+        onChange={(exclusions, step) => update({ exclusions }, step)}
       />
     </>
   );
@@ -276,9 +285,9 @@ export function ItemsStyleFields({
           step={1}
           text={count.text}
           onTextChange={count.onTextChange}
-          onValueChange={(next) => {
+          onValueChange={(next, how) => {
             if (next !== null && next !== widget.options.count)
-              options({ count: next });
+              options({ count: next }, typedStep(how));
           }}
           labels={labels}
         />
@@ -294,9 +303,9 @@ export function ItemsStyleFields({
             unit={own("seconds")}
             text={seconds.text}
             onTextChange={seconds.onTextChange}
-            onValueChange={(next) => {
+            onValueChange={(next, how) => {
               if (next !== null && next !== widget.options.rotateSeconds)
-                options({ rotateSeconds: next });
+                options({ rotateSeconds: next }, typedStep(how));
             }}
             labels={labels}
           />

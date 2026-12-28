@@ -20,7 +20,12 @@ import {
 import { ScopeFields } from "@/components/build/scope-fields";
 import { pinnedTableVersions } from "@/lib/dashboard-data-api";
 import { useT } from "@/lib/i18n/client";
-import type { StudioSlide } from "@/lib/studio-document";
+import {
+  filterValueStep,
+  typedStep,
+  type EditStep,
+  type StudioSlide,
+} from "@/lib/studio-document";
 
 import { useStudio } from "../context/studio-context";
 import { heldNumber, useHeld } from "../session/use-held";
@@ -66,6 +71,9 @@ export function SlideTab({
   const { draft, dispatch } = useStudio();
   const update = (patch: Parameters<typeof updateSlide>[0]) =>
     dispatch(updateSlide(patch, slide.id));
+  // Typed (or dragged): its changes join one undo step while it goes on.
+  const type = (patch: Parameters<typeof updateSlide>[0]) =>
+    dispatch(updateSlide(patch, slide.id, "typing"));
   const defaultSeconds = draft.settings.defaultSlideSeconds;
   const filters = draft.settings.dataFilters ?? [];
   // A whole number outside 5 to 3,600 goes into the draft as before:
@@ -104,7 +112,7 @@ export function SlideTab({
           maxLength={STUDIO_LIMITS.slideNameLength}
           placeholder={rail("slide", { number: index + 1 })}
           onChange={(event) =>
-            update({
+            type({
               name: event.target.value === "" ? null : event.target.value,
             })
           }
@@ -126,9 +134,12 @@ export function SlideTab({
             // take, here.
             const read = duration.onTextChange(text, parsed);
             if (read.ok && read.value !== null && parsed === null)
-              update({ durationSeconds: read.value });
+              type({ durationSeconds: read.value });
           }}
-          onValueChange={(durationSeconds) => update({ durationSeconds })}
+          // Typed digits join; each step (the arrows, +, −) is its own.
+          onValueChange={(durationSeconds, how) =>
+            dispatch(updateSlide({ durationSeconds }, slide.id, typedStep(how)))
+          }
           labels={{
             increment: inspector("increase"),
             decrement: inspector("decrease"),
@@ -165,10 +176,12 @@ export function SlideTab({
           step={5}
           valueText={(percent) => t("dimValue", { percent })}
           onValueChange={(dim) =>
-            update({
+            type({
               background: { imageId: slide.background!.imageId, dim },
             })
           }
+          // A drag (or a key) ends: the next one is a step of its own.
+          onValueCommitted={() => dispatch({ type: "endTyping" })}
         />
       ) : null}
       <ImageField
@@ -190,13 +203,30 @@ export function SlideTab({
             value={scope}
             onChange={(next) => {
               const kept = Object.entries(next);
+              // The one filter whose value changed while it stays ticked:
+              // a range's typed end joins its keystrokes. A tick or an
+              // untick, and any other choice, is a step of its own.
+              const changed = filters.filter(
+                (filter) =>
+                  filter.id in next &&
+                  filter.id in scope &&
+                  JSON.stringify(next[filter.id]) !==
+                    JSON.stringify(scope[filter.id]),
+              );
+              const membership =
+                Object.keys(next).length !== Object.keys(scope).length ||
+                Object.keys(next).some((id) => !(id in scope));
+              const step =
+                !membership && changed.length === 1
+                  ? filterValueStep(changed[0]!)
+                  : undefined;
               setTicked({
                 slideId: slide.id,
                 scope: Object.fromEntries(
                   kept.filter(([, value]) => !restricts(value)),
                 ),
               });
-              update({
+              (step === "typing" ? type : update)({
                 scope: Object.fromEntries(
                   kept.filter(([, value]) => restricts(value)),
                 ) as StudioSlide["scope"],
@@ -232,6 +262,12 @@ function updateSlide(
     { type: "updateSlide" }
   >["patch"],
   slideId: string,
+  step?: EditStep,
 ) {
-  return { type: "updateSlide" as const, slideId, patch };
+  return {
+    type: "updateSlide" as const,
+    slideId,
+    patch,
+    ...(step ? { step } : {}),
+  };
 }

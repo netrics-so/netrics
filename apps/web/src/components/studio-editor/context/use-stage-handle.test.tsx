@@ -215,7 +215,13 @@ describe("useStageHandle", () => {
     const shown = outlines.find((outline) => outline !== null)!;
     expect(shown.blocked).toBe(false);
     expect(actions).toEqual([
-      { type: "addWidgetAt", widget: newText, placement: shown.placement },
+      {
+        type: "addWidgetAt",
+        // Its own id, so its scope's name can follow into its step.
+        id: expect.any(String),
+        widget: newText,
+        placement: shown.placement,
+      },
     ]);
   });
 

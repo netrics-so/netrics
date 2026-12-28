@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BUILTIN_THEMES } from "@netrics/domain";
@@ -20,7 +21,10 @@ import {
   testDashboard,
   testLoad,
   type,
+  focusOn,
+  undoAll,
 } from "./test-studio";
+import { choose } from "@/test/interact";
 
 /*
  * The Dashboard tab (spec "The slide inspector", "Dashboard tab"; web UI
@@ -254,8 +258,8 @@ describe("the Dashboard tab", () => {
     expect(accessibleDescription(accent())).toContain(t.accentTheme);
     expect((accent() as HTMLInputElement).value).toBe(dark.accent);
     expect(allByRole("button", t.useThemeAccent, panel())).toHaveLength(0);
-    // The button went: the focus is on the accent's text (final review
-    // B-I4), not on the page.
+    // The button went: the focus is on the accent's text, not on the
+    // page.
     expect(document.activeElement).toBe(accent());
   });
 
@@ -346,5 +350,138 @@ describe("theme and accent (web UI redesign, stage 5)", () => {
     const fail = accentHint("#20242c", dark, "de");
     expect(fail.level).toBe("fail");
     expect(fail.text).toContain("1,18:1");
+  });
+});
+
+describe("one Undo per action in the Dashboard tab (#1466)", () => {
+  it("the name, the accent's hex and the duration typed join one step each; theme, project, the theme's accent, header, advance and transition are one each", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2) }]),
+      testLoad({
+        themes: {
+          builtins: [
+            { key: "netrics_dark", name: "netrics Dark", tokens: dark },
+            {
+              key: "light",
+              name: "Light",
+              tokens: BUILTIN_THEMES.light.tokens,
+            },
+          ],
+          custom: [],
+        },
+        degradable: {
+          projects: [{ id: ID(71), name: "Shop", archivedAt: null }],
+          devices: [],
+          convertible: [],
+          goals: [],
+        },
+      } as never),
+    ));
+    await openDashboardTab();
+    const name = byRole("textbox", t.name, panel());
+    await focusOn(name);
+    await type(name, "Sales 2");
+    await type(name, "Sales 24");
+    await choose(byRole("combobox", t.theme, panel()), /^Light/);
+    await choose(byRole("combobox", t.project, panel()), "Shop");
+    const accent = byRole("textbox", t.accent, panel());
+    await focusOn(accent);
+    await type(accent, "#6b728");
+    await type(accent, "#6b7280");
+    await click(byRole("button", t.useThemeAccent, panel()));
+    await click(byRole("switch", t.header, panel()));
+    await click(byRole("switch", t.advance, panel()));
+    const duration = byRole("spinbutton", t.duration, panel());
+    await focusOn(duration);
+    await type(duration, "4");
+    await type(duration, "45");
+    await click(byRole("radio", t.none, panel()));
+    expect(await undoAll()).toBe(9);
+  });
+});
+
+describe("a step and a pick are one Undo each; typing joins (#1466)", () => {
+  it("five clicks on + are five steps; digits typed are one", async () => {
+    ({ unmount } = await mountStudio(testDashboard([{ id: ID(2) }])));
+    await openDashboardTab();
+    const plus = () =>
+      allByRole("button", words.increase, panel()).find(
+        (button) => button.tabIndex === -1,
+      )!;
+    for (let n = 0; n < 5; n++) await click(plus());
+    expect(
+      (byRole("spinbutton", t.duration, panel()) as HTMLInputElement).value,
+    ).toBe("25");
+    expect(await undoAll()).toBe(5);
+    const duration = byRole("spinbutton", t.duration, panel());
+    await focusOn(duration);
+    await type(duration, "3");
+    await type(duration, "30");
+    await type(duration, "300");
+    expect(await undoAll()).toBe(1);
+  });
+
+  it("a number typed and then left (written tidily on blur) is one step", async () => {
+    ({ unmount } = await mountStudio(testDashboard([{ id: ID(2) }])));
+    await openDashboardTab();
+    const duration = byRole("spinbutton", t.duration, panel());
+    await focusOn(duration);
+    await type(duration, "0");
+    await type(duration, "045");
+    // Leaving it writes "45": no change of the draft, no second step.
+    await focusOn(byRole("textbox", t.name, panel()));
+    expect((duration as HTMLInputElement).value).toBe("45");
+    expect(await undoAll()).toBe(1);
+  });
+
+  it("two picks in the colour picker, each closed on its colour, are two steps; moves inside one pick join", async () => {
+    ({ unmount } = await mountStudio(testDashboard([{ id: ID(2) }])));
+    await openDashboardTab();
+    const picker = panel().querySelector<HTMLInputElement>(
+      'input[type="color"]',
+    )!;
+    const pickTo = async (hex: string) => {
+      await type(picker, hex);
+    };
+    const close = async () => {
+      await act(async () => {
+        picker.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    };
+    await focusOn(picker);
+    await pickTo("#112233");
+    await pickTo("#223344");
+    await close();
+    await pickTo("#334455");
+    await close();
+    expect(await undoAll()).toBe(2);
+  });
+});
+
+describe("the Dashboard tab's logo (#1466)", () => {
+  it("a logo chosen and one removed are two steps", async () => {
+    const photo = {
+      id: ID(51),
+      name: "Logo.png",
+      contentType: "image/png",
+      width: 400,
+      height: 400,
+      bytes: 1000,
+      createdAt: "2026-10-01T00:00:00.000Z",
+    };
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2) }]),
+      testLoad({ images: [photo] } as never),
+    ));
+    await openDashboardTab();
+    const images = studioEn.studio.images;
+    const logo = () => byRole("group", t.logo, panel());
+    await click(byRole("button", images.change, logo()));
+    await click(
+      byRole("button", "Logo.png", byRole("dialog", images.chooseTitle)),
+    );
+    expect(logo().textContent).toContain("Logo.png");
+    await click(byRole("button", images.remove, logo()));
+    expect(await undoAll()).toBe(2);
   });
 });

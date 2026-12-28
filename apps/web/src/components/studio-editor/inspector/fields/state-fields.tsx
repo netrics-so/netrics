@@ -26,6 +26,7 @@ import {
 
 import { useDashboardData } from "@/components/studio/dashboard-data-provider";
 import { useT } from "@/lib/i18n/client";
+import { typedStep, type EditStep } from "@/lib/studio-document";
 import {
   stateBindingFor,
   stateFieldChoices,
@@ -114,8 +115,13 @@ export function StateDataFields({
   const model = models.find(
     (entry) => entry.modelId === widget.binding.modelId,
   );
-  const setBinding = (binding: StateWidget["binding"]) =>
-    dispatch({ type: "updateWidget", widgetId: widget.id, patch: { binding } });
+  const setBinding = (binding: StateWidget["binding"], step?: EditStep) =>
+    dispatch({
+      type: "updateWidget",
+      widgetId: widget.id,
+      patch: { binding },
+      ...(step ? { step } : {}),
+    });
   /** Sets or clears an optional dimension. */
   const optional = (
     key: "changedAtDimensionId" | "rolledBackDimensionId",
@@ -281,7 +287,9 @@ export function StateDataFields({
       <FilterExclusions
         filters={filters}
         exclusions={widget.binding.exclusions}
-        onChange={(exclusions) => setBinding({ ...widget.binding, exclusions })}
+        onChange={(exclusions, step) =>
+          setBinding({ ...widget.binding, exclusions }, step)
+        }
       />
     </>
   );
@@ -347,9 +355,9 @@ export function StateStyleFields({
             step={1}
             text={limit.text}
             onTextChange={limit.onTextChange}
-            onValueChange={(next) => {
+            onValueChange={(next, how) => {
               if (next !== null && next !== widget.options.limit)
-                options({ limit: next });
+                options({ limit: next }, typedStep(how));
             }}
             labels={{ increment: own("increase"), decrement: own("decrease") }}
           />

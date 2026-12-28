@@ -23,6 +23,7 @@ import {
   stubStudioBrowser,
   testDashboard,
   testLoad,
+  undoAll,
 } from "../test-studio";
 
 /*
@@ -462,5 +463,24 @@ describe("the goal flyout gives the focus back", () => {
       "Monthly visits",
     );
     expect(document.activeElement).toBe(byRole("button", "New goal", panel()));
+  });
+});
+
+describe("one Undo per action in the gauge editor (#1466)", () => {
+  it("a goal picked and Show time left switched twice need three Undos; Ctrl+Z takes back the last only", async () => {
+    await open([gauge(11, monthly)]);
+    await click(byRole("combobox", "Goal", panel()));
+    await click(allByRole("option")[1]!);
+    await click(byRole("tab", /^Style/, inspector()));
+    const toggle = () => byRole("switch", "Show time left", panel());
+    await click(toggle());
+    await click(toggle());
+    await undo();
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
+    await click(byRole("tab", /^Data/, inspector()));
+    expect(byRole("combobox", "Goal", panel()).textContent).toContain(
+      "Stretch",
+    );
+    expect(await undoAll()).toBe(2);
   });
 });

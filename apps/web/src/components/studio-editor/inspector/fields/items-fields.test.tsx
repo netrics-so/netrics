@@ -17,7 +17,15 @@ import {
   queryByRole,
 } from "@/test/roles";
 
-import { settle } from "../test-studio";
+import { choose } from "@/test/interact";
+
+import { optionsUpdater } from "../families/context";
+import {
+  settle,
+  testDashboard,
+  type as typeInto,
+  mountDraft,
+} from "../test-studio";
 import { ItemsDataFields, ItemsStyleFields } from "./items-fields";
 
 // The latest-items widget's fields and its defaults (#810).
@@ -232,5 +240,62 @@ describe("latest items fields (#810)", () => {
       "Einpassen",
     ])
       expect(hasText(text), text).toBe(true);
+  });
+});
+
+describe("one Undo per action in the items editor (#1466)", () => {
+  const pets: PublishedModelCatalog["models"][number] = {
+    ...photos,
+    modelId: ID(4),
+    modelName: "Pets",
+  };
+  /** The Data and Style fields over the real reducer. */
+  async function editor() {
+    const draft = await mountDraft(
+      testDashboard([{ id: ID(2), widgets: [widget()] }]),
+      (state, dispatch) => {
+        const entry = state.draft.slides[0]!.widgets[0] as ReturnType<
+          typeof widget
+        >;
+        return (
+          <>
+            <ItemsDataFields
+              widget={entry}
+              models={[sales, photos, pets]}
+              filters={[]}
+              dispatch={dispatch}
+              workspaceId="workspace"
+            />
+            <ItemsStyleFields
+              widget={entry}
+              slideId={null}
+              updateOptions={optionsUpdater<"items">(dispatch, entry.id)}
+            />
+          </>
+        );
+      },
+    );
+    view = draft;
+    return draft;
+  }
+
+  it("a dimension, the layout, the count, the image fit, Show time and the source need six Undos", async () => {
+    const draft = await editor();
+    await choose(byRole("combobox", "Subtitle"), "Team");
+    await click(byRole("radio", "One at a time"));
+    await typeInto(byRole("spinbutton", "Newest items"), "3");
+    await click(byRole("radio", "Fit"));
+    await click(byRole("switch", "Show the time"));
+    await choose(byRole("combobox", "Model"), /Pets/);
+    expect(draft.steps()).toBe(6);
+  });
+
+  it("typing the count joins one step", async () => {
+    const draft = await editor();
+    const count = byRole("spinbutton", "Newest items");
+    await act(async () => count.focus());
+    await typeInto(count, "1");
+    await typeInto(count, "12");
+    expect(draft.steps()).toBe(1);
   });
 });

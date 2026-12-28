@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { PublishedModelCatalog } from "@netrics/contracts";
-import { measureFixedGrainDimensions } from "@netrics/domain";
+import { measureFixedGrainDimensions, parseDataFormula } from "@netrics/domain";
 
 import type { StudioAction } from "@/lib/studio-document";
 import { mountI18n } from "@/lib/i18n/test-render";
@@ -23,9 +23,26 @@ import {
   windowed,
   type View,
 } from "./measure-fixtures";
+import { act } from "react";
+
+import { choose } from "@/test/interact";
+
+import {
+  ID,
+  click as press,
+  testDashboard,
+  type as typeInto,
+  mountDraft,
+} from "../test-studio";
+import { MeasureFormats } from "./measure-formats";
+import { dimensionFields } from "./widget-filter";
 import { GroupByField, MeasuresField } from "./measure-query";
 import { ModelMeasureDataFields } from "./measure-source";
-import type { ModelMeasureWidget } from "./measure-view";
+import {
+  patchForView,
+  ViewField,
+  type ModelMeasureWidget,
+} from "./measure-view";
 
 // Moved from measure-fields.test.tsx (web UI redesign, stage 5):
 // what the old markup showed, read by role on the package's controls.
@@ -301,5 +318,130 @@ describe("a time grain next to a grouped time dimension (#838)", () => {
     expect(lost.getAttribute("aria-checked")).toBe("true");
     await click(lost);
     expect(removed).toEqual([["album"]]);
+  });
+});
+
+describe("one Undo per action in the measure editor (#1466)", () => {
+  const MODEL = "00000000-0000-4000-8000-000000000031";
+  const catalog: PublishedModelCatalog["models"] = [
+    {
+      modelId: MODEL,
+      modelName: "Shop",
+      measures: [
+        { id: "orders", name: "Orders", type: "integer" },
+        { id: "revenue", name: "Revenue", type: "decimal" },
+        { id: "refunds", name: "Refunds", type: "decimal" },
+      ],
+      dimensions: [
+        { id: "app", name: "App", type: "string" },
+        { id: "taken", name: "Taken", type: "timestamp" },
+        { id: "region", name: "Region", type: "string" },
+      ],
+    },
+  ];
+  const filter = (id: string, name: string, dimensionId: string) => ({
+    id,
+    name,
+    type: "string" as const,
+    mode: "values" as const,
+    mappings: [{ modelId: MODEL, dimensionId }],
+    defaultValue: null,
+  });
+  const dataFilters = [
+    filter("app", "App filter", "app"),
+    filter("region", "Region filter", "region"),
+  ];
+  const base = widget("table", ["orders"], ["app"], catalog[0]);
+  const start = {
+    ...base,
+    id: ID(20),
+    binding: {
+      ...base.binding,
+      // A filter applied: the field offers its formula.
+      filter: parseDataFormula('[App] = "a"', dimensionFields(catalog[0])),
+    },
+  } as ModelMeasureWidget;
+
+  /** The measure's Data and Style fields over the real reducer. */
+  async function editor() {
+    const draft = await mountDraft(
+      testDashboard([{ id: ID(2), widgets: [start] }], {
+        settings: { ...testDashboard([]).settings, dataFilters },
+      }),
+      (state, dispatch) => {
+        const measure = state.draft.slides[0]!.widgets[0] as ModelMeasureWidget;
+        const model = catalog[0]!;
+        return (
+          <>
+            <ModelMeasureDataFields
+              widget={measure}
+              models={catalog}
+              tables={[]}
+              filters={state.draft.settings.dataFilters ?? []}
+              dispatch={dispatch}
+              workspaceId="workspace"
+              slideId={null}
+            />
+            <ViewField
+              view={measure.options.view}
+              onView={(view) =>
+                dispatch({
+                  type: "updateWidget",
+                  widgetId: measure.id,
+                  patch: patchForView(measure, view, model, dataFilters),
+                })
+              }
+            />
+            <MeasureFormats
+              widgetId={measure.id}
+              slideId={null}
+              options={measure.options}
+              measures={model.measures.filter((entry) =>
+                measure.binding.measureIds.includes(entry.id),
+              )}
+              dispatch={dispatch}
+            />
+          </>
+        );
+      },
+    );
+    mounted = draft;
+    return draft;
+  }
+
+  it("ten discrete actions need ten Undos", async () => {
+    const draft = await editor();
+    // Two measures picked, one removed.
+    await click(byRole("combobox", "Measures"));
+    await click(byRole("option", "Revenue"));
+    await click(byRole("option", "Refunds"));
+    await click(byRole("option", "Revenue"));
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    // One group-by tick, and its time grain.
+    await click(byRole("checkbox", "Taken", grouping("Group by")));
+    await choose(byRole("combobox", "Taken: one group per"), "Week");
+    // One filter applied.
+    await press(byRole("radio", "Formula"));
+    await typeInto(document.querySelector("textarea")!, '[App] = "x"');
+    await click(byRole("button", "Apply filter"));
+    // One exclusion, the click target, one format, the View switch.
+    await click(byRole("checkbox", "Region filter"));
+    await choose(byRole("combobox", "Clicking a value sets"), "App filter");
+    await choose(byRole("combobox", "Refunds"), "Number");
+    await click(byRole("radio", "Bars"));
+    expect(draft.steps()).toBe(10);
+  });
+
+  it("typing a number of rows joins one step", async () => {
+    const draft = await editor();
+    const limit = byRole("spinbutton", "Maximum rows");
+    await act(async () => limit.focus());
+    await typeInto(limit, "1");
+    await typeInto(limit, "12");
+    expect(draft.steps()).toBe(1);
   });
 });

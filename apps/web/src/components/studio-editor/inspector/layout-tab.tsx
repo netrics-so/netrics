@@ -4,7 +4,10 @@ import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
-import { NumberField } from "@netrics/ui/components/number-field";
+import {
+  NumberField,
+  type NumberFieldChange,
+} from "@netrics/ui/components/number-field";
 import { Select } from "@netrics/ui/components/select";
 import { Switch } from "@netrics/ui/components/switch";
 
@@ -192,12 +195,15 @@ export function LayoutTab({
                 // Hidden in this format: nothing to place.
                 disabled={own?.hidden ?? false}
                 refusalOf={(value) => refusal(edges[edge].apply(value))}
-                onTake={(value) =>
+                onTake={(value, how) =>
                   dispatch({
                     type: "placeWidget",
                     widgetId: widget.id,
                     placement: edges[edge].apply(value),
                     ...(customFormat ? { format: customFormat } : {}),
+                    // Typed digits join one undo step (#1466); each step
+                    // (the arrows, +, −) is its own.
+                    ...(how === "typed" ? { step: "typing" as const } : {}),
                   })
                 }
               />
@@ -264,7 +270,7 @@ export function LayoutTab({
                     widgetId: widget.id,
                   });
                   // The button goes once the placement is confirmed: the
-                  // focus to the switch above it (final review B-I4).
+                  // focus to the switch above it, not to the page.
                   document
                     .getElementById(`inspector-layout-hide-${widget.id}`)
                     ?.focus();
@@ -323,8 +329,8 @@ function EdgeField({
   disabled: boolean;
   /** Why the widget cannot take this number here, or null. */
   refusalOf(value: number): string | null;
-  /** Applies a number it can take (one placeWidget). */
-  onTake(value: number): void;
+  /** Applies a number it can take (one placeWidget), typed or stepped. */
+  onTake(value: number, how: NumberFieldChange): void;
 }) {
   const t = useT("studio.inspector");
   const id = `inspector-layout-${edge}`;
@@ -371,8 +377,8 @@ function EdgeField({
             parsed,
           )
         }
-        onValueChange={(next) => {
-          if (next !== null && !refusalOf(next)) onTake(next);
+        onValueChange={(next, how) => {
+          if (next !== null && !refusalOf(next)) onTake(next, how);
         }}
         labels={{ increment: t("increase"), decrement: t("decrease") }}
       />

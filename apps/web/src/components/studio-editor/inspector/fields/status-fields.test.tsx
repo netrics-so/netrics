@@ -6,7 +6,14 @@ import type { DashboardWidget } from "@netrics/contracts";
 import type { StudioLoad } from "../../context/studio-load";
 import { accessibleDescription, allByRole, byRole } from "@/test/roles";
 
-import { ID, click, settle, stubStudioBrowser } from "../test-studio";
+import {
+  ID,
+  click,
+  inspector,
+  settle,
+  stubStudioBrowser,
+  undoAll,
+} from "../test-studio";
 import { openOn, tabPanel } from "./family-test-harness";
 
 vi.mock("next/navigation", () => ({
@@ -118,5 +125,19 @@ describe("a status board's Style tab", () => {
     expect(age.getAttribute("aria-checked")).toBe("true");
     await click(age);
     expect(document.body.textContent).toContain("Unsaved changes");
+  });
+});
+
+describe("one Undo per action in the status editor (#1466)", () => {
+  it("Chosen sources, one source unticked and Show age need three Undos", async () => {
+    unmount = await openOn(status(null), "Data", load);
+    await click(
+      byRole("radio", "Chosen sources", byRole("radiogroup", "Sources")),
+    );
+    const chosen = byRole("group", "Sources shown", tabPanel());
+    await click(allByRole("checkbox", undefined, chosen)[0]!);
+    await click(byRole("tab", /^Style/, inspector()));
+    await click(byRole("switch", "Show age", tabPanel()));
+    expect(await undoAll()).toBe(3);
   });
 });

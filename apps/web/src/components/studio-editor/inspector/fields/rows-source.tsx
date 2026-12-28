@@ -22,7 +22,12 @@ import {
 
 import { useRowsData } from "@/components/studio/rows-widget";
 import { useT } from "@/lib/i18n/client";
-import { formulaDraftKey, type StudioAction } from "@/lib/studio-document";
+import {
+  formulaDraftKey,
+  typedStep,
+  type EditStep,
+  type StudioAction,
+} from "@/lib/studio-document";
 import { useTrackEdit } from "@/lib/studio-pending";
 import {
   addColumnField,
@@ -200,18 +205,25 @@ export function RowsFields({
     nullable: true,
   }));
 
-  const set = (next: RowsWidgetBinding, step?: "own") =>
+  /**
+   * The binding as `next`; `dataFilters`, the shared filters with the
+   * mappings proposed for a new source, go in the same undo step (#1466).
+   */
+  const set = (
+    next: RowsWidgetBinding,
+    options: { step?: EditStep; dataFilters?: DashboardDataFilter[] } = {},
+  ) =>
     dispatch({
       type: "updateWidget",
       widgetId: widget.id,
       patch: { binding: next },
-      ...(step ? { step } : {}),
+      ...options,
     });
   /** Applies an edit; `touched` are the fields it chose again. */
   const update = (
     patch: Partial<RowsWidgetBinding>,
     touched: readonly string[] = [],
-    step?: "own",
+    step?: EditStep,
   ) =>
     set(
       rowsBindingAfterEdit(
@@ -221,7 +233,7 @@ export function RowsFields({
         touched,
         rowsAttribution(widget.id),
       ),
-      step,
+      step ? { step } : {},
     );
   const { latest, changeColumns, switchSource, switchVersion } =
     useRowsColumnChecks({
@@ -236,7 +248,6 @@ export function RowsFields({
       models,
       filters,
       workspaceId,
-      dispatch,
       probeColumns,
       confirm,
       track,
@@ -256,6 +267,7 @@ export function RowsFields({
   const editColumn = (
     index: number,
     edit: (column: RowsWidgetColumn) => RowsWidgetColumn,
+    step?: EditStep,
   ) => {
     const before = binding.columns[index];
     if (!before) return;
@@ -267,11 +279,15 @@ export function RowsFields({
       after,
       own("currencyOf", { name: columnName(after, fields) }),
     );
-    update({
-      columns: binding.columns.map((column, at) =>
-        at === index ? after : column,
-      ),
-    });
+    update(
+      {
+        columns: binding.columns.map((column, at) =>
+          at === index ? after : column,
+        ),
+      },
+      [],
+      step,
+    );
   };
   const sortLabel = (columnId: string) => {
     const column = binding.columns.find((entry) => entry.id === columnId);
@@ -397,10 +413,14 @@ export function RowsFields({
               changeColumns(addColumnField(fieldId), [fieldId], fieldId)
             }
             onLabel={(index, label) =>
-              editColumn(index, (entry) => {
-                const { label: _label, ...rest } = entry;
-                return label.trim() ? { ...rest, label } : rest;
-              })
+              editColumn(
+                index,
+                (entry) => {
+                  const { label: _label, ...rest } = entry;
+                  return label.trim() ? { ...rest, label } : rest;
+                },
+                "typing",
+              )
             }
             onFormat={(index, format) =>
               editColumn(index, (column) => {
@@ -414,13 +434,11 @@ export function RowsFields({
             onRemove={(index) => {
               const column = binding.columns[index];
               if (!column || binding.columns.length <= 1) return;
-              // A step of its own: the notice's Undo takes back exactly
-              // the removal, not the column edits before it.
-              update(
-                { columns: binding.columns.filter((_, at) => at !== index) },
-                [],
-                "own",
-              );
+              // A step of its own, as every edit but typing: the notice's
+              // Undo takes back exactly the removal.
+              update({
+                columns: binding.columns.filter((_, at) => at !== index),
+              });
               removed?.({
                 text: own("columnRemoved", {
                   name: columnName(column, fields),
@@ -470,9 +488,9 @@ export function RowsFields({
               step={1}
               text={limit.text}
               onTextChange={limit.onTextChange}
-              onValueChange={(next) => {
+              onValueChange={(next, how) => {
                 if (next !== null && next !== binding.limit)
-                  update({ limit: next });
+                  update({ limit: next }, [], typedStep(how));
               }}
               labels={{
                 increment: own("increase"),
@@ -572,7 +590,7 @@ export function RowsFields({
           <FilterExclusions
             filters={filters}
             exclusions={binding.exclusions}
-            onChange={(exclusions) => update({ exclusions })}
+            onChange={(exclusions, step) => update({ exclusions }, [], step)}
           />
         </>
       )}

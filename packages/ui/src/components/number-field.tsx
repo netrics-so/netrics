@@ -29,6 +29,9 @@ export type NumberFieldTextChange = (
   value: number | null,
 ) => void;
 
+/** How a number came: typed into the text, or a step. */
+export type NumberFieldChange = "typed" | "stepped";
+
 /**
  * The text: kept by the field (leave `text` out; `onTextChange` still
  * reports it), or by the page (`text` with `onTextChange`), so an
@@ -47,8 +50,12 @@ export type NumberFieldProps = Omit<
   TextProps & {
     /** The number, or null for none (the field is empty, the placeholder shows). */
     value: number | null;
-    /** Hears each number taken (in range, finished), and null when emptied. */
-    onValueChange: (value: number | null) => void;
+    /**
+     * Hears each number taken (in range, finished), and null when emptied;
+     * `how` says whether it was typed or stepped (the arrows, Home, End,
+     * Page Up and Down, the steppers).
+     */
+    onValueChange: (value: number | null, how: NumberFieldChange) => void;
     min?: number;
     max?: number;
     /**
@@ -219,10 +226,10 @@ export function NumberField({
     input.current?.setCustomValidity(unfinished ? " " : "");
   }, [unfinished]);
 
-  function take(next: number | null) {
+  function take(next: number | null, how: NumberFieldChange) {
     if (next !== value) {
       setReported(next);
-      onValueChange(next);
+      onValueChange(next, how);
     }
   }
 
@@ -234,7 +241,7 @@ export function NumberField({
 
   function edit(next: string) {
     write(next);
-    if (parse(next, limits) !== null) take(named(next));
+    if (parse(next, limits) !== null) take(named(next), "typed");
   }
 
   function set(next: number) {
@@ -242,7 +249,7 @@ export function NumberField({
     if (max !== undefined) next = Math.min(max, next);
     next = Number(next.toFixed(decimals));
     write(format(next, markOf(text)));
-    take(next);
+    take(next, "stepped");
   }
 
   /** Steps by `by` from the number shown, or from a limit when none. */

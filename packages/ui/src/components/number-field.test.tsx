@@ -30,6 +30,7 @@ async function type(text: string) {
 type Heard = {
   values: (number | null)[];
   texts: [string, number | null][];
+  how?: string[];
 };
 
 /** A controlled field that records what it hears. */
@@ -48,8 +49,9 @@ function Controlled({
         {...props}
         labels={LABELS}
         value={value}
-        onValueChange={(next) => {
+        onValueChange={(next, how) => {
           heard.values.push(next);
+          heard.how?.push(how);
           setValue(next);
         }}
         onTextChange={(text, parsed) => heard.texts.push([text, parsed])}
@@ -101,6 +103,19 @@ describe("NumberField", () => {
     expect(input().getAttribute("aria-valuenow")).toBe("5");
     expect(input().getAttribute("aria-valuemin")).toBe("5");
     expect(input().getAttribute("aria-valuemax")).toBe("60");
+  });
+
+  it("says whether a number was typed or stepped", async () => {
+    const heard: Heard = { values: [], texts: [], how: [] };
+    await mount(<Controlled initial={20} min={5} max={60} heard={heard} />);
+    input().focus();
+    await type("3");
+    await type("30");
+    await press("ArrowUp");
+    await click(stepper("Increase"));
+    await press("End");
+    expect(heard.values).toEqual([30, 31, 32, 60]);
+    expect(heard.how).toEqual(["typed", "stepped", "stepped", "stepped"]);
   });
 
   it("the stepper buttons are named by labels and disabled at the limits", async () => {

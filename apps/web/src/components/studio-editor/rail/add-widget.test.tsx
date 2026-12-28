@@ -227,9 +227,10 @@ describe("AddWidget", () => {
     const action = actions[0]!;
     // The reducer's first free spot, not a place of the list's own.
     expect(action.type).toBe("addWidget");
+    // Its id is the menu's own (its scope's name may follow into it).
     const after = createStudioReducer(() => ID(99))(state, action);
     const added = after.draft.slides[0]!.widgets.find(
-      (widget) => widget.id === ID(99),
+      (widget) => widget.id === (action as { id?: string }).id,
     )!;
     expect(added.type).toBe("text");
     expect(added.x >= text.x + text.w || added.y >= text.y + text.h).toBe(true);

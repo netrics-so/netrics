@@ -26,6 +26,9 @@ import { FIELD_BOX } from "./input";
  */
 export type ColorFieldTextChange = (text: string, value: string | null) => void;
 
+/** Where a colour came from: the text, or the picker. */
+export type ColorFieldChange = "typed" | "picked";
+
 /**
  * The text: kept by the field (leave `text` out; `onTextChange` still
  * reports it), or by the page (`text` with `onTextChange`), which can then
@@ -56,8 +59,14 @@ export type ColorFieldProps = {
   warning?: string;
   /** The colour, `#rrggbb` in lower case. */
   value: string;
-  /** Hears each whole valid colour taken, `#rrggbb` in lower case. */
-  onValueChange: (value: string) => void;
+  /**
+   * Hears each whole valid colour taken, `#rrggbb` in lower case; `how`
+   * says whether it came from the text or the picker (which reports every
+   * colour it moves through while it is open).
+   */
+  onValueChange: (value: string, how: ColorFieldChange) => void;
+  /** The picker was closed on a colour (the native `change`). */
+  onPickCommitted?: () => void;
   /** The swatch's name, "Pick {label}". */
   pickerLabel: string;
   /**
@@ -119,6 +128,7 @@ export function ColorField({
   warning,
   value,
   onValueChange,
+  onPickCommitted,
   pickerLabel,
   invalidLabel,
   disabled = false,
@@ -176,6 +186,18 @@ export function ColorField({
     // Only when the page's value replaced the text (value is read then).
   }, [followed]);
   const pasted = useRef(false);
+  // The picker's native `change` (it closed on a colour), which React's
+  // onChange does not tell apart from a move.
+  const picker = useRef<HTMLInputElement>(null);
+  const committed = useRef(onPickCommitted);
+  committed.current = onPickCommitted;
+  useEffect(() => {
+    const element = picker.current;
+    if (!element) return;
+    const done = () => committed.current?.();
+    element.addEventListener("change", done);
+    return () => element.removeEventListener("change", done);
+  }, [readOnly]);
 
   const parsed = parseHex(text);
   const unfinished = parsed === null;
@@ -203,14 +225,14 @@ export function ColorField({
     onTextChange?.(next, parseHex(next));
   }
 
-  function emit(hex: string) {
+  function emit(hex: string, how: ColorFieldChange) {
     setReported(hex);
-    onValueChange(hex);
+    onValueChange(hex, how);
   }
 
-  function take(hex: string) {
+  function take(hex: string, how: ColorFieldChange = "typed") {
     if (hex !== text) write(hex);
-    if (hex !== value) emit(hex);
+    if (hex !== value) emit(hex, how);
   }
 
   function edit(next: string, inputType: string | undefined) {
@@ -226,7 +248,7 @@ export function ColorField({
     if (hex && fromPaste) take(hex);
     else {
       write(next);
-      if (hex && isFullHex(next) && hex !== value) emit(hex);
+      if (hex && isFullHex(next) && hex !== value) emit(hex, "typed");
     }
   }
 
@@ -269,9 +291,10 @@ export function ColorField({
               // The picker's own colour is always valid: only an error
               // about the colour (contrast) marks it.
               aria-invalid={error ? true : undefined}
+              ref={picker}
               onChange={(event) => {
                 const hex = parseHex(event.target.value);
-                if (hex) take(hex);
+                if (hex) take(hex, "picked");
               }}
               className="absolute inset-0 size-full cursor-pointer rounded-control opacity-0 outline-none disabled:cursor-not-allowed"
             />

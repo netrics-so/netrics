@@ -206,6 +206,60 @@ export function useOptionList<T>(
   );
 }
 
+/** What a list read from an event answers: its options, or that it failed. */
+export type ListAnswer<T> = { options: T[]; failed: boolean };
+
+/**
+ * Reads lists from an event, in the same session cache as `useOptionList`
+ * (a list read here is not read again for the field that shows it):
+ * `peek` is the answer already there (undefined while none has come);
+ * `read` the answer once its read settles, reading again a list whose
+ * last read failed.
+ */
+export function useOptionListReader(): {
+  peek<T>(key: string): ListAnswer<T> | undefined;
+  read<T>(
+    key: string,
+    load: (signal: AbortSignal) => Promise<T[]>,
+  ): Promise<ListAnswer<T>>;
+} {
+  const shared = useContext(OptionListContext);
+  const [own] = useState(() => (shared ? null : new OptionListStore()));
+  const store = (shared ?? own)!;
+  const locale = useLocale();
+  return useMemo(() => {
+    const answer = <T>(key: string): ListAnswer<T> | undefined => {
+      const entry = store.get(key);
+      return !entry || entry.status === "loading"
+        ? undefined
+        : { options: entry.options as T[], failed: entry.status === "failed" };
+    };
+    return {
+      peek: <T>(key: string) => {
+        const known = answer<T>(key);
+        return known && !known.failed ? known : undefined;
+      },
+      read: <T>(key: string, load: (signal: AbortSignal) => Promise<T[]>) =>
+        new Promise<ListAnswer<T>>((resolve) => {
+          const settled = () => {
+            const known = answer<T>(key);
+            if (known) resolve(known);
+            return known !== undefined;
+          };
+          // Watched while it is read, so the read is not dropped as unwanted.
+          const stop = store.subscribe(key, () => {
+            if (settled()) stop();
+          });
+          const words = (cause: unknown) => apiErrorMessage(cause, locale);
+          // A read that failed is tried again; one that answered is kept.
+          if (store.get(key)?.status === "failed") store.read(key, load, words);
+          else store.ensure(key, load, words);
+          if (settled()) stop();
+        }),
+    };
+  }, [store, locale]);
+}
+
 /** The lists `studio.lists` words, by their key there. */
 export type ListName =
   | "models"

@@ -12,6 +12,7 @@ import type {
 } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
+import type { EditStep } from "@/lib/studio-document";
 
 /*
  * Which dashboard filters apply to a widget (spec "Per type": "Dashboard
@@ -36,7 +37,8 @@ export function FilterExclusions({
 }: {
   filters: readonly DashboardDataFilter[];
   exclusions: readonly DashboardFilterExclusion[];
-  onChange: (value: DashboardFilterExclusion[]) => void;
+  /** `step` "typing": a reason typed (its keystrokes join one step). */
+  onChange: (value: DashboardFilterExclusion[], step?: EditStep) => void;
 }) {
   const t = useT("data.dashboard");
   // The reason's words were written for measures and read the
@@ -86,6 +88,7 @@ export function FilterExclusions({
                           ? { ...exclusion, reason: event.target.value }
                           : exclusion,
                       ),
+                      "typing",
                     )
                   }
                 />

@@ -8,20 +8,17 @@ import type {
 } from "@netrics/contracts";
 import { RESOURCE_DIMENSION, type ResourceNoun } from "@netrics/domain";
 
-import {
-  listMetricCurrencies,
-  listMetricResources,
-  queryMetricBreakdown,
-} from "@/lib/api";
+import { listMetricCurrencies, queryMetricBreakdown } from "@/lib/api";
 import { metricIdOf } from "@/lib/studio-inspector";
 import { needsCurrency, type CurrencyTotals } from "@/lib/tile-currency";
-import { hasResources, type TileResources } from "@/lib/tile-resource";
+import type { TileResources } from "@/lib/tile-resource";
 
 import {
   useOptionList,
   type ListState,
   type OptionList,
 } from "../../shared/use-option-list";
+import { readResources, resourcesKey } from "../../shared/use-scope-name";
 
 // What the inspector offers for a data widget's binding, loaded from the
 // metric routes: resources with their names (#194), currencies with their
@@ -48,17 +45,11 @@ export function useResources(
   error: string | null;
   list: ListState;
 } {
-  const key =
-    metric && hasResources(metric)
-      ? `resources|${workspaceId}|${metricIdOf(metric)}`
-      : "";
+  const key = metric ? resourcesKey(workspaceId, metric) : "";
   // The answer is one entry: the resources with their noun.
-  const list = useOptionList<MetricResourcesResponse>(key, async () => [
-    await listMetricResources(workspaceId, {
-      connectionId: metric!.connectionId,
-      metricKey: metric!.key,
-    }),
-  ]);
+  const list = useOptionList<MetricResourcesResponse>(key, () =>
+    readResources(workspaceId, metric!),
+  );
   const answer = list.status === "ready" ? list.options[0] : undefined;
   return {
     resources: answer?.resources ?? null,

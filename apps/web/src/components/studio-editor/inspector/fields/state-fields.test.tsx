@@ -20,7 +20,14 @@ import {
 } from "@/test/roles";
 
 import { optionsUpdater } from "../families/context";
-import { click, settle } from "../test-studio";
+import {
+  ID,
+  click,
+  settle,
+  testDashboard,
+  type as typeAt,
+  mountDraft,
+} from "../test-studio";
 import { StateDataFields, StateStyleFields } from "./state-fields";
 
 // A service status widget's fields (#875): the optional fields, swapping name
@@ -199,5 +206,59 @@ describe("service status fields", () => {
     );
     expect(hasText("Choose the item on the Data tab.")).toBe(false);
     expect(queryByRole("switch", "Show when it changed")).not.toBeNull();
+  });
+});
+
+describe("one Undo per action in the state editor (#1466)", () => {
+  const start = widget({ changedAtDimensionId: undefined }, { layout: "list" });
+  /** The Data and Style fields over the real reducer. */
+  async function editor() {
+    const draft = await mountDraft(
+      testDashboard([{ id: ID(2), widgets: [start] }]),
+      (state, dispatch) => {
+        const entry = state.draft.slides[0]!.widgets[0] as StateWidget;
+        const options = optionsUpdater<"state">(dispatch, entry.id);
+        return (
+          <>
+            <StateDataFields
+              widget={entry}
+              models={models}
+              filters={[]}
+              dispatch={dispatch}
+              updateOptions={options}
+              workspaceId="workspace"
+            />
+            <StateStyleFields
+              widget={entry}
+              slideId={null}
+              updateOptions={options}
+            />
+          </>
+        );
+      },
+    );
+    view = draft;
+    return draft;
+  }
+
+  it("two dimensions, the limit, Show when it changed and the layout need five Undos", async () => {
+    const draft = await editor();
+    await press(byRole("combobox", "Changed"));
+    await click(byRole("option", "Changed"));
+    await press(byRole("combobox", "Rolled back"));
+    await click(byRole("option", "None"));
+    await typeAt(byRole("spinbutton", "At most"), "4");
+    await click(byRole("switch", "Show when it changed"));
+    await click(byRole("radio", "One item"));
+    expect(draft.steps()).toBe(5);
+  });
+
+  it("typing the limit joins one step", async () => {
+    const draft = await editor();
+    const limit = byRole("spinbutton", "At most");
+    await act(async () => limit.focus());
+    await typeAt(limit, "1");
+    await typeAt(limit, "12");
+    expect(draft.steps()).toBe(1);
   });
 });

@@ -5,6 +5,7 @@ import type { DashboardWidget, WorkspaceImage } from "@netrics/contracts";
 import type { DashboardDataFilter } from "@netrics/domain";
 
 import { studioEn } from "@/messages/studio/en";
+import { click as pressOnly } from "@/test/interact";
 
 import {
   ID,
@@ -18,11 +19,13 @@ import {
   testDashboard,
   testLoad,
   type,
+  focusOn,
+  undoAll,
 } from "./test-studio";
 
 /*
- * The Slide tab (spec "The slide inspector", "Slide tab"; web UI
- * redesign, stage 5, Task 13), in the real Studio with nothing selected:
+ * The Slide tab (spec "The slide inspector", "Slide tab"), in the real
+ * Studio with nothing selected:
  * the duration's limits and default, the background's dim, the logo's two
  * kinds and the scope per shared filter, its values read at the versions
  * the draft pins.
@@ -231,3 +234,121 @@ const pinned = {
   },
   options: { view: "value", limit: 20 },
 } as unknown as DashboardWidget;
+
+describe("one Undo per action in the Slide tab (#1466)", () => {
+  const SCORE: DashboardDataFilter = {
+    id: "score",
+    name: "Score",
+    type: "integer",
+    mode: "range",
+    mappings: [],
+    defaultValue: null,
+  } as DashboardDataFilter;
+
+  it("the name typed joins one step; each dim change let go, show on screens, the logo, a scope and the background are one each", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard(
+        [{ id: ID(2), background: { imageId: PHOTO.id, dim: 40 } }],
+        {
+          settings: { ...testDashboard([]).settings, dataFilters: [SCORE] },
+        },
+      ),
+      testLoad({ images: [PHOTO] }),
+    ));
+    const name = byRole("textbox", t.name, inspector());
+    await focusOn(name);
+    await type(name, "S");
+    await type(name, "Sa");
+    // Two changes of the slider, each let go (a key, a click on its
+    // track): two steps. Joined while dragged: slide-tab-dim.test.tsx.
+    const dim = byRole("slider", undefined, inspector());
+    await focusOn(dim);
+    await type(dim, "45");
+    await type(dim, "50");
+    await click(byRole("switch", t.showOnScreens, inspector()));
+    const logo = byRole("group", t.logo, inspector());
+    await click(byRole("button", images.change, logo));
+    await click(
+      byRole("button", "Office.jpg", byRole("dialog", images.chooseTitle)),
+    );
+    // A scope: the filter ticked and its range typed.
+    await click(byRole("checkbox", "Score", inspector()));
+    const from = byRole("textbox", "From", inspector());
+    await focusOn(from);
+    await type(from, "5");
+    await click(
+      byRole(
+        "button",
+        images.remove,
+        byRole("group", t.background, inspector()),
+      ),
+    );
+    expect(await undoAll()).toBe(7);
+  });
+});
+
+describe("the Slide tab's background chosen (#1466)", () => {
+  it("a background image chosen and the slide's logo chosen are two steps", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2) }]),
+      testLoad({ images: [PHOTO] }),
+    ));
+    const choose = async (label: string) => {
+      await click(
+        byRole("button", images.change, byRole("group", label, inspector())),
+      );
+      await click(
+        byRole("button", "Office.jpg", byRole("dialog", images.chooseTitle)),
+      );
+    };
+    await choose(t.background);
+    expect(byRole("group", t.background, inspector()).textContent).toContain(
+      "Office.jpg",
+    );
+    await choose(t.logo);
+    expect(await undoAll()).toBe(2);
+  });
+});
+
+describe("a scope's tick is a choice (#1466)", () => {
+  const range = (id: string, name: string): DashboardDataFilter =>
+    ({
+      id,
+      name,
+      type: "integer",
+      mode: "range",
+      mappings: [],
+      defaultValue: null,
+    }) as DashboardDataFilter;
+
+  it("an end typed joins; each untick is its own step, also without a focus move", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard(
+        [
+          {
+            id: ID(2),
+            scope: {
+              score: { kind: "range", from: 1, to: null },
+              rank: { kind: "range", from: 2, to: null },
+            },
+          },
+        ],
+        {
+          settings: {
+            ...testDashboard([]).settings,
+            dataFilters: [range("score", "Score"), range("rank", "Rank")],
+          },
+        },
+      ),
+    ));
+    const score = allByRole("textbox", "From", inspector())[0]!;
+    await focusOn(score);
+    await type(score, "5");
+    await type(score, "50");
+    // A click that does not take the focus (Safari's on a checkbox): the
+    // focus stays in From, and still each untick is a step.
+    await pressOnly(byRole("checkbox", "Rank", inspector()));
+    await pressOnly(byRole("checkbox", "Score", inspector()));
+    expect(await undoAll()).toBe(3);
+  });
+});

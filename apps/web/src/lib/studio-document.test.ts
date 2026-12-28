@@ -204,9 +204,9 @@ describe("studio document reducer", () => {
   it("undoes typing as one step, and redoes it", () => {
     let state = run(
       initialStudioState(dashboard(), "en"),
-      { type: "rename", name: "O" },
-      { type: "rename", name: "Ov" },
-      { type: "rename", name: "Ove" },
+      { type: "rename", name: "O", step: "typing" },
+      { type: "rename", name: "Ov", step: "typing" },
+      { type: "rename", name: "Ove", step: "typing" },
       { type: "updateSettings", patch: { showHeader: false } },
     );
     expect(state.past).toHaveLength(2);
@@ -226,26 +226,373 @@ describe("studio document reducer", () => {
     expect(state.future).toEqual([]);
   });
 
-  it("an edit marked as a step of its own is never joined with the edits around it (Task 16)", () => {
-    const title = (value: string, step?: "own"): StudioAction => ({
+  describe("one Undo per action (#1466)", () => {
+    const title = (value: string, typing = true): StudioAction => ({
       type: "updateWidget",
       widgetId: ID(11),
       patch: { title: value },
-      ...(step ? { step } : {}),
+      ...(typing ? { step: "typing" as const } : {}),
     });
-    let state = run(
-      initialStudioState(dashboard(), "en"),
-      title("A"),
-      title("AB"),
-      // A removal, say: its own step.
-      title("ABC", "own"),
-      title("ABCD"),
-    );
-    expect(state.past).toHaveLength(3);
-    state = run(state, { type: "undo" });
-    expect(state.draft.slides[0]!.widgets[0]!.title).toBe("ABC");
-    state = run(state, { type: "undo" });
-    expect(state.draft.slides[0]!.widgets[0]!.title).toBe("AB");
+    const widgetOf = (state: StudioState) => state.draft.slides[0]!.widgets[0]!;
+
+    it("joins only typing on the same field of the same target", () => {
+      const start = run(initialStudioState(dashboard(), "en"), {
+        type: "addSlide",
+      });
+      const other = ID(1000);
+      let state = run(
+        start,
+        title("A"),
+        title("AB"),
+        // The same field without "typing": a step of its own.
+        title("ABC", false),
+        title("ABCD", false),
+        // Typing in another field of the same widget.
+        {
+          type: "updateWidgetOptions",
+          widgetId: ID(11),
+          patch: { showChange: false },
+          step: "typing",
+        },
+        // The same field of another target.
+        {
+          type: "updateSlide",
+          slideId: ID(2),
+          patch: { name: "S" },
+          step: "typing",
+        },
+        {
+          type: "updateSlide",
+          slideId: other,
+          patch: { name: "S" },
+          step: "typing",
+        },
+        {
+          type: "updateSlide",
+          slideId: other,
+          patch: { name: "Sa" },
+          step: "typing",
+        },
+      );
+      // A, ABC, ABCD, the option, slide 1's name, slide 2's name (joined).
+      expect(state.past.length - start.past.length).toBe(6);
+      state = run(state, { type: "undo" });
+      expect(state.draft.slides[1]!.name).toBeNull();
+      expect(state.draft.slides[0]!.name).toBe("S");
+      state = run(state, { type: "undo" }, { type: "undo" });
+      expect(widgetOf(state).options).toMatchObject({ showChange: true });
+      expect(widgetOf(state).title).toBe("ABCD");
+      state = run(state, { type: "undo" });
+      expect(widgetOf(state).title).toBe("ABC");
+      state = run(state, { type: "undo" });
+      expect(widgetOf(state).title).toBe("AB");
+    });
+
+    it("a typing run ends on blur and on another action", () => {
+      const start = initialStudioState(dashboard(), "en");
+      // Ended by the field losing the focus.
+      let state = run(
+        start,
+        title("A"),
+        title("AB"),
+        { type: "endTyping" },
+        title("ABC"),
+      );
+      expect(state.past).toHaveLength(2);
+      expect(run(state, { type: "undo" }).draft).toEqual(
+        run(start, title("AB")).draft,
+      );
+      // Ended by another action, even one that changes no draft.
+      state = run(
+        start,
+        title("A"),
+        { type: "selectWidget", widgetId: ID(11) },
+        title("AB"),
+        { type: "announce", text: "Hello" },
+        title("ABC"),
+        { type: "updateSettings", patch: { showHeader: false } },
+        { type: "updateSettings", patch: { showHeader: true } },
+        title("ABCD"),
+      );
+      expect(state.past).toHaveLength(6);
+      // A blur with no typing run changes nothing.
+      expect(run(start, { type: "endTyping" })).toBe(start);
+    });
+
+    it("an edit equal to the current draft records no step and keeps revision", () => {
+      const start = run(initialStudioState(dashboard(), "en"), title("A"));
+      const same = [
+        title("A", false),
+        { type: "rename", name: "Overview" },
+        { type: "setProject", projectId: null },
+        { type: "updateSettings", patch: { showHeader: true } },
+        { type: "updateSlide", slideId: ID(2), patch: { name: "Sales" } },
+        {
+          type: "updateWidgetOptions",
+          widgetId: ID(11),
+          patch: { showChange: true },
+        },
+      ] satisfies StudioAction[];
+      for (const action of same) {
+        const next = run(start, action);
+        expect(next.draft).toBe(start.draft);
+        expect(next.past).toBe(start.past);
+        expect(next.future).toBe(start.future);
+        expect(next.revision).toBe(start.revision);
+      }
+      // Nor does it drop the redo history.
+      const undone = run(start, { type: "undo" });
+      const kept = run(undone, { type: "rename", name: "Overview" });
+      expect(kept.future).toHaveLength(1);
+      expect(kept.revision).toBe(undone.revision);
+    });
+
+    it("the rows source switch with proposed mappings is one step", () => {
+      const team = {
+        id: "team",
+        name: "Team",
+        type: "string" as const,
+        mode: "values" as const,
+        mappings: [] as { table: string; fieldId: string }[],
+        defaultValue: null,
+      };
+      const rows: DashboardWidget = {
+        type: "rows",
+        id: ID(31),
+        x: 4,
+        y: 0,
+        w: 6,
+        h: 4,
+        title: null,
+        binding: {
+          source: { table: { ref: ID(81) } },
+          columns: [{ id: "name" }],
+          sort: { columnId: "name", direction: "asc" },
+          limit: 10,
+          exclusions: [],
+        },
+        options: {},
+      } as DashboardWidget;
+      const start = initialStudioState(
+        dashboard({
+          settings: { ...dashboard().settings, dataFilters: [team] },
+          slides: [{ ...dashboard().slides[0]!, widgets: [metric, rows] }],
+        }),
+        "en",
+      );
+      const mapped = [
+        { ...team, mappings: [{ table: ID(82), fieldId: "team" }] },
+      ];
+      const switched = run(start, {
+        type: "updateWidget",
+        widgetId: rows.id,
+        patch: {
+          binding: {
+            source: { table: { ref: ID(82) } },
+            columns: [{ id: "team" }],
+            sort: { columnId: "team", direction: "asc" },
+            limit: 10,
+            exclusions: [],
+          },
+        },
+        dataFilters: mapped,
+      } as StudioAction);
+      expect(switched.past).toHaveLength(1);
+      expect(switched.draft.settings.dataFilters).toEqual(mapped);
+      expect(run(switched, { type: "undo" }).draft).toEqual(start.draft);
+    });
+
+    describe("a scope's name read after the metric's pick", () => {
+      const pick = (metricKey: string): StudioAction => ({
+        type: "updateWidget",
+        widgetId: ID(11),
+        patch: { metricKey, resourceName: null, allResourcesName: null },
+      });
+      const named = (metricKey: string): StudioAction => ({
+        type: "nameScope",
+        widgetId: ID(11),
+        connectionId: ID(9),
+        metricKey,
+        name: "All apps",
+      });
+      const bound = (state: StudioState) =>
+        widgetOf(state) as {
+          metricKey: string;
+          allResourcesName: string | null;
+        };
+      const scopeOf = (state: StudioState) => bound(state).allResourcesName;
+
+      it("joins the step that picked the metric, after other edits too", () => {
+        const picked = run(
+          initialStudioState(dashboard(), "en"),
+          pick("orders"),
+        );
+        const edited = run(
+          picked,
+          { type: "updateSettings", patch: { showHeader: false } },
+          title("Shop", false),
+        );
+        const late = run(edited, named("orders"));
+        expect(scopeOf(late)).toBe("All apps");
+        // No step of its own, no new revision, the redo history kept.
+        expect(late.past).toHaveLength(edited.past.length);
+        expect(late.revision).toBe(edited.revision);
+        // Undo of the later edits keeps the name; Undo of the pick takes
+        // it with the metric.
+        let state = run(late, { type: "undo" }, { type: "undo" });
+        expect(bound(state).metricKey).toBe("orders");
+        expect(scopeOf(state)).toBe("All apps");
+        state = run(state, { type: "undo" });
+        expect(bound(state).metricKey).toBe("downloads");
+        expect(scopeOf(state)).toBeNull();
+        // Redo brings the pick back with its name.
+        state = run(state, { type: "redo" });
+        expect(scopeOf(state)).toBe("All apps");
+      });
+
+      it("leaves the draft alone once it shows another metric, one resource, a name, or no widget", () => {
+        const picked = run(
+          initialStudioState(dashboard(), "en"),
+          pick("orders"),
+        );
+        const after = [
+          run(picked, { type: "undo" }),
+          run(picked, pick("visits")),
+          run(picked, {
+            type: "updateWidget",
+            widgetId: ID(11),
+            patch: { dimensions: { resource: "app-1" } },
+          }),
+          run(picked, {
+            type: "updateWidget",
+            widgetId: ID(11),
+            patch: { allResourcesName: "Every app" },
+          }),
+          run(picked, { type: "deleteWidget", widgetId: ID(11) }),
+        ];
+        for (const state of after) {
+          const late = run(state, named("orders"));
+          expect(late.draft).toBe(state.draft);
+          expect(late.revision).toBe(state.revision);
+        }
+      });
+
+      it("a pick undone before the name came gets it on Redo", () => {
+        const undone = run(
+          initialStudioState(dashboard(), "en"),
+          pick("orders"),
+          { type: "undo" },
+        );
+        const late = run(undone, named("orders"));
+        expect(scopeOf(late)).toBeNull();
+        const redone = run(late, { type: "redo" });
+        expect(bound(redone).metricKey).toBe("orders");
+        expect(scopeOf(redone)).toBe("All apps");
+      });
+
+      it("leaves a step equal to the saved version as saved", () => {
+        // Saved showing the metric unnamed (its resources changed since):
+        // an Undo back to it still reads as clean.
+        const start = initialStudioState(
+          dashboard({
+            slides: [
+              {
+                ...dashboard().slides[0]!,
+                widgets: [{ ...metric, metricKey: "orders" }],
+              },
+            ],
+          }),
+          "en",
+        );
+        const edited = run(start, title("Shop", false));
+        const late = run(edited, named("orders"));
+        expect(scopeOf(late)).toBe("All apps");
+        const back = run(late, { type: "undo" });
+        expect(scopeOf(back)).toBeNull();
+        expect(isDirty(back)).toBe(false);
+      });
+
+      it("names a compare widget's bottom (its denominator) only", () => {
+        const compare = {
+          ...metric,
+          type: "compare",
+          denominator: {
+            connectionId: ID(9),
+            metricKey: "orders",
+            aggregation: "sum",
+            dimensions: {},
+            resourceName: null,
+            allResourcesName: null,
+          },
+          options: { format: "percent", ratioLabel: null, showChange: true },
+        } as unknown as DashboardWidget;
+        const start = initialStudioState(
+          dashboard({
+            slides: [{ ...dashboard().slides[0]!, widgets: [compare] }],
+          }),
+          "en",
+        );
+        const named = run(start, {
+          type: "nameScope",
+          widgetId: ID(11),
+          side: "denominator",
+          connectionId: ID(9),
+          metricKey: "orders",
+          name: "All apps",
+        });
+        const widget = named.draft.slides[0]!.widgets[0] as unknown as {
+          allResourcesName: string | null;
+          denominator: { allResourcesName: string | null };
+        };
+        expect(widget.denominator.allResourcesName).toBe("All apps");
+        expect(widget.allResourcesName).toBeNull();
+        expect(named.past).toHaveLength(0);
+      });
+
+      it("keeps a typing run going", () => {
+        const picked = run(
+          initialStudioState(dashboard(), "en"),
+          pick("orders"),
+        );
+        const typed = run(picked, title("S"), named("orders"), title("Sh"));
+        expect(typed.past).toHaveLength(picked.past.length + 1);
+        expect(scopeOf(typed)).toBe("All apps");
+      });
+    });
+
+    it("a removal notice's Undo takes back exactly the removal after an unrelated edit", () => {
+      // Review Focus 2: the removal's step is its own, and nothing after it
+      // that changes no draft moves the revision its notice is bound to.
+      const added = run(initialStudioState(dashboard(), "en"), {
+        type: "addWidget",
+        widget: {
+          type: "text",
+          title: null,
+          text: "Hello",
+          options: { size: "body", align: "start" },
+        },
+      });
+      const textId = added.selectedWidgetId!;
+      const edited = run(
+        added,
+        title("Downloads"),
+        { type: "updateSettings", patch: { showHeader: false } },
+        title("Downloads!", false),
+      );
+      const removed = run(edited, { type: "deleteWidget", widgetId: textId });
+      expect(removed.revision).toBe(edited.revision + 1);
+      // Effects and fields writing what the draft already holds.
+      const after = run(removed, title("Downloads!", false), {
+        type: "updateSettings",
+        patch: { showHeader: false },
+      });
+      expect(after.revision).toBe(removed.revision);
+      const undone = run(after, { type: "undo" });
+      expect(undone.draft).toEqual(edited.draft);
+      // The edits before it stay.
+      expect(widgetOf(undone).title).toBe("Downloads!");
+      expect(undone.draft.settings.showHeader).toBe(false);
+    });
   });
 
   it("keeps the selection on undo when it still exists", () => {

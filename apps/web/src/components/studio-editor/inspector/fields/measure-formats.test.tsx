@@ -27,6 +27,7 @@ import {
   stubStudioBrowser,
   testDashboard,
   type,
+  undoAll,
 } from "../test-studio";
 import { currencyBoxId, MeasureFormats } from "./measure-formats";
 import { widgetFilterId } from "./widget-filter";
@@ -602,5 +603,60 @@ describe("a held code of a table's value follows its value", () => {
     // Redo: Fee again, with its code.
     await click(byRole("button", /^Redo/, bar()));
     expect(boxOf("v2")!.value).toBe("EU");
+  });
+});
+
+describe("focus moving inside the Measures list (#1466)", () => {
+  it("two measures picked with the list open are two steps, whatever the focus does in it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes("/dashboards/published-models")
+          ? Response.json({
+              models: [
+                {
+                  modelId: ID(30),
+                  modelName: "Sales",
+                  measures: [
+                    { id: "revenue", name: "Revenue", type: "decimal" },
+                    { id: "refunds", name: "Refunds", type: "decimal" },
+                    { id: "orders", name: "Orders", type: "integer" },
+                  ],
+                  dimensions: [{ id: "store", name: "Store", type: "string" }],
+                },
+              ],
+            })
+          : new Response("{}", { status: 503 }),
+      ),
+    );
+    const table = {
+      type: "measure",
+      id: ID(11),
+      x: 0,
+      y: 0,
+      w: 6,
+      h: 4,
+      title: "Sales",
+      binding: {
+        modelId: ID(30),
+        measureIds: ["revenue"],
+        groupBy: ["store"],
+        exclusions: [],
+      },
+      options: { view: "table", limit: 20 },
+    } as DashboardWidget;
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2), widgets: [table] }]),
+    ));
+    await settle(20);
+    await click(document.getElementById(widgetTargetId(table.id))!);
+    await click(byRole("tab", "Data", inspector()));
+    const measures = byRole("combobox", "Measures", inspector());
+    await click(measures);
+    // The focus goes to each option pressed and back into the list.
+    await click(byRole("option", "Refunds"));
+    await click(byRole("option", "Orders"));
+    expect(measures.textContent).toContain("3");
+    expect(await undoAll()).toBe(2);
   });
 });

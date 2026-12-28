@@ -17,8 +17,13 @@ export function optionsUpdater<T extends WidgetType>(
   dispatch: Dispatch<StudioAction>,
   widgetId: string,
 ): FamilyContext<T>["updateOptions"] {
-  return (patch: WidgetOptionsPatch<T>) =>
-    dispatch({ type: "updateWidgetOptions", widgetId, patch });
+  return (patch: WidgetOptionsPatch<T>, step?: "typing") =>
+    dispatch({
+      type: "updateWidgetOptions",
+      widgetId,
+      patch,
+      ...(step ? { step } : {}),
+    });
 }
 
 /** What the selected widget's family draws from. */

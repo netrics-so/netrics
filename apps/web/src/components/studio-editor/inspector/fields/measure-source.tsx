@@ -18,7 +18,7 @@ import {
 
 import { ConnectorMark } from "@/components/data-area/connector-mark";
 import { useT } from "@/lib/i18n/client";
-import type { StudioAction } from "@/lib/studio-document";
+import type { EditStep, StudioAction } from "@/lib/studio-document";
 import { findTable, type BindableTable } from "@/lib/studio-tables";
 import type { StudioConnection } from "@/lib/studio-widgets";
 
@@ -300,7 +300,7 @@ export function ModelMeasureDataFields({
   // A binding that loses a measure or dimension drops the table order and
   // column labels it named (#768); a timestamp this adds to the grouping
   // starts per day (#853).
-  const update = (patch: Partial<typeof widget.binding>) => {
+  const update = (patch: Partial<typeof widget.binding>, step?: EditStep) => {
     const binding = bindingWithGrains(
       bindingWithStartingGrains(
         { ...widget.binding, ...patch },
@@ -317,6 +317,7 @@ export function ModelMeasureDataFields({
         binding,
         options: measureOptionsForBinding(binding, widget.options),
       },
+      ...(step ? { step } : {}),
     });
   };
   const view = widget.options.view;
@@ -364,11 +365,13 @@ export function ModelMeasureDataFields({
         <LimitField
           at={at}
           value={widget.options.limit}
-          onChange={(limit) =>
+          onChange={(limit, step) =>
             dispatch({
               type: "updateWidget",
               widgetId: widget.id,
               patch: { options: { ...widget.options, limit } },
+              // Typed digits join one undo step (#1466); a step is its own.
+              ...(step ? { step } : {}),
             })
           }
         />
@@ -384,7 +387,7 @@ export function ModelMeasureDataFields({
       <FilterExclusions
         filters={filters}
         exclusions={widget.binding.exclusions}
-        onChange={(exclusions) => update({ exclusions })}
+        onChange={(exclusions, step) => update({ exclusions }, step)}
       />
       <InteractionField widget={widget} filters={filters} update={update} />
     </>

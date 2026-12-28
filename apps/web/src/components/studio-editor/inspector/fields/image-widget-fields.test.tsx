@@ -6,7 +6,7 @@ import type { DashboardWidget } from "@netrics/contracts";
 import type { StudioLoad } from "../../context/studio-load";
 import { allByRole, byRole } from "@/test/roles";
 
-import { ID, click, stubStudioBrowser } from "../test-studio";
+import { ID, click, stubStudioBrowser, undoAll } from "../test-studio";
 import { openOn, tabPanel } from "./family-test-harness";
 
 /*
@@ -87,5 +87,14 @@ describe("an image widget's Style tab", () => {
     );
     await click(byRole("radio", "Whole image", fit));
     expect(document.body.textContent).toContain("Unsaved changes");
+  });
+});
+
+describe("one Undo per action in the image editor (#1466)", () => {
+  it("Fit and Align need two Undos", async () => {
+    unmount = await openOn(image(ID(50)), "Style", load);
+    await click(byRole("radio", "Whole image", byRole("radiogroup", "Fit")));
+    await click(byRole("radio", "Right", byRole("radiogroup", "Align")));
+    expect(await undoAll()).toBe(2);
   });
 });

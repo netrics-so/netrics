@@ -5,12 +5,12 @@ import type { DashboardWidget } from "@netrics/contracts";
 
 import { allByRole, byRole, queryByRole } from "@/test/roles";
 
-import { ID, click, stubStudioBrowser } from "../test-studio";
+import { ID, click, stubStudioBrowser, undoAll } from "../test-studio";
 import { openOn, tabPanel } from "./family-test-harness";
 
 /*
- * A clock's fields (spec "Per type"; web UI redesign, stage 5, Task 17),
- * in the real Studio, by role and name.
+ * A clock's fields (spec "Per type"), in the real Studio, by role and
+ * name.
  */
 
 vi.mock("next/navigation", () => ({
@@ -83,5 +83,15 @@ describe("a clock's Style tab", () => {
         "aria-checked",
       ),
     ).toBe("false");
+  });
+});
+
+describe("one Undo per action in the clock editor (#1466)", () => {
+  it("Hours, Show date and Show time zone need three Undos", async () => {
+    unmount = await openOn(clock(), "Style");
+    await click(byRole("radio", "24 h", byRole("radiogroup", "Hours")));
+    await click(byRole("switch", "Show date", tabPanel()));
+    await click(byRole("switch", "Show time zone", tabPanel()));
+    expect(await undoAll()).toBe(3);
   });
 });

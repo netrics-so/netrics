@@ -13,6 +13,8 @@ import {
   settle,
   stubStudioBrowser,
   type,
+  focusOn,
+  undoAll,
 } from "../test-studio";
 import {
   captureSaves,
@@ -23,8 +25,8 @@ import {
 import { TextPreview } from "./text-fields";
 
 /*
- * A text widget's fields (spec "Per type"; web UI redesign, stage 5, Task
- * 17), in the real Studio, by role and name: the Text with its count and
+ * A text widget's fields (spec "Per type"), in the real Studio, by role
+ * and name: the Text with its count and
  * preview, a text past 500 characters held as unfinished, Size and Align.
  */
 
@@ -134,12 +136,12 @@ describe("a text's Style tab", () => {
 });
 
 /*
- * Fix round 1 (B-I3, Minor 1): the error past the limit stays the same
+ * The text's limit, heard once: the error past the limit stays the same
  * text while typing (a live line is not re-read on every key), the count
  * is a quiet description, one polite line says when the limit is
  * crossed either way, and the markdown help describes the textarea.
  */
-describe("the text's limit, heard once (fix round 1)", () => {
+describe("the text's limit, heard once", () => {
   it("the error is stable past 500; the count and the help describe the field; crossing back is announced once", async () => {
     unmount = await openOn(text("Short"), "Content");
     const field = () => byRole("textbox", "Text", tabPanel());
@@ -165,5 +167,20 @@ describe("the text's limit, heard once (fix round 1)", () => {
     await type(field(), "x".repeat(498));
     expect(errorOf().join(" ")).toContain("Within 500 characters again.");
     expect(errorOf().join(" ")).not.toContain("498");
+  });
+});
+
+describe("one Undo per action in the text editor (#1466)", () => {
+  it("the text typed joins one step; Size and Align are one each", async () => {
+    unmount = await openOn(text("Hi"), "Content");
+    const field = byRole("textbox", "Text", tabPanel());
+    await focusOn(field);
+    await type(field, "Hi!");
+    await type(field, "Hi!!");
+    await type(field, "Hi!!!");
+    await click(byRole("tab", /^Style/, inspector()));
+    await click(byRole("radio", "Body", byRole("radiogroup", "Size")));
+    await click(byRole("radio", "Right", byRole("radiogroup", "Align")));
+    expect(await undoAll()).toBe(3);
   });
 });

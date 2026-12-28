@@ -14,7 +14,6 @@ import type { ExpressionDraft } from "@/lib/expression-draft";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { useLocale } from "@/lib/i18n/client";
 import { probeRowsPersonal } from "@/lib/rows-probe";
-import type { StudioAction } from "@/lib/studio-document";
 import { useTrackEdit } from "@/lib/studio-pending";
 import {
   keyedSequence,
@@ -150,12 +149,15 @@ export interface RowsColumnChecksInput {
   models: readonly CatalogModel[];
   filters: DashboardDataFilter[];
   workspaceId: string;
-  dispatch: (action: StudioAction) => void;
   /** The server's check of a proposed binding, for tests. */
   probeColumns?: (binding: RowsWidgetBinding) => Promise<RowsServerNamed>;
   confirm: (names: readonly string[]) => Promise<boolean>;
   track: <T>(work: Promise<T>, isCurrent?: () => boolean) => Promise<T>;
-  set: (next: RowsWidgetBinding) => void;
+  /** `dataFilters`: the shared filters, changed in the same undo step. */
+  set: (
+    next: RowsWidgetBinding,
+    extra?: { dataFilters?: DashboardDataFilter[] },
+  ) => void;
   setDraft: (next: ExpressionDraft | undefined) => void;
   setShowFilter: (show: boolean) => void;
   setFilterError: (error: string | null) => void;
@@ -179,7 +181,6 @@ export function useRowsColumnChecks({
   models,
   filters,
   workspaceId,
-  dispatch,
   probeColumns,
   confirm,
   track,
@@ -280,21 +281,17 @@ export function useRowsColumnChecks({
     setDraft(undefined);
     setShowFilter(false);
     setFilterError(null);
-    // The number of rows chosen stays.
+    // The number of rows chosen stays; the proposed mappings go into the
+    // filters as they are now, in the same undo step (#1466).
     set(
       withPersonalFields(
         { ...made, limit: latest.current.limit },
         consent.personalFields,
       ),
+      added.length
+        ? { dataFilters: withAddedMappings(latestFilters.current, added) }
+        : {},
     );
-    // The proposed mappings, into the filters as they are now.
-    if (added.length)
-      dispatch({
-        type: "updateSettings",
-        patch: {
-          dataFilters: withAddedMappings(latestFilters.current, added),
-        },
-      });
   };
   /**
    * Another version of a preparation (#948 review): its output's fields
