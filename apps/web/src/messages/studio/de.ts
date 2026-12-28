@@ -95,11 +95,11 @@ export const studioDe: Catalog<typeof studioEn> = {
       primaryOnly: "Widgets fügst du im primären Format hinzu.",
       emptyTitle: "Diese Folie ist leer",
       emptyText: "Füg ein Widget aus der Liste hinzu oder zieh eins hierher.",
-      addWidget: "Widget hinzufügen",
+      addWidget: "Widget hinzu\u00ADfügen",
     },
     addMenu: {
-      group: "Widget hinzufügen",
-      add: "Widget hinzufügen",
+      group: "Widget hinzu\u00ADfügen",
+      add: "Widget hinzu\u00ADfügen",
       hint: "Klick, um es am ersten freien Platz einzufügen, oder zieh es auf die Folie",
       addType:
         "{type, select, measure {Kennzahl} items {Neueste Einträge} state {Dienststatus} rows {Zeilen} metric {Metrik} line {Liniendiagramm} bar {Balkendiagramm} table {Tabelle} review {Neueste Bewertung} compare {Vergleich} image {Bild} text {Text} clock {Uhr} status {Status} countdown {Countdown} gauge {Ziel} other {Widget}} hinzufügen",
