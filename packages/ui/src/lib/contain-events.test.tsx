@@ -21,7 +21,8 @@ function hear(target: Document | Window, heard: string[], name: string) {
 }
 
 describe("a layer's keys", () => {
-  it("never reach a key listener on the document or the window", async () => {
+  it("never reach a key listener on the document or the window, Escape included, which still closes the layer", async () => {
+    const closed: boolean[] = [];
     // React's root on the document itself, as Next.js hydrates a page.
     const root = createRoot(document);
     await act(async () =>
@@ -29,7 +30,12 @@ describe("a layer's keys", () => {
         <html lang="en">
           <body>
             <main>The page</main>
-            <Modal open onOpenChange={() => {}} title="Rename" footer={null}>
+            <Modal
+              open
+              onOpenChange={(open) => closed.push(open)}
+              title="Rename"
+              footer={null}
+            >
               <input aria-label="Name" />
             </Modal>
           </body>
@@ -48,6 +54,13 @@ describe("a layer's keys", () => {
         new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true }),
       );
     expect(heard).toEqual([]);
+    // Escape too, and the layer still closes on it.
+    field.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await settle(20);
+    expect(heard).toEqual([]);
+    expect(closed).toEqual([false]);
     await act(async () => root.unmount());
   });
 });

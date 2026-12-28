@@ -386,6 +386,8 @@ describe("tokens only, outside the dashboard surfaces", () => {
     'export const A = () => <p title="#add" />;\n',
     "export const a = `bg-[#add] ${1}`;\n",
     "export const a = `${1} border-[#fade]`;\n",
+    // A gradient's or a chart's stops are colours, whatever the key.
+    'export const a = { from: "transparent", to: "#000" };\n',
   ])("still takes the colour in %s for one", async (source) => {
     expect(
       await tokenErrors("apps/web/src/components/shell/x.tsx", source),

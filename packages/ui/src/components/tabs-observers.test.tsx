@@ -183,37 +183,54 @@ describe("Tabs' edge fade and reveal", () => {
     expect(painted).toBe(300);
   });
 
-  it("asks the browser to show the selected tab at its first layout (the server's markup)", () => {
+  it("snaps the server's list to the selected tab until it hydrates, then scrolls freely", async () => {
     const classes = (html: string, selector: RegExp) =>
       html.match(selector)![1]!.split(/\s+/);
-    const tabs = renderToStaticMarkup(
+    const tabs = (
       <Tabs defaultValue="b">
         <TabsList aria-label="Source">
           <TabsTrigger value="a">Overview</TabsTrigger>
           <TabsTrigger value="b">History</TabsTrigger>
         </TabsList>
-      </Tabs>,
+      </Tabs>
     );
-    expect(
-      classes(tabs, /data-slot="tabs-list"[^>]*class="([^"]*)"/),
-    ).toContain("scroll-px-6");
-    const links = renderToStaticMarkup(
+    const links = (
       <LinkTabs label="Source">
         <LinkTab render={<a href="?tab=a" />}>Overview</LinkTab>
         <LinkTab render={<a href="?tab=b" />} current>
           History
         </LinkTab>
-      </LinkTabs>,
+      </LinkTabs>
     );
-    for (const html of [tabs, links]) {
+    for (const [ui, slot] of [
+      [tabs, "tabs-list"],
+      [links, "link-tabs-list"],
+    ] as const) {
+      const html = renderToStaticMarkup(ui);
+      // The server's markup: the list snaps (every engine places it at
+      // its first layout), the selected tab its only snap target, at the
+      // end, clear of the fade (the scroll padding).
+      const list = classes(
+        html,
+        new RegExp(`data-slot="${slot}"[^>]*class="([^"]*)"`),
+      );
+      expect(list).toContain("scroll-px-6");
+      expect(list).toContain("not-data-scroll-ready:snap-x");
+      expect(list).toContain("not-data-scroll-ready:snap-mandatory");
+      expect(html).not.toMatch(/\sdata-scroll-ready[=\s>]/);
       const tab = html.match(
         /<(?:button|a)[^>]*(?:aria-selected="true"|aria-current="page")[^>]*>/,
       )![0];
       const own = tab.match(/class="([^"]*)"/)![1]!.split(/\s+/);
-      expect(
-        own.some((name) => name.endsWith(":[scroll-initial-target:nearest]")),
-      ).toBe(true);
       expect(own.some((name) => name.endsWith(":snap-end"))).toBe(true);
+      // Hydrated: the snapping is lifted, so the list scrolls freely.
+      const { container, unmount } = await mount(ui);
+      expect(
+        container
+          .querySelector(`[data-slot="${slot}"]`)!
+          .hasAttribute("data-scroll-ready"),
+      ).toBe(true);
+      await unmount();
     }
   });
 });

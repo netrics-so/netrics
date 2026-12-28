@@ -402,9 +402,9 @@ function tokenRestrictions() {
   // A hex colour, not a link's fragment that spells one ("#add",
   // "/sources#fade"): never after a path, query or word (`\x2f` is "/",
   // which a selector's regex cannot hold), and never as a link's target
-  // or a hash (`linkTarget`).
+  // or a hash (`linkTarget`; an object's `to` may be a gradient's stop).
   const hex = String.raw`(?<![\w\x2f?=&.#%~-])#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})(?![0-9a-z_-])`;
-  const linkTarget = String.raw`:not(JSXAttribute[name.name=/^(href|to)$/] > Literal):not(Property[key.name=/^(href|to|hash)$/] > Literal)`;
+  const linkTarget = String.raw`:not(JSXAttribute[name.name=/^(href|to)$/] > Literal):not(Property[key.name=/^(href|hash)$/] > Literal)`;
   const fn = String.raw`\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(`;
   const utilities =
     "bg|text|border(?:-[trblxyse])?|ring(?:-offset)?|outline|fill|stroke|decoration|accent|caret|divide|from|via|to|placeholder";

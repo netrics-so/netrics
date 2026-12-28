@@ -78,7 +78,8 @@ function itemOf(list: HTMLElement, target: EventTarget | null) {
  * LinkTabs), the selected one when the row mounts and when the selection
  * changes. On mount it runs before the browser paints, so a row drawn on
  * the client never shows another position first (the server's markup:
- * the Tabs' selected item, tabs.tsx).
+ * the Tabs' list snaps to its selected item until this marks it
+ * data-scroll-ready, tabs.tsx).
  * Items added after mount are watched like the first ones.
  */
 export function useScrollEdges<E extends HTMLElement>(
@@ -88,6 +89,9 @@ export function useScrollEdges<E extends HTMLElement>(
   useLayoutEffect(() => {
     const list = ref.current;
     if (!list) return;
+    // Hydrated: a list that snapped to its selected item until now (the
+    // Tabs' server markup) scrolls freely; it stays where it is.
+    list.setAttribute("data-scroll-ready", "");
     const update = () => {
       const { start, end } = fadeEdges(list);
       list.toggleAttribute("data-fade-start", start);
