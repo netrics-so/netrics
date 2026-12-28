@@ -127,16 +127,15 @@ export function useMemberActions({
       cause.code === "last_owner"
     )
       return { kind: "failed", message: t("failed.lastOwner") };
-    let gone = false;
-    const message = refusedAction(cause, (kind) => {
-      gone = kind === "gone";
-      return gone
+    const message = refusedAction(cause, (kind) =>
+      kind === "gone"
         ? t("failed.gone", { name: member.displayName })
-        : t("failed.forbidden");
-    });
+        : t("failed.forbidden"),
+    );
     if (message === null)
       return { kind: "failed", message: apiErrorMessage(cause, locale) };
-    if (gone) onGone(member.userId);
+    if (cause instanceof ApiError && cause.status === 404)
+      onGone(member.userId);
     notify({ kind: "error", title: message });
     refreshRoute();
     return { kind: "stale" };

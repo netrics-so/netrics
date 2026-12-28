@@ -34,12 +34,10 @@ export function SettingsView({
   ratesEnabled: boolean | null;
 }) {
   const t = useT("workspaceSettings");
+  const headerLine = useHeaderLine(workspace.name, role);
   return (
     <>
-      <PageHeader
-        title={t("title")}
-        description={useHeaderLine(workspace.name, role)}
-      />
+      <PageHeader title={t("title")} description={headerLine} />
       {/* Page caps its children at its own width; the column is narrower. */}
       <div className="min-w-0">
         <div className="flex max-w-180 min-w-0 flex-col gap-6">

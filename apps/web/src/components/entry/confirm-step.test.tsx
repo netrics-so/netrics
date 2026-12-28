@@ -208,13 +208,18 @@ describe("ConfirmStep", () => {
     expect(input.value).toBe("typed@example.org");
     expect(refresh).not.toHaveBeenCalled();
     expect(changeUnconfirmedEmail).toHaveBeenCalledOnce();
+  });
 
+  it("a resend refused because the session ended is the Banner; the page is not read again", async () => {
+    await open();
+    expect(document.querySelector('[data-testid="entry-banner"]')).toBeNull();
     resendConfirmation.mockRejectedValueOnce(new ApiError(401, "unauthorized"));
     await act(async () => button(authEn.confirmAddress.resend).click());
     await settle();
-    expect(
-      document.querySelector('[data-testid="entry-banner"]')?.textContent,
-    ).toBe(authEn.authErrors.sessionExpired);
+    expect(resendConfirmation).toHaveBeenCalledOnce();
+    const banner = document.querySelector('[data-testid="entry-banner"]');
+    expect(banner?.textContent).toBe(authEn.authErrors.sessionExpired);
+    expect(document.activeElement).toBe(banner);
     expect(refresh).not.toHaveBeenCalled();
   });
 
