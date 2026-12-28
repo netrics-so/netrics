@@ -4,8 +4,9 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
+  useReducer,
   useRef,
-  useState,
   useSyncExternalStore,
 } from "react";
 
@@ -52,12 +53,29 @@ function nextMode(shown: boolean | null): boolean {
 const noSubscribe = () => () => {};
 
 /**
+ * What the wait for a typing focus watches: the field's own top-level
+ * block (the layer it is in, portalled to the body) and the body's
+ * children (the layer leaving), not every change of the page.
+ */
+function watchField(field: Element, onChange: () => void): MutationObserver {
+  let root = field;
+  while (root.parentElement && root.parentElement !== document.body)
+    root = root.parentElement;
+  const observer = new MutationObserver(onChange);
+  observer.observe(root, { childList: true, subtree: true });
+  observer.observe(document.body, { childList: true });
+  return observer;
+}
+
+/**
  * The Studio's review mode, decided once (in `StudioEditor`, which
  * provides it): true, false, or null on the server and while hydrating
  * (both trees are in the page then and CSS picks). While `hold` (a dirty
  * guarded layer inside the tree shown: a flyout with typed work), the
  * mode shown stays, so that layer is never unmounted without its discard
- * question; the switch comes once it is clean or closed.
+ * question; the switch comes once it is clean or closed. The hold is read
+ * as it renders: a window change that comes in the same batch as a new
+ * hold (before the hold is committed) cannot switch past it.
  * When it lets go while a field that takes typing has the focus (the
  * layer is clean again because its text was cleared to retype it), the
  * switch waits until the focus leaves that field:
@@ -73,8 +91,16 @@ export function useReviewModeValue(hold = false): boolean | null {
     () => false,
     () => true,
   );
-  const [mode, setMode] = useState<boolean>(() => nextMode(null));
-  // The hold of the last commit (written in an effect, not in render).
+  // The mode shown. Each decision is made as the Studio renders, by this
+  // render's reducer: it reads the hold of this render, so a window change
+  // that comes with a new hold, before it is committed, keeps the mode.
+  const [mode, decide] = useReducer(
+    (shown: boolean) => (hold ? shown : nextMode(shown)),
+    null,
+    nextMode,
+  );
+  // The hold as the listeners read it: written as it commits, before any
+  // event can come after it.
   const held = useRef(hold);
   // Let go while someone types in a field: wait for the focus to leave.
   const waitFocus = useRef(false);
@@ -89,15 +115,15 @@ export function useReviewModeValue(hold = false): boolean | null {
   const recheck = useRef<() => void>(() => {});
   useEffect(() => {
     if (!canQuery()) return;
-    // Decided before the state update, whose updater stays pure (React
-    // may call it twice): the hold and the wait are read and ended here.
+    // The listeners' own check, before the decision: a hold they know of
+    // and the wait are read, and the wait ended, here.
     const update = () => {
       if (held.current) return;
       if (waitFocus.current) {
         if (isTypingFocus(document.activeElement)) return;
         stopWaiting();
       }
-      setMode((shown) => nextMode(shown));
+      decide();
     };
     recheck.current = update;
     const lists = [window.matchMedia(WIDE), window.matchMedia(TALL)];
@@ -122,27 +148,25 @@ export function useReviewModeValue(hold = false): boolean | null {
     };
   }, []);
   // Let go: the window decides again, once no field that takes typing has
-  // the focus.
-  useEffect(() => {
+  // the focus. In a layout effect, so the listeners read the new hold
+  // from the commit on.
+  useLayoutEffect(() => {
     const released = held.current && !hold;
     held.current = hold;
     // A wait belongs to the release that started it.
     stopWaiting();
     if (hold || !canQuery()) return;
     const field = document.activeElement;
-    if (released && isTypingFocus(field)) {
+    if (released && field && isTypingFocus(field)) {
       waitFocus.current = true;
-      if (typeof MutationObserver === "function") {
-        const observer = new MutationObserver(() => {
-          if (field!.isConnected && document.activeElement === field) return;
+      if (typeof MutationObserver === "function")
+        watch.current = watchField(field, () => {
+          if (field.isConnected && document.activeElement === field) return;
           recheck.current();
         });
-        observer.observe(document, { childList: true, subtree: true });
-        watch.current = observer;
-      }
       return;
     }
-    setMode((shown) => nextMode(shown));
+    decide();
   }, [hold]);
   return hydrating ? null : mode;
 }

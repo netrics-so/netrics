@@ -640,6 +640,9 @@ export function StageFrame(props: StageFrameProps): ReactElement {
                     sheet === "peek" ? labels.sheetExpand : labels.sheetCollapse
                   }
                   aria-controls={contentId}
+                  // Its name changes with the state; it says the state too,
+                  // as the handle above does.
+                  aria-expanded={sheet !== "peek"}
                   onClick={() => {
                     descending.current = false;
                     onSheetChange(sheet === "peek" ? "half" : "peek");

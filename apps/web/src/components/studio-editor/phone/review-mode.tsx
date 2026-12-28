@@ -383,7 +383,7 @@ export function ReviewMode({
   className?: string;
 }) {
   const t = useT("studio.review");
-  const { dispatch } = useStudio();
+  const { dispatch, session } = useStudio();
   const [sheet, setSheet] = useState<{ slideId: string | null; open: boolean }>(
     { slideId: null, open: false },
   );
@@ -402,17 +402,22 @@ export function ReviewMode({
           {t("note")}
         </InlineMessage>
         {banner}
-        {filterBar}
-        <FormatChoice />
-        <ReviewPreview />
-        <ReviewSlides
-          onEdit={(slideId, button) => {
-            opener.current = button;
-            // The slide edited is the one previewed (as the rail selects).
-            dispatch({ type: "selectSlide", slideId });
-            setSheet({ slideId, open: true });
-          }}
-        />
+        {/* While a save runs, what edits the draft is inert, as the
+            editor's rail, stage and inspector are (the bar and the
+            banner are not): nothing typed is dropped without a sign. */}
+        <div inert={session.saving} className="flex min-w-0 flex-col gap-4">
+          {filterBar}
+          <FormatChoice />
+          <ReviewPreview />
+          <ReviewSlides
+            onEdit={(slideId, button) => {
+              opener.current = button;
+              // The slide edited is the one previewed (as the rail selects).
+              dispatch({ type: "selectSlide", slideId });
+              setSheet({ slideId, open: true });
+            }}
+          />
+        </div>
       </div>
       <SlideSheet
         slideId={sheet.slideId}
