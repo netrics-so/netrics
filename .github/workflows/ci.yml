@@ -61,7 +61,10 @@ jobs:
       # On trial, not blocking (`continue-on-error`): a failure is a
       # warning annotation naming the journeys, and their report is
       # uploaded. It becomes blocking after 20 consecutive clean runs on
-      # pull requests against redesign/web-ui (#1260).
+      # pull requests against redesign/web-ui (#1260). The runner stops
+      # itself at 5 minutes (apps/web/scripts/trial.ts), inside the
+      # step's 6, so a stuck run still prints its result line, its
+      # annotation and its diagnostics instead of being killed silently.
       # The journeys' browser, in a step of its own (#1260): a slow
       # package mirror once used up the journeys' 6 minutes before they
       # started. Not blocking either; when it fails the journeys do not
@@ -119,7 +122,10 @@ jobs:
   # The build the journeys and the visual checks start from, made once per
   # commit (#1263): `pnpm build`'s output that their servers run (the API's
   # and the packages' `dist`, the web app's `.next` without its cache and
-  # its standalone copy), as one tar in an artifact named after the commit.
+  # its standalone copy), as one tar in an artifact named after the commit
+  # under test (`github.sha`: on a pull request, its merge commit, not the
+  # head of the branch). Kept three days, so "Re-run failed jobs" after a
+  # weekend still finds it.
   # The legs below download it instead of building; they still install
   # the dependencies (node_modules are links, not artifact material). A
   # tar keeps the hidden `.next` and the files' modes. One build serves
@@ -170,7 +176,7 @@ jobs:
           path: ${{ runner.temp }}/build-${{ github.sha }}.tar.gz
           archive: false
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
           # A re-run of this job replaces its own earlier upload.
           overwrite: true
 
@@ -251,6 +257,7 @@ jobs:
         run: |
           tar -xzf "$ARCHIVE"
           test -f apps/server/dist/index.js && test -f apps/web/.next/BUILD_ID
+          test -d packages/database/dist
       # `pnpm db:migrate` without its build: the packages come from the
       # build job.
       - name: Migrate the database
@@ -334,6 +341,7 @@ jobs:
         run: |
           tar -xzf "$ARCHIVE"
           test -f apps/server/dist/index.js && test -f apps/web/.next/BUILD_ID
+          test -d packages/database/dist
       # `pnpm db:migrate` without its build: the packages come from the
       # build job.
       - name: Migrate the database
@@ -366,7 +374,9 @@ jobs:
   # shard and the journeys with mail passed. Each result is tested: with
   # `if: always()`, a job that is only listed in `needs` would leave this
   # one green when it failed, and a failed or cancelled build leaves the
-  # legs skipped, which is not success either.
+  # legs skipped, which is not success either. Only `e2e` may be a
+  # required check, never a leg: on a failed build the legs never report
+  # under their own names, so a required leg would wait forever.
   e2e:
     needs: [build, e2e-shard, e2e-mail]
     if: ${{ always() && github.ref != 'refs/heads/redesign/web-ui' }}
@@ -481,6 +491,7 @@ jobs:
         run: |
           tar -xzf "$ARCHIVE"
           test -f apps/server/dist/index.js && test -f apps/web/.next/BUILD_ID
+          test -d packages/database/dist
       # `pnpm db:migrate` without its build: the packages come from the
       # build job.
       - name: Migrate the database
@@ -504,6 +515,8 @@ jobs:
 
   # The required check (CLAUDE.md, branch protection): the build and all
   # engines passed (a failed or cancelled build leaves the engines skipped).
+  # Only `visual` may be a required check, never a leg: on a failed build
+  # the legs never report under their own names.
   visual:
     needs: [build, visual-engine]
     if: ${{ always() && github.ref != 'refs/heads/redesign/web-ui' }}
@@ -594,6 +607,10 @@ jobs:
   # the tree netrics-tv itself would build, with git pathspecs (no file
   # name parsing). Anything other than a clean "no change" (a push, a
   # commit that is not a merge, a git error) answers run=true.
+  # A Swift test that reads a file outside these paths fails `check`
+  # (ci-workflow.test.ts, "netrics-tv's path filter"): add the path here
+  # in the same change. The same test fails a job that reads a pull
+  # request's base without deciding by the event (a push has no base).
   netrics-tv-changes:
     if: github.ref != 'refs/heads/redesign/web-ui'
     runs-on: ubuntu-26.04
@@ -724,7 +741,12 @@ jobs:
 
   # The supported self-hosted install must keep working end to end: build the
   # images from this commit, run install.sh, start deploy/compose, and complete
-  # first-run setup over HTTPS through Caddy.
+  # first-run setup over HTTPS through Caddy, in a browser on the web page
+  # (scripts/selfhost/setup-walk.ts, #1373).
+  # The setup token is a secret of the log: install.sh prints it, so its
+  # output goes to a file, the token is masked for the rest of the job
+  # (`::add-mask::`) before anything is shown, and the walk reads it from
+  # a file of the runner. No step echoes it or passes it as an argument.
   selfhost:
     if: github.ref != 'refs/heads/redesign/web-ui'
     runs-on: ubuntu-26.04
@@ -735,14 +757,42 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The walk's browser: Playwright from the lockfile, Chromium from the
+      # cache the journeys use.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-chromium
+      - run: pnpm exec playwright install --with-deps chromium
       - name: Build images
         run: |
           docker build -q -f apps/server/Dockerfile -t ghcr.io/netrics-so/server:ci .
           docker build -q -f apps/web/Dockerfile -t ghcr.io/netrics-so/web:ci .
       - name: Install and start
         working-directory: deploy/compose
+        env:
+          INSTALL_OUT: ${{ runner.temp }}/install.out
+          TOKEN_FILE: ${{ runner.temp }}/setup-token
         run: |
-          ./install.sh --domain localhost --version ci
+          set -euo pipefail
+          ./install.sh --domain localhost --version ci > "$INSTALL_OUT"
+          token=$(sed -n '/enter the setup token:/{n;s/^ *//;p;}' "$INSTALL_OUT")
+          [[ "$token" =~ ^[0-9a-f]{48}$ ]] || { echo "::error::install.sh printed no setup token"; exit 1; }
+          echo "::add-mask::$token"
+          test "$token" = "$(sed -n 's/^NETRICS_SETUP_TOKEN=//p' .env)" ||
+            { echo "::error::the setup token install.sh printed is not the one in .env"; exit 1; }
+          (umask 077 && printf '%s\n' "$token" > "$TOKEN_FILE")
+          # What install.sh said, without the token.
+          sed "s/$token/[setup token]/g" "$INSTALL_OUT"
           docker compose up -d
           for i in $(seq 1 60); do
             state=$(docker compose ps --format '{{.Service}}={{.Health}}' | tr '\n' ' ')
@@ -752,10 +802,12 @@ jobs:
           docker compose ps
       - name: Complete setup over HTTPS
         working-directory: deploy/compose
+        env:
+          TOKEN_FILE: ${{ runner.temp }}/setup-token
         run: |
           set -euo pipefail
           url=https://localhost
-          token=$(sed -n 's/^NETRICS_SETUP_TOKEN=//p' .env)
+          token=$(cat "$TOKEN_FILE")
           check() { test "$1" = "$2" || { echo "expected $2, got $1: $3"; exit 1; }; }
           check "$(curl -sk -o /dev/null -w '%{http_code}' $url/healthz)" 200 healthz
           check "$(curl -sk $url/v1/setup-status)" '{"setupRequired":true,"signup":"closed","emailConfirmation":"off","terms":null}' setup-status
@@ -770,9 +822,10 @@ jobs:
           check "$(header referrer-policy)" no-referrer setup-referrer-policy
           check "$(curl -sk -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -H "origin: $url" \
             -d '{"name":"x","email":"x@example.com","password":"password-12345"}' $url/api/auth/sign-up/email)" 403 closed-signup
-          check "$(curl -sk -c jar -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -H "origin: $url" \
-            -H "x-netrics-setup-token: $token" \
-            -d '{"name":"Owner","email":"owner@example.com","password":"password-12345"}' $url/api/auth/sign-up/email)" 200 setup
+          # First setup as a person does it: the link with the token, the
+          # form filled by keyboard, "Name your workspace", Back not to the
+          # link. The browser's session goes to `jar` for the steps below.
+          node ../../scripts/selfhost/setup-walk.ts "$url" "$TOKEN_FILE" jar
           # After setup the page offers no form: sign in, or on to / when
           # signed in.
           check "$(curl -sk -o /dev/null -w '%{http_code} %{redirect_url}' "$url/setup?token=$token")" "307 $url/login" setup-done

@@ -44,6 +44,8 @@ export default defineConfig({
       "apps/netrics-tv/scripts/*.test.ts",
       // The version a main build reports (#646).
       "scripts/release/*.test.ts",
+      // The self-host walk's parts (#1373).
+      "scripts/selfhost/*.test.ts",
       "packages/*/src/**/*.test.ts",
       // @netrics/ui components (ADR 0033).
       "packages/*/src/**/*.test.tsx",
