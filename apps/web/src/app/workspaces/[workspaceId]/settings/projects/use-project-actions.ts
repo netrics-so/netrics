@@ -20,6 +20,7 @@ import {
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import type { ProjectContents } from "@/lib/projects";
+import { refusedAction } from "@/lib/refused-action";
 
 /*
  * What the Projects page does to a project from its rows (spec
@@ -118,16 +119,13 @@ export function useProjectActions({
 
   /** A refusal, told; the list read again when the world changed. */
   function refused(cause: unknown, project: Project) {
-    if (cause instanceof ApiError && cause.status === 404) {
-      notify({
-        kind: "error",
-        title: t("failed.gone", { name: project.name }),
-      });
-      refreshRoute();
-      return;
-    }
-    if (cause instanceof ApiError && cause.status === 403) {
-      notify({ kind: "error", title: t("failed.forbidden") });
+    const message = refusedAction(cause, (kind) =>
+      kind === "gone"
+        ? t("failed.gone", { name: project.name })
+        : t("failed.forbidden"),
+    );
+    if (message) {
+      notify({ kind: "error", title: message });
       refreshRoute();
       return;
     }

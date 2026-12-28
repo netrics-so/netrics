@@ -232,8 +232,30 @@ describe("SettingsForm", () => {
   });
 
   it.each([
-    [new ApiError(403, "forbidden"), "Your role does not allow this action."],
-    [new ApiError(404, "workspace_not_found"), "That record no longer exists."],
+    [new ApiError(403, "forbidden"), commonEn.common.refused.roleChanged],
+    [
+      new ApiError(404, "workspace_not_found"),
+      commonEn.common.refused.workspaceGone,
+    ],
+  ])(
+    "a save refused because the page is older than the server says why at the top and reads the page again: %s",
+    async (cause, message) => {
+      updateWorkspace.mockRejectedValue(cause);
+      await mount();
+      await typeInto(byLabel(t.general.name), "Renamed");
+      expect(refresh).not.toHaveBeenCalled();
+      await click(save());
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      const failure = document.querySelector<HTMLElement>(
+        '[data-testid="form-failure"]',
+      )!;
+      expect(failure.getAttribute("role")).toBe("alert");
+      expect(failure.textContent).toContain(message);
+      expect(document.activeElement).toBe(failure);
+    },
+  );
+
+  it.each([
     [new ApiError(429, "too_many_requests"), t.tooMany],
     [new TypeError("Failed to fetch"), t.offline],
   ])(
@@ -455,6 +477,26 @@ describe("the delete question", () => {
     await settle(200);
     expect(deleteWorkspace).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [new ApiError(403, "forbidden"), commonEn.common.refused.roleChanged],
+    [
+      new ApiError(404, "workspace_not_found"),
+      commonEn.common.refused.workspaceGone,
+    ],
+  ])(
+    "a delete refused because the page is older than the server says why and reads the page again: %s",
+    async (cause, message) => {
+      deleteWorkspace.mockRejectedValue(cause);
+      await ask();
+      await typeInto(typeName(), "Acme");
+      await click(confirm());
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      const line = dangerCard().querySelector('[role="alert"]')!;
+      expect(line.textContent).toBe(message);
+      expect(notify).toHaveBeenCalledWith({ kind: "error", title: message });
+    },
+  );
 
   it.each([
     [new ApiError(409, "workspace_busy"), false],

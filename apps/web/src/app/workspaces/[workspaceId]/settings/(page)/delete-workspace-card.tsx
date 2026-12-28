@@ -16,6 +16,7 @@ import { homeHref } from "@/lib/entry-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { announceLeave } from "@/lib/leave-check";
 import { useNotify } from "@/lib/notify/notify-provider";
+import { refusedAction } from "@/lib/refused-action";
 
 import { DELETE_CARD_ID } from "./settings-draft";
 
@@ -109,20 +110,25 @@ export function DeleteWorkspaceCard({
       // A full load: nothing of the deleted workspace stays in the client.
       window.location.assign(homeHref());
     } catch (cause) {
+      const refused = refusedAction(cause, (kind) =>
+        kind === "gone"
+          ? common("refused.workspaceGone")
+          : common("refused.roleChanged"),
+      );
       const message =
-        cause instanceof ApiError
+        refused ??
+        (cause instanceof ApiError
           ? cause.status === 429
             ? settings("tooMany")
             : apiErrorMessage(cause, locale)
-          : t("offline");
+          : t("offline"));
       setError(message);
       notify({ kind: "error", title: message });
       if (
-        cause instanceof ApiError &&
-        (cause.status === 403 ||
-          cause.status === 404 ||
-          cause.code === "workspace_last" ||
-          cause.code === "workspace_name_mismatch")
+        refused ||
+        (cause instanceof ApiError &&
+          (cause.code === "workspace_last" ||
+            cause.code === "workspace_name_mismatch"))
       )
         refreshRoute();
     } finally {

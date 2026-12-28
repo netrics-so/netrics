@@ -227,6 +227,17 @@ describe("useInvite", () => {
     expect(hook.link).toBeNull();
   });
 
+  it("404 (the workspace gone meanwhile) is the form error in the shared words, and the list is read again", async () => {
+    await type("dana@example.org");
+    createInvitation.mockRejectedValueOnce(
+      new ApiError(404, "workspace_not_found"),
+    );
+    expect(await submit()).toBeNull();
+    expect(hook.error).toBe(commonEn.common.refused.workspaceGone);
+    expect(hook.emailError).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("429 and a dropped connection are the form error too", async () => {
     await type("sam@example.org");
     createInvitation.mockRejectedValueOnce(new ApiError(429, "rate_limited"));

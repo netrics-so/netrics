@@ -31,6 +31,23 @@ export const commonEn = {
     done: "Done",
     loading: "Loading…",
     retry: "Try again",
+    /**
+     * The header line of the Admin pages (Team, Projects, Settings): what
+     * the page holds ("3 members, 1 invitation open", the workspace's
+     * name), then the reader's role (components/page/header-line).
+     */
+    headerLine: "{subject}. Your role: {role}.",
+    /**
+     * A refused action's words where the area has none of its own
+     * (lib/refused-action): the role changed meanwhile, or the workspace
+     * is gone.
+     */
+    refused: {
+      roleChanged:
+        "Your role no longer allows this. The page is up to date again.",
+      workspaceGone:
+        "This workspace is no longer available to you. Switch to another workspace.",
+    },
     optional: "optional",
     none: "None",
     /** The show/hide toggle of a secret field (SecretInput); its state is pressed or not. */

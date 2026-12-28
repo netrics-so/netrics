@@ -34,6 +34,7 @@ import { teamHref } from "@/lib/admin-links";
 import { ApiError, apiErrorMessage, revokeInvitation } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
+import { refusedAction } from "@/lib/refused-action";
 
 import { InviteFlyout } from "./invite-flyout";
 
@@ -166,14 +167,14 @@ function useRevoke({
       notify({ kind: "success", title: i("done.revoked") });
       refreshRoute();
     } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 404) {
-        // Accepted, revoked or expired meanwhile.
-        notify({
-          kind: "error",
-          title: i("failed.gone", { email: invitation.email }),
-        });
-      } else if (cause instanceof ApiError && cause.status === 403) {
-        notify({ kind: "error", title: t("failed.forbidden") });
+      // 404: accepted, revoked or expired meanwhile; 403: a role changed.
+      const refused = refusedAction(cause, (kind) =>
+        kind === "gone"
+          ? i("failed.gone", { email: invitation.email })
+          : t("failed.forbidden"),
+      );
+      if (refused) {
+        notify({ kind: "error", title: refused });
       } else {
         notify({ kind: "error", title: apiErrorMessage(cause, locale) });
         if (cause instanceof ApiError) return;

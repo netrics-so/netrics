@@ -23,6 +23,7 @@ import { ApiError, apiErrorMessage, updateWorkspace } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
+import { refusedAction } from "@/lib/refused-action";
 
 import { DeleteWorkspaceCard } from "./delete-workspace-card";
 import {
@@ -173,7 +174,18 @@ export function SettingsForm({
             ? zodCode(cause)
             : null;
       const field = code ? settingsFieldOfError(code) : null;
-      if (field) {
+      // A role changed or the workspace gone meanwhile: said, and the page
+      // read again (a role that may no longer edit gets the read-only view).
+      const refused = refusedAction(cause, (kind) =>
+        kind === "gone"
+          ? common("refused.workspaceGone")
+          : common("refused.roleChanged"),
+      );
+      if (refused) {
+        setFailure(refused);
+        setAttempt((n) => n + 1);
+        refreshRoute();
+      } else if (field) {
         refuse(
           field,
           code === "time_zone_unknown"
