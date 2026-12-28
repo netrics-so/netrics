@@ -60,30 +60,23 @@ function ReviewBar({ chip }: { chip: UnsavedChip }) {
   const t = useT("studio.bar");
   const editor = useT("studio.editor");
   const common = useT("common");
-  const words = useT("studio.review");
   const { workspaceId, dashboardId, can } = useStudio();
   const model = useStudio();
-  const {
-    state,
-    draft,
-    session,
-    heading,
-    dispatch,
-    dirty,
-    setPlaying,
-    setAssigning,
-  } = model;
+  const { draft, session, heading, dispatch, dirty, setPlaying, setAssigning } =
+    model;
   const review = useReviewMode();
   const {
     chipText,
     saveReason,
+    undoReason,
+    redoReason,
+    playReason,
     showOnScreens,
     playable,
     canDiscard,
     discardReason,
     back,
   } = useBarState(chip);
-  const saving = session.saving;
   const name = draft.name.trim() || t("untitled");
   // The page's heading while review mode shows: Save's and Play's focus
   // return finds it (the editor's bar is not mounted then).
@@ -142,7 +135,7 @@ function ReviewBar({ chip }: { chip: UnsavedChip }) {
           <DropdownMenuItem
             icon="play"
             disabled={!playable}
-            disabledReason={words("noSlideToPlay")}
+            disabledReason={playReason ?? undefined}
             onClick={() => setPlaying(true)}
           >
             {editor("play")}
@@ -158,16 +151,16 @@ function ReviewBar({ chip }: { chip: UnsavedChip }) {
           <DropdownMenuSeparator />
           <DropdownMenuItem
             icon="undo"
-            disabled={state.past.length === 0 || saving}
-            disabledReason={saving ? common("saving") : words("nothingToUndo")}
+            disabled={undoReason !== null}
+            disabledReason={undoReason ?? undefined}
             onClick={() => dispatch({ type: "undo" })}
           >
             {editor("undo")}
           </DropdownMenuItem>
           <DropdownMenuItem
             icon="redo"
-            disabled={state.future.length === 0 || saving}
-            disabledReason={saving ? common("saving") : words("nothingToRedo")}
+            disabled={redoReason !== null}
+            disabledReason={redoReason ?? undefined}
             onClick={() => dispatch({ type: "redo" })}
           >
             {editor("redo")}

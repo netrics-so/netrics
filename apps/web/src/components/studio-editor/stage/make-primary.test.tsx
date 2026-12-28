@@ -88,7 +88,11 @@ const blockersList = () =>
       "To make 9:16 the primary format, every slide must fit on one page there with every widget shown.",
   ) ?? null;
 
-async function mount(blockers: Blockers, locale: "en" | "de" = "en") {
+async function mount(
+  blockers: Blockers,
+  locale: "en" | "de" = "en",
+  saveReason: string | null = null,
+) {
   const make = vi.fn();
   const moveOverflow = vi.fn();
   const showSlide = vi.fn();
@@ -99,7 +103,7 @@ async function mount(blockers: Blockers, locale: "en" | "de" = "en") {
         primaryFormat="16x9"
         document={document_}
         blockers={blockers}
-        disabled={false}
+        saveReason={saveReason}
         onMake={make}
       />
       <MakePrimaryBlockers
@@ -178,6 +182,18 @@ describe("MakePrimary", () => {
     );
     await click(move);
     expect(moveOverflow).toHaveBeenCalledTimes(1);
+  });
+
+  it("while a save cannot start (offline, a check running), disabled with Save's reason: it never asks (#1455)", async () => {
+    const offline = "You are offline. Your changes stay here until you save.";
+    const { make } = await mount([], "en", offline);
+    const button = buttonText("Make primary")!;
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(descriptions(button).join(" ")).toBe(offline);
+    await click(button);
+    await settle(20);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(make).not.toHaveBeenCalled();
   });
 
   it("hidden widgets only: no Move overflow", async () => {

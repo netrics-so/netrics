@@ -78,6 +78,8 @@ type Bar = {
   liveScreens?: string[] | null;
   /** The Studio's devices read failed (with devices:manage). */
   devicesFailed?: boolean;
+  /** The selected slide (null: none to play). */
+  slide?: { id: string } | null;
 };
 
 /** The bar in a frame, on contexts made for the case. */
@@ -92,6 +94,7 @@ async function mountBar({
   name = "Sales",
   liveScreens = null,
   devicesFailed = false,
+  slide = { id: ID(5) },
 }: Bar = {}) {
   const retryDevices = vi.fn();
   const studio = {
@@ -122,7 +125,7 @@ async function mountBar({
     dirty,
     setPlaying: vi.fn(),
     setAssigning: vi.fn(),
-    slide: { id: ID(5) },
+    slide,
     railCollapsed: false,
     setRailCollapsed: vi.fn(),
     inspectorCollapsed: false,
@@ -203,21 +206,57 @@ describe("the Studio's bar", () => {
     expect(model.session.save).toHaveBeenCalledOnce();
   });
 
-  it("Undo and Redo disabled without a reason when the history is empty", async () => {
+  it("Undo and Redo disabled with a reason when the history is empty (#1455)", async () => {
     await mountBar();
-    for (const name of ["Undo", "Redo"]) {
+    for (const [name, why] of [
+      ["Undo", "Nothing to undo."],
+      ["Redo", "Nothing to redo."],
+    ] as const) {
       const control = button(name);
-      expect(control.hasAttribute("disabled")).toBe(true);
-      expect(control.getAttribute("aria-describedby")).toBeNull();
+      // Still reachable and described, as every disabled control with a
+      // reason is (the package's disabledReason).
+      expect(control.getAttribute("aria-disabled")).toBe("true");
+      expect(reason(control)).toBe(why);
     }
     await unmount!();
-    await mountBar({ past: 1, future: 1, dirty: true, chip: "unsaved" });
-    expect(button("Undo").hasAttribute("disabled")).toBe(false);
-    expect(button("Redo").hasAttribute("disabled")).toBe(false);
+    const model = await mountBar({
+      past: 1,
+      future: 1,
+      dirty: true,
+      chip: "unsaved",
+    });
+    for (const name of ["Undo", "Redo"]) {
+      expect(button(name).hasAttribute("aria-disabled")).toBe(false);
+      expect(button(name).hasAttribute("disabled")).toBe(false);
+    }
+    await act(async () => button("Undo").click());
+    expect(model.dispatch).toHaveBeenCalledWith({ type: "undo" });
     await unmount!();
     // While saving: disabled with the reason.
     await mountBar({ past: 1, saving: true, chip: "saving" });
     expect(reason(button("Undo"))).toBe("Saving…");
+  });
+
+  it("Play is disabled with its reason while there is no slide to play (#1455)", async () => {
+    const model = await mountBar({ slide: null });
+    const play = [...bar().querySelectorAll<HTMLElement>("button")].filter(
+      (entry) =>
+        entry.getAttribute("aria-label") === "Play" ||
+        entry.textContent?.trim() === "Play",
+    );
+    // The worded button and the icon one (by the bar's width).
+    expect(play).toHaveLength(2);
+    for (const control of play) {
+      expect(control.getAttribute("aria-disabled")).toBe("true");
+      expect(reason(control)).toBe("There is no slide to play.");
+      await act(async () => control.click());
+    }
+    expect(model.setPlaying).not.toHaveBeenCalled();
+    await unmount!();
+    // A slide: Play plays.
+    const playing = await mountBar();
+    await act(async () => button("Play").click());
+    expect(playing.setPlaying).toHaveBeenCalledWith(true);
   });
 
   it("the name is the h1 inside the package's Truncate", async () => {

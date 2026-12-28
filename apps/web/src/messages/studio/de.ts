@@ -613,6 +613,9 @@ export const studioDe: Catalog<typeof studioEn> = {
       more: "Mehr",
       discard: "Änderungen verwerfen",
       nothingToDiscard: "Keine Änderungen zum Verwerfen.",
+      nothingToUndo: "Nichts rückgängig zu machen.",
+      nothingToRedo: "Nichts zu wiederholen.",
+      noSlideToPlay: "Es gibt keine Folie zum Abspielen.",
       shortcuts: "Tastenkürzel",
       openPage: "Dashboard-Seite öffnen",
       templateUpdate: "Vorlagen-Update prüfen",
@@ -643,6 +646,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       unreachableText:
         "Es wurde nichts gespeichert. Deine Änderungen sind noch da.",
       tryAgain: "Erneut versuchen",
+      dismiss: "Schließen",
       listsTitle: "Einige Daten konnten nicht aufgelistet werden",
       listsText:
         "Felder, die ein Modell oder eine Tabelle wählen, sind vielleicht leer.",
@@ -1138,9 +1142,6 @@ export const studioDe: Catalog<typeof studioEn> = {
       noWidgets: "Diese Folie hat keine Widgets.",
       noFilters:
         "Geteilte Filter richtest du auf einem größeren Bildschirm ein.",
-      nothingToUndo: "Nichts rückgängig zu machen.",
-      nothingToRedo: "Nichts zu wiederholen.",
-      noSlideToPlay: "Es gibt keine Folie zum Abspielen.",
       heldWidget:
         "{label} von „{widget}“ ist nicht fertig. Du kannst es auf einem größeren Bildschirm fertigstellen.",
       heldFormula:
