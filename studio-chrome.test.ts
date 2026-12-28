@@ -656,10 +656,11 @@ function handBuiltLiveLines(file: string, text: string): string[] {
 
 /**
  * The raw 13 px and 11 px type a file names in its strings and templates
- * (`text-[13px]`, `max-phone:text-[11px]`): the sizes the Studio styled
- * its lines and chrome with by hand. A line is an InlineMessage (12 px);
- * other text takes a step of the package's type scale (`text-xs`,
- * `text-sm`, `text-2xs`) or the package part that sets it.
+ * (`text-[13px]`, `max-phone:text-[11px]`, `text-[13px]/5`, `text-[11px]!`):
+ * the sizes the Studio styled its lines and chrome with by hand. A line
+ * is an InlineMessage (12 px); other text takes a step of the package's
+ * type scale (`text-xs`, `text-sm`, `text-2xs`) or the package part that
+ * sets it.
  */
 function rawSmallType(file: string, text: string): string[] {
   const found: string[] = [];
@@ -671,7 +672,7 @@ function rawSmallType(file: string, text: string): string[] {
       ts.isTemplateTail(node)
     )
       for (const match of node.text.matchAll(
-        /(?:^|[\s:])(text-\[1[13]px\])(?=\s|$)/g,
+        /(?:^|[\s:])!?(text-\[1[13]px\])(?=[\s/!]|$)/g,
       ))
         found.push(match[1]!);
     ts.forEachChild(node, visit);
@@ -744,10 +745,20 @@ describe("the Studio's lines and chrome are the package's", () => {
           "const b = cn(TILE, `h-auto ${x} max-phone:text-[11px]`);",
           'const c = { className: "text-[11px] leading-4" };',
           'const d = <p className="text-xs text-2xs text-[12px] text-[130px]" />;',
+          // With a line height, and important (Tailwind v4's suffix and
+          // its old prefix).
+          'const f = <p className="text-[13px]/5 text-[11px]! !text-[13px]" />;',
           "const e = <p>Use text-[13px] here</p>;",
         ].join("\n"),
       ),
-    ).toEqual(["text-[13px]", "text-[11px]", "text-[11px]"]);
+    ).toEqual([
+      "text-[13px]",
+      "text-[11px]",
+      "text-[11px]",
+      "text-[13px]",
+      "text-[11px]",
+      "text-[13px]",
+    ]);
   });
 
   it("iconButtonClasses is used only inside the package", () => {

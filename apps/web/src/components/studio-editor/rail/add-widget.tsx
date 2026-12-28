@@ -222,7 +222,7 @@ export function AddWidget(
           <PopoverContent side="right" align="end" aria-label={t("group")}>
             <div className="flex flex-col gap-px">
               {choices.map((choice) => (
-                <ListRow
+                <AddMenuRow
                   key={choice.type}
                   choice={choice}
                   label={label(choice.type)}
@@ -242,7 +242,7 @@ export function AddWidget(
 }
 
 /** A row of the popover's list: icon, name, the reason under a blocked one. */
-function ListRow({
+function AddMenuRow({
   choice,
   label,
   name,
