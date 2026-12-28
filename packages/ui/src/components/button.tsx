@@ -27,6 +27,29 @@ type ChildProps = Record<string, unknown> & {
 };
 
 /**
+ * A button's own attributes and the focus order: not for the inert span
+ * of a disabled or loading `asChild` (it takes the focus only to read a
+ * reason).
+ */
+const BUTTON_ONLY = [
+  "type",
+  "form",
+  "formAction",
+  "formEncType",
+  "formMethod",
+  "formNoValidate",
+  "formTarget",
+  "name",
+  "value",
+  "tabIndex",
+  "autoFocus",
+  "popoverTarget",
+  "popoverTargetAction",
+  "command",
+  "commandfor",
+];
+
+/**
  * The child's props over the button's, as a slot does: the child wins,
  * except that event handlers both define run both (the child's first) and
  * undefined never overwrites a value.
@@ -266,11 +289,20 @@ export function Button({
       // href to follow, no handler to run and nothing in the tab order,
       // whatever the child type would do on its own. In its place, a
       // span that looks the same and tells assistive technology it is a
-      // disabled link. The Button's own non-handler attributes carry
-      // over; of the child, its classes, text and name.
+      // disabled link. The Button's own attributes carry over but its
+      // handlers and what only a button or a focusable element reads
+      // (type, form, name, value, tabIndex, …); of the child, its
+      // classes, text, name, data attributes and ref. A link's target
+      // and rel mean nothing on a span that opens nothing.
       const inert = withoutHandlers(props);
-      for (const key of ["aria-label", "title", "id"])
-        if (element.props[key] !== undefined) inert[key] = element.props[key];
+      for (const key of BUTTON_ONLY) delete inert[key];
+      for (const [key, value] of Object.entries(element.props))
+        if (
+          value !== undefined &&
+          (key.startsWith("data-") ||
+            ["aria-label", "title", "id", "ref"].includes(key))
+        )
+          inert[key] = value;
       const span = (
         <span
           {...inert}

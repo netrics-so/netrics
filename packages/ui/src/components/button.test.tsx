@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ReactNode } from "react";
+import { createRef, type ReactNode, type Ref } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -208,6 +208,58 @@ describe("Button", () => {
         </Button>,
       ),
     ).toContain('aria-busy="true"');
+  });
+
+  it("gives the inert span no button attributes, and the child's data attributes and ref", async () => {
+    const ref = createRef<HTMLElement>();
+    for (const state of [{ disabled: true }, { loading: true }]) {
+      const html = render(
+        <Button
+          asChild
+          {...state}
+          type="submit"
+          form="settings"
+          name="go"
+          value="1"
+          tabIndex={0}
+          formAction="/x"
+        >
+          <a
+            href="/guide"
+            target="_blank"
+            rel="noreferrer"
+            data-testid="guide"
+            data-kind="docs"
+          >
+            Guide
+          </a>
+        </Button>,
+      );
+      const span = html.match(/^<span [^>]*>/)![0];
+      for (const name of [
+        "type",
+        "form",
+        "name",
+        "value",
+        "tabindex",
+        "formaction",
+        // A span opens nothing: a link's target and rel mean nothing on it.
+        "target",
+        "rel",
+      ])
+        expect(span, name).not.toMatch(new RegExp(`\\s${name}=`));
+      expect(span).toContain('data-testid="guide"');
+      expect(span).toContain('data-kind="docs"');
+    }
+    // The child's ref reaches the element that stands for it.
+    const { container } = await mount(
+      <Button asChild disabled>
+        <a href="/guide" ref={ref as Ref<HTMLAnchorElement>}>
+          Guide
+        </a>
+      </Button>,
+    );
+    expect(ref.current).toBe(container.querySelector('[role="link"]'));
   });
 
   it("never renders a component child that needs an href, when disabled or loading", () => {

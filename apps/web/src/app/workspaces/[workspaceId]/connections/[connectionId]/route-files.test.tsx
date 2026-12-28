@@ -34,9 +34,12 @@ function parse(html: string) {
 describe("the connection route's states", () => {
   it("loading: says what loads, in the page's shape: header, tabs, the four tiles", async () => {
     const box = parse(renderI18n(await ConnectionLoading()));
-    expect(box.querySelector('[role="status"]')?.textContent).toBe(
+    // The Spinner's words come once it is on the page (spinner.tsx).
+    const { unmount } = await mountI18n(await ConnectionLoading());
+    expect(document.querySelector('[role="status"]')?.textContent).toBe(
       page.loading,
     );
+    await unmount();
     expect(box.querySelector('[aria-busy="true"]')).not.toBeNull();
     const tiles = box.querySelector('[data-slot="stat-tile-group"]');
     expect(tiles?.getAttribute("aria-label")).toBe(page.tilesLabel);
