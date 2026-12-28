@@ -23,7 +23,13 @@ import { useLocale, useT } from "@/lib/i18n/client";
  * - A complete code is looked up once (a miss counts as a failed
  *   approval on the server), again only when the code changes, to
  *   suggest a name by the platform its device reported. The suggestion
- *   fills a Name nobody typed in and never overwrites a typed one. A
+ *   fills a Name nobody typed in, and only while the person is not in
+ *   it: an answer that comes while the Name has the focus shows only as
+ *   its placeholder and fills it as the focus leaves, if still untouched
+ *   (filled under the caret, the person's typing went after it: "Apple
+ *   TVLobby TV", #1392). Once the person has edited the Name, nothing
+ *   is written into it any more; Pair screen still falls back to the
+ *   suggestion for a Name left empty. A
  *   code the server does not know (wrong, expired or used: it answers
  *   the same for all three) is the Code field's error at once.
  * - A code the server already called unknown (at the lookup or a Pair
@@ -67,6 +73,8 @@ export type Pairing = {
   setDashboardId(id: string | null): void;
   name: string;
   setName(text: string): void;
+  /** The Name field took or lost the focus (the form's onFocus, onBlur). */
+  setNameFocused(focused: boolean): void;
   /** By the platform the complete code's device reported; null before. */
   suggestedName: string | null;
   dirty: boolean;
@@ -109,6 +117,10 @@ export function usePairing(input: {
   const [paired, setPaired] = useState(false);
 
   const complete = completePairingCode(code);
+  // The person edited the Name (never written into after that), and
+  // whether it has the focus now (written into only once it leaves).
+  const nameEdited = useRef(false);
+  const nameFocused = useRef(false);
   // The newest values for answers that arrive later.
   const latest = useRef({ complete, name, autoName });
   latest.current = { complete, name, autoName };
@@ -134,8 +146,13 @@ export function usePairing(input: {
         if (latest.current.complete !== asked) return;
         const suggestion = platformName(pairing.platform);
         setSuggestedName(suggestion);
-        // Untouched: the Name is what the form put there (or empty).
-        if (latest.current.name === latest.current.autoName) {
+        // Untouched: the Name is what the form put there (or empty),
+        // and the person is not in it.
+        if (
+          !nameEdited.current &&
+          !nameFocused.current &&
+          latest.current.name === latest.current.autoName
+        ) {
           setNameState(suggestion);
           setAutoName(suggestion);
         }
@@ -172,9 +189,27 @@ export function usePairing(input: {
     setError(null);
   }, []);
   const setName = useCallback((text: string) => {
+    nameEdited.current = true;
     setNameState(text);
     setNameError(null);
     setError(null);
+  }, []);
+
+  // Leaving an untouched Name: the suggestion that came meanwhile.
+  const pending = useRef(suggestedName);
+  pending.current = suggestedName;
+  const setNameFocused = useCallback((focused: boolean) => {
+    nameFocused.current = focused;
+    const suggestion = pending.current;
+    if (
+      focused ||
+      nameEdited.current ||
+      suggestion === null ||
+      latest.current.name !== latest.current.autoName
+    )
+      return;
+    setNameState(suggestion);
+    setAutoName(suggestion);
   }, []);
 
   const inFlight =
@@ -262,6 +297,7 @@ export function usePairing(input: {
     setDashboardId,
     name,
     setName,
+    setNameFocused,
     suggestedName,
     dirty,
     submitting,

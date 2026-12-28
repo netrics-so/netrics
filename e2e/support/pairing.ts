@@ -170,6 +170,13 @@ export function pairingLabels(locale: Locale) {
     .pairing as typeof workspaceEn.devices.pairing;
 }
 
+/** The name the form suggests for a device of `platform` (its catalog). */
+export function platformName(locale: Locale, platform: "tvos" | "web") {
+  return (locale === "de" ? workspaceDe : workspaceEn).devices.platforms[
+    platform
+  ];
+}
+
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
@@ -190,17 +197,8 @@ async function fillPairing(
       scope.getByRole("combobox", { name: t.show, exact: true }),
       options.dashboardName ?? t.noDashboard,
     );
-  if (options.name !== undefined) {
-    // The form looks a complete code up and puts the platform's name
-    // ("Apple TV") into a Name nobody typed in, and shows it as the
-    // field's placeholder. Typed before that answer, a suggestion that
-    // lands while the fill runs (the field selected, the text not yet
-    // inserted) stays in front of it: "Apple TVLobby TV" (#1392). So the
-    // name is typed once the suggestion is in, as a person sees it.
-    const name = scope.getByLabel(t.name, { exact: true });
-    await expect(name).toHaveAttribute("placeholder", /\S/);
-    await name.fill(options.name);
-  }
+  if (options.name !== undefined)
+    await scope.getByLabel(t.name, { exact: true }).fill(options.name);
 }
 
 /**

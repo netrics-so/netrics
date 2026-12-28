@@ -31,6 +31,7 @@ import {
   pairInWorkspace,
   pairingLabels,
   pendingPairing,
+  platformName,
 } from "./support/pairing.ts";
 import { gotoReady } from "./support/ready.ts";
 import { inviteMember } from "./support/team.ts";
@@ -405,74 +406,62 @@ test("a source, a dashboard and a paired kiosk (the pairing helper) turn all thr
   await expect(card(page, locale)).toHaveCount(0);
 });
 
-// The pairing step above failed now and then in CI with the new screen's
-// row named "Apple TVLobby TV": the form looks the code up and puts the
-// platform's name ("Apple TV") into a Name nobody typed in. When that
-// answer landed while the helper's fill was under way (after it had
-// selected the empty field, before it inserted the text), the suggestion
-// filled the field and "Lobby TV" was typed after it. Forced here: the
-// server's answer for the code (asked beforehand) reaches the form only
-// once the Name field takes the focus, or after 2 s (a slow lookup), so
-// it lands exactly as a helper that does not wait for it starts typing.
-test("the pairing helper names the screen as asked when the code's suggestion lands as the Name is typed into", async ({
+// The pairing step above failed now and then in CI with the new screen
+// named "Apple TVLobby TV" (#1392): the form looks the code up and puts
+// the platform's name into an untouched Name, and an answer that came
+// while the person was already in the field went under the caret, so
+// the typed name followed it. Forced here as a person meets it: the
+// lookup's answer is held until the Name has the focus, then the name is
+// typed. The suggestion shows as the placeholder and the name is exactly
+// what was typed.
+test("a name typed after the code's suggestion arrives in the focused Name is exactly the typed name", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
+  const t = pairingLabels(locale);
   const account = newAccount(locale);
   const { workspaceId } = await createAccount(page, locale, account, {
     workspace: "Lookup",
   });
   await signInThroughPage(page, locale, account);
   const pending = await pendingPairing(page);
-  // The server's own answer for this code, given to the form when forced.
-  const lookedUp = await page.request.post("/v1/device-pairings/lookup", {
-    headers: { origin: ORIGIN },
-    data: { code: pending.code },
+  let release: () => void = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
   });
-  expect(lookedUp.status(), await lookedUp.text()).toBe(200);
-  const answer: unknown = await lookedUp.json();
-  await page.addInitScript(
-    ({ nameLabel, answer }) => {
-      const isName = (target: EventTarget | null) =>
-        target instanceof HTMLInputElement &&
-        [...(target.labels ?? [])].some(
-          (label) => label.textContent?.trim() === nameLabel,
-        );
-      // A fill selects the field's text and focuses it, then inserts the
-      // new text: the answer is given between the two.
-      const waiting: (() => void)[] = [];
-      document.addEventListener("focusin", (event) => {
-        if (isName(event.target)) waiting.splice(0).forEach((go) => go());
-      });
-      const original = window.fetch.bind(window);
-      window.fetch = (input, init) => {
-        const url = input instanceof Request ? input.url : String(input);
-        if (!url.endsWith("/v1/device-pairings/lookup"))
-          return original(input, init);
-        return new Promise<Response>((resolve) => {
-          const give = () => {
-            clearTimeout(timer);
-            const response = new Response(JSON.stringify(answer), {
-              headers: { "content-type": "application/json" },
-            });
-            // Read at once: the suggestion is set before the next task.
-            response.json = () => Promise.resolve(answer);
-            resolve(response);
-          };
-          const timer = setTimeout(give, 2_000);
-          waiting.push(give);
-        });
-      };
-    },
-    { nameLabel: pairingLabels(locale).name, answer },
-  );
+  await page.route("**/v1/device-pairings/lookup", async (route) => {
+    await released;
+    await route.continue();
+  });
   try {
-    await pairInWorkspace(page, locale, {
-      workspaceId: workspaceId!,
-      code: pending.code,
-      name: "Lobby TV",
-    });
+    await page.goto(`/workspaces/${workspaceId}/screens?pair=1`);
+    const flyout = page.getByRole("dialog", { name: t.flyoutTitle });
+    const code = flyout.getByLabel(t.code, { exact: true });
+    await hydrated(code);
+    const asked = page.waitForRequest("**/v1/device-pairings/lookup");
+    await code.fill(pending.code);
+    await asked;
+    const name = flyout.getByLabel(t.name, { exact: true });
+    await name.click();
+    await expect(name).toBeFocused();
+    release();
+    await expect(name).toHaveAttribute(
+      "placeholder",
+      platformName(locale, "tvos"),
+    );
+    await page.keyboard.type("Lobby TV");
+    await expect(name).toHaveValue("Lobby TV");
+    await flyout.getByRole("button", { name: t.pair, exact: true }).click();
+    await expect(flyout).toHaveCount(0);
+    const screens = (locale === "de" ? screensDe : screensEn)
+      .screens as typeof screensEn.screens;
+    await expect(
+      page
+        .getByRole("table", { name: screens.tableLabel })
+        .getByRole("link", { name: "Lobby TV", exact: true }),
+    ).toBeVisible();
   } finally {
+    release();
     await pending.release();
   }
 });
