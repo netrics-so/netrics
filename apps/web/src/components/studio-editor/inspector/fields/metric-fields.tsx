@@ -9,7 +9,7 @@ import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
 import { DEFAULT_RESOURCE_NOUN, RESOURCE_DIMENSION } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
-import type { WidgetPatch } from "@/lib/studio-document";
+import { typedStep, type WidgetPatch } from "@/lib/studio-document";
 import {
   dimensionLabel,
   groupByOptions,
@@ -137,8 +137,8 @@ export function MetricGrouping({
           step={1}
           text={number.text}
           onTextChange={number.onTextChange}
-          onValueChange={(next) => {
-            if (next !== null) updateOptions({ limit: next }, "typing");
+          onValueChange={(next, how) => {
+            if (next !== null) updateOptions({ limit: next }, typedStep(how));
           }}
           labels={{ increment: t("increase"), decrement: t("decrease") }}
         />

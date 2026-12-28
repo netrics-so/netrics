@@ -26,7 +26,7 @@ import {
 
 import { useDashboardData } from "@/components/studio/dashboard-data-provider";
 import { useT } from "@/lib/i18n/client";
-import type { EditStep } from "@/lib/studio-document";
+import { typedStep, type EditStep } from "@/lib/studio-document";
 import {
   stateBindingFor,
   stateFieldChoices,
@@ -355,9 +355,9 @@ export function StateStyleFields({
             step={1}
             text={limit.text}
             onTextChange={limit.onTextChange}
-            onValueChange={(next) => {
+            onValueChange={(next, how) => {
               if (next !== null && next !== widget.options.limit)
-                options({ limit: next }, "typing");
+                options({ limit: next }, typedStep(how));
             }}
             labels={{ increment: own("increase"), decrement: own("decrease") }}
           />

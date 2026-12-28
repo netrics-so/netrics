@@ -25,8 +25,8 @@ import {
 } from "./test-studio";
 
 /*
- * The widget's Layout tab (spec "Layout tab"; web UI redesign, stage 5,
- * Task 13): each number one `placeWidget`, refused in the field when it
+ * The widget's Layout tab (spec "Layout tab"): each number one
+ * `placeWidget`, refused in the field when it
  * would overlap, and the fit check as a line with its icon.
  */
 
@@ -178,7 +178,7 @@ describe("the Layout tab", () => {
     );
   });
 
-  it('"Hide in this format" is a removal: one setWidgetHidden and the notice with Undo (fix round 1)', async () => {
+  it('"Hide in this format" is a removal: one setWidgetHidden and the notice with Undo ', async () => {
     const widget = textWidget(11);
     const custom = toSlideLayout(
       "9x16",
@@ -211,7 +211,7 @@ describe("the Layout tab", () => {
     expect(notices).toEqual([t.widgetHidden.replace("{ratio}", "9:16")]);
   });
 
-  it('"Looks good" goes once pressed: the focus moves to "Hide in this format" (final review B-I4)', async () => {
+  it('"Looks good" goes once pressed: the focus moves to "Hide in this format"', async () => {
     const widget = textWidget(11);
     const auto = autoAsCustom({ widgets: [widget] }, "16x9", "9x16");
     const custom = toSlideLayout("9x16", {

@@ -29,8 +29,8 @@ import {
 import { choose } from "@/test/interact";
 
 /*
- * A countdown's fields (spec "Per type"; web UI redesign, stage 5, Task
- * 17), in the real Studio, by role and name: Date and Time, a moment that
+ * A countdown's fields (spec "Per type"), in the real Studio, by role
+ * and name: Date and Time, a moment that
  * is not one yet held as unfinished, the Time zone, and its Style.
  */
 

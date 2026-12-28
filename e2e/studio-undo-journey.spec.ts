@@ -188,7 +188,15 @@ test("one Cmd/Ctrl+Z takes back the View switch only", async ({
         ...exact,
       }),
     ).toBeChecked();
-  // Five steps are left: each measure and grouping is one.
+  // A second Undo takes back the last grouping only: Region.
+  const box = (name: string) =>
+    measureGrouping(page, groupBy).getByRole("checkbox", { name, ...exact });
+  await box("Store").focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(box("Region")).not.toBeChecked();
+  await expect(box("Store")).toBeChecked();
+  await expect(measures).toHaveText(chosen(3));
+  // Three steps are left: each measure picked and Store.
   await expect(
     studioBar(page).getByRole("button", { name: studio.editor.undo, ...exact }),
   ).toBeEnabled();

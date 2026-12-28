@@ -23,8 +23,8 @@ import {
 } from "./test-studio";
 
 /*
- * The Slide tab (spec "The slide inspector", "Slide tab"; web UI
- * redesign, stage 5, Task 13), in the real Studio with nothing selected:
+ * The Slide tab (spec "The slide inspector", "Slide tab"), in the real
+ * Studio with nothing selected:
  * the duration's limits and default, the background's dim, the logo's two
  * kinds and the scope per shared filter, its values read at the versions
  * the draft pins.
@@ -283,5 +283,28 @@ describe("one Undo per action in the Slide tab (#1466)", () => {
       ),
     );
     expect(await undoAll()).toBe(7);
+  });
+});
+
+describe("the Slide tab's background chosen (#1466)", () => {
+  it("a background image chosen and the slide's logo chosen are two steps", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2) }]),
+      testLoad({ images: [PHOTO] }),
+    ));
+    const choose = async (label: string) => {
+      await click(
+        byRole("button", images.change, byRole("group", label, inspector())),
+      );
+      await click(
+        byRole("button", "Office.jpg", byRole("dialog", images.chooseTitle)),
+      );
+    };
+    await choose(t.background);
+    expect(byRole("group", t.background, inspector()).textContent).toContain(
+      "Office.jpg",
+    );
+    await choose(t.logo);
+    expect(await undoAll()).toBe(2);
   });
 });

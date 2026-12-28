@@ -26,6 +26,7 @@ import { themesHref } from "@/lib/build-links";
 import { webTranslator, type WebTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { projectChoices } from "@/lib/project-scope";
+import { typedStep } from "@/lib/studio-document";
 import { builtinThemeName } from "@/lib/theme-name";
 
 import { useStudio } from "../context/studio-context";
@@ -305,7 +306,10 @@ export function DashboardTab(): ReactElement {
                   : hint.level === "warn"
                     ? { warning: hint.text }
                     : { description: hint.text })}
+              // A typed hex, and the picker's colours while it is open,
+              // join; closing the picker on a colour ends that pick.
               onValueChange={(accentColor) => type({ accentColor })}
+              onPickCommitted={() => dispatch({ type: "endTyping" })}
               onTextChange={accent.onTextChange}
             />
           </div>
@@ -365,9 +369,15 @@ export function DashboardTab(): ReactElement {
               if (read.ok && read.value !== null && parsed === null)
                 type({ defaultSlideSeconds: read.value });
             }}
-            onValueChange={(seconds) => {
+            onValueChange={(seconds, how) => {
               // Emptied: held as unfinished above; the draft keeps its own.
-              if (seconds !== null) type({ defaultSlideSeconds: seconds });
+              // Typed digits join; each step (the arrows, +, −) is its own.
+              if (seconds !== null)
+                dispatch({
+                  type: "updateSettings",
+                  patch: { defaultSlideSeconds: seconds },
+                  ...(typedStep(how) ? { step: "typing" as const } : {}),
+                });
             }}
             labels={{
               increment: inspector("increase"),

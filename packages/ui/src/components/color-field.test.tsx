@@ -58,10 +58,17 @@ async function blur(input: HTMLInputElement) {
 type Props = Partial<Omit<ColorFieldProps, "text" | "onTextChange">> & {
   onTextChange?: ColorFieldTextChange;
   onChange?: (value: string) => void;
+  /** Hears where each colour came from. */
+  onHow?: (how: string) => void;
 };
 
 /** A ColorField whose value lives in state, as a page keeps it. */
-function Controlled({ onChange, value: initial = "#336699", ...rest }: Props) {
+function Controlled({
+  onChange,
+  onHow,
+  value: initial = "#336699",
+  ...rest
+}: Props) {
   const [value, setValue] = useState(initial);
   return (
     <ColorField
@@ -70,9 +77,10 @@ function Controlled({ onChange, value: initial = "#336699", ...rest }: Props) {
       invalidLabel="Enter a colour as #rrggbb."
       {...rest}
       value={value}
-      onValueChange={(next) => {
+      onValueChange={(next, how) => {
         setValue(next);
         onChange?.(next);
+        onHow?.(how);
       }}
     />
   );
@@ -185,6 +193,33 @@ describe("ColorField", () => {
     await setValue(picker()!, "#00ff00");
     expect(onChange).toHaveBeenCalledWith("#00ff00");
     expect(text().value).toBe("#00ff00");
+  });
+
+  it("says whether a colour was typed or picked, and when the picker closed on one", async () => {
+    const onChange = vi.fn();
+    const onHow = vi.fn();
+    const onPickCommitted = vi.fn();
+    await mount(
+      <Controlled
+        onChange={onChange}
+        onHow={onHow}
+        onPickCommitted={onPickCommitted}
+      />,
+    );
+    await setValue(text(), "#123456");
+    await setValue(picker()!, "#00ff00");
+    await setValue(picker()!, "#00ee00");
+    expect(onChange.mock.calls.flat()).toEqual([
+      "#123456",
+      "#00ff00",
+      "#00ee00",
+    ]);
+    expect(onHow.mock.calls.flat()).toEqual(["typed", "picked", "picked"]);
+    expect(onPickCommitted).not.toHaveBeenCalled();
+    await act(async () => {
+      picker()!.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(onPickCommitted).toHaveBeenCalledTimes(1);
   });
 
   it("the swatch and the input share one label and one message", async () => {

@@ -11,6 +11,7 @@ import {
   type StudioState,
 } from "@/lib/studio-document";
 import type { Locale } from "@netrics/domain";
+import { isAnyLayerOpen } from "@netrics/ui/lib/layer-stack";
 
 import { StudioEditor } from "../studio-editor";
 import { type StudioLoad } from "../context/studio-load";
@@ -352,4 +353,34 @@ export async function mountDraft(
     },
     unmount: mounted.unmount,
   };
+}
+
+/**
+ * Opens a list (a Select or Combobox) and chooses its option named
+ * `name` (a string matches the option's trimmed text exactly); the list
+ * is closed afterwards, as a person leaves it, so the next one opens.
+ */
+export async function chooseOption(
+  control: HTMLElement,
+  name: string | RegExp,
+): Promise<void> {
+  await click(control);
+  const option = allByRole("option").find((entry) => {
+    const text = entry.textContent?.trim() ?? "";
+    return typeof name === "string" ? text === name : name.test(text);
+  });
+  if (!option)
+    throw new Error(
+      `no option ${String(name)}: ${allByRole("option")
+        .map((entry) => entry.textContent?.trim())
+        .join(", ")}`,
+    );
+  await click(option);
+  if (isAnyLayerOpen())
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+  await settle(300);
 }

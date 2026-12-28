@@ -474,6 +474,43 @@ describe("studio document reducer", () => {
           expect(run(state, named("orders"))).toBe(state);
       });
 
+      it("names a compare widget's bottom (its denominator) only", () => {
+        const compare = {
+          ...metric,
+          type: "compare",
+          denominator: {
+            connectionId: ID(9),
+            metricKey: "orders",
+            aggregation: "sum",
+            dimensions: {},
+            resourceName: null,
+            allResourcesName: null,
+          },
+          options: { format: "percent", ratioLabel: null, showChange: true },
+        } as unknown as DashboardWidget;
+        const start = initialStudioState(
+          dashboard({
+            slides: [{ ...dashboard().slides[0]!, widgets: [compare] }],
+          }),
+          "en",
+        );
+        const named = run(start, {
+          type: "nameScope",
+          widgetId: ID(11),
+          side: "denominator",
+          connectionId: ID(9),
+          metricKey: "orders",
+          name: "All apps",
+        });
+        const widget = named.draft.slides[0]!.widgets[0] as unknown as {
+          allResourcesName: string | null;
+          denominator: { allResourcesName: string | null };
+        };
+        expect(widget.denominator.allResourcesName).toBe("All apps");
+        expect(widget.allResourcesName).toBeNull();
+        expect(named.past).toHaveLength(0);
+      });
+
       it("keeps a typing run going", () => {
         const picked = run(
           initialStudioState(dashboard(), "en"),

@@ -16,6 +16,8 @@ import {
   stubStudioBrowser,
   testDashboard,
   testLoad,
+  chooseOption,
+  undoAll,
 } from "../test-studio";
 
 /*
@@ -316,5 +318,40 @@ describe("Hide this review: its outcome", () => {
     expect(hide.getAttribute("aria-disabled")).toBe("true");
     expect(accessibleDescription(hide)).toContain("Loading the review");
     expect(accessibleDescription(hide)).not.toContain("No review is shown");
+  });
+});
+
+describe("one Undo per action in the review editor (#1466)", () => {
+  it("an app picked, back to all apps, the lowest rating and Only with text are four steps", async () => {
+    const stub = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        String(input).includes("/metrics/resources")
+          ? Response.json({
+              resources: [
+                { id: "app-1", name: "Wurfel" },
+                { id: "app-2", name: "Voila" },
+              ],
+              resourceNoun: { singular: "app", plural: "apps" },
+            })
+          : stub(input, init),
+      ),
+    );
+    await open();
+    await settle(50);
+    const app = () => byRole("combobox", "App", panel());
+    await chooseOption(app(), "Wurfel");
+    expect(app().textContent).toContain("Wurfel");
+    await chooseOption(app(), "All apps");
+    await click(
+      byRole(
+        "radio",
+        "4 stars and up",
+        byRole("radiogroup", "Lowest rating", panel()),
+      ),
+    );
+    await click(byRole("switch", "Only reviews with text", panel()));
+    expect(await undoAll()).toBe(4);
   });
 });

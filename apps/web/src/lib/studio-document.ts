@@ -201,6 +201,27 @@ export function personalConfirmationApplies(
   );
 }
 
+/**
+ * The step of a number or colour field's change: typed text joins a
+ * typing run; a step (the arrows, the steppers) or a pick is its own.
+ */
+export function typedStep(how: string): EditStep | undefined {
+  return how === "typed" ? "typing" : undefined;
+}
+
+/**
+ * The step of a change of a shared filter's value: a range's From and To
+ * are typed, except a date's, picked in the browser's date picker; a
+ * values filter's values are chosen.
+ */
+export function filterValueStep(
+  filter: Pick<DashboardDataFilter, "mode" | "type">,
+): EditStep | undefined {
+  return filter.mode === "range" && filter.type !== "date"
+    ? "typing"
+    : undefined;
+}
+
 /** What a typing edit joins on: one field of one target. */
 export type TypingRun = { field: string; target: string };
 

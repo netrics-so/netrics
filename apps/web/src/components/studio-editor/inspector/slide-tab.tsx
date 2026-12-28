@@ -20,7 +20,12 @@ import {
 import { ScopeFields } from "@/components/build/scope-fields";
 import { pinnedTableVersions } from "@/lib/dashboard-data-api";
 import { useT } from "@/lib/i18n/client";
-import type { EditStep, StudioSlide } from "@/lib/studio-document";
+import {
+  filterValueStep,
+  typedStep,
+  type EditStep,
+  type StudioSlide,
+} from "@/lib/studio-document";
 
 import { useStudio } from "../context/studio-context";
 import { heldNumber, useHeld } from "../session/use-held";
@@ -131,7 +136,10 @@ export function SlideTab({
             if (read.ok && read.value !== null && parsed === null)
               type({ durationSeconds: read.value });
           }}
-          onValueChange={(durationSeconds) => type({ durationSeconds })}
+          // Typed digits join; each step (the arrows, +, −) is its own.
+          onValueChange={(durationSeconds, how) =>
+            dispatch(updateSlide({ durationSeconds }, slide.id, typedStep(how)))
+          }
           labels={{
             increment: inspector("increase"),
             decrement: inspector("decrease"),
@@ -193,8 +201,17 @@ export function SlideTab({
             valuesFrom={{ versions: pinnedTableVersions(draft.slides) }}
             filters={filters}
             value={scope}
-            onChange={(next, step) => {
+            onChange={(next) => {
               const kept = Object.entries(next);
+              // The one filter whose value changed: a range's typed end
+              // joins its keystrokes; a choice is a step of its own.
+              const changed = filters.filter(
+                (filter) =>
+                  JSON.stringify(next[filter.id] ?? null) !==
+                  JSON.stringify(scope[filter.id] ?? null),
+              );
+              const step =
+                changed.length === 1 ? filterValueStep(changed[0]!) : undefined;
               setTicked({
                 slideId: slide.id,
                 scope: Object.fromEntries(

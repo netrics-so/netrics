@@ -17,7 +17,11 @@ import { CUSTOM_API_IMAGE_NEWEST_MAX } from "@netrics/contracts";
 import type { DashboardDataFilter } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
-import type { EditStep, StudioAction } from "@/lib/studio-document";
+import {
+  typedStep,
+  type EditStep,
+  type StudioAction,
+} from "@/lib/studio-document";
 import {
   imageDimensions,
   itemsBindingFor,
@@ -281,9 +285,9 @@ export function ItemsStyleFields({
           step={1}
           text={count.text}
           onTextChange={count.onTextChange}
-          onValueChange={(next) => {
+          onValueChange={(next, how) => {
             if (next !== null && next !== widget.options.count)
-              options({ count: next }, "typing");
+              options({ count: next }, typedStep(how));
           }}
           labels={labels}
         />
@@ -299,9 +303,9 @@ export function ItemsStyleFields({
             unit={own("seconds")}
             text={seconds.text}
             onTextChange={seconds.onTextChange}
-            onValueChange={(next) => {
+            onValueChange={(next, how) => {
               if (next !== null && next !== widget.options.rotateSeconds)
-                options({ rotateSeconds: next }, "typing");
+                options({ rotateSeconds: next }, typedStep(how));
             }}
             labels={labels}
           />

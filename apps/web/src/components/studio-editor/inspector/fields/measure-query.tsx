@@ -17,6 +17,7 @@ import {
 } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
+import { typedStep, type EditStep } from "@/lib/studio-document";
 
 import { heldNumber, useHeld } from "../../session/use-held";
 import { groupsBySeveral, type MeasureView } from "./measure-view";
@@ -281,7 +282,8 @@ export function LimitField({
 }: {
   at: MeasureAt;
   value: number;
-  onChange: (limit: number) => void;
+  /** `step` "typing" for typed digits; none for a step (+, −, arrows). */
+  onChange: (limit: number, step: EditStep | undefined) => void;
 }) {
   const t = useT("studio.fields.measure");
   const data = useT("data.dashboard");
@@ -308,8 +310,8 @@ export function LimitField({
         step={1}
         text={number.text}
         onTextChange={number.onTextChange}
-        onValueChange={(next) => {
-          if (next !== null) onChange(next);
+        onValueChange={(next, how) => {
+          if (next !== null) onChange(next, typedStep(how));
         }}
         labels={{ increment: t("increase"), decrement: t("decrease") }}
       />

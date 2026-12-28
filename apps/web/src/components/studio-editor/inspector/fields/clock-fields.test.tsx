@@ -9,8 +9,8 @@ import { ID, click, stubStudioBrowser, undoAll } from "../test-studio";
 import { openOn, tabPanel } from "./family-test-harness";
 
 /*
- * A clock's fields (spec "Per type"; web UI redesign, stage 5, Task 17),
- * in the real Studio, by role and name.
+ * A clock's fields (spec "Per type"), in the real Studio, by role and
+ * name.
  */
 
 vi.mock("next/navigation", () => ({

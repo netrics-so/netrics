@@ -23,7 +23,7 @@ import { FilterValueInput } from "@/components/filters/filter-value-input";
 import { pinnedTableVersions } from "@/lib/dashboard-data-api";
 import { newDataId } from "@/lib/data-editing";
 import { useT } from "@/lib/i18n/client";
-import type { EditStep } from "@/lib/studio-document";
+import { filterValueStep, type EditStep } from "@/lib/studio-document";
 import {
   tableAtVersion,
   tablePreparationId,
@@ -306,7 +306,7 @@ function FilterSection({
   allTables: readonly Table[];
   workspaceId: string;
   valuesFrom: { versions: Readonly<Record<string, number>> };
-  /** `step` "typing": typed (the label, a range's end). */
+  /** `step` "typing": typed (the label, a range's typed end). */
   onChange(patch: Partial<DashboardDataFilter>, step?: EditStep): void;
   onRemove(): void;
 }) {
@@ -568,8 +568,8 @@ function FilterSection({
         description={t("defaultValueHint")}
         valuesFrom={valuesFrom}
         value={filter.defaultValue}
-        onChange={(value, step) =>
-          onChange({ defaultValue: value ?? null }, step)
+        onChange={(value) =>
+          onChange({ defaultValue: value ?? null }, filterValueStep(filter))
         }
       />
       <FilterValueInput
@@ -579,8 +579,8 @@ function FilterSection({
         description={t("fixedScopeHint")}
         valuesFrom={valuesFrom}
         value={filter.fixedValue ?? null}
-        onChange={(value, step) =>
-          onChange({ fixedValue: value ?? null }, step)
+        onChange={(value) =>
+          onChange({ fixedValue: value ?? null }, filterValueStep(filter))
         }
       />
       <div>

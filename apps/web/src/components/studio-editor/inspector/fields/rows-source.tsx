@@ -24,6 +24,7 @@ import { useRowsData } from "@/components/studio/rows-widget";
 import { useT } from "@/lib/i18n/client";
 import {
   formulaDraftKey,
+  typedStep,
   type EditStep,
   type StudioAction,
 } from "@/lib/studio-document";
@@ -487,9 +488,9 @@ export function RowsFields({
               step={1}
               text={limit.text}
               onTextChange={limit.onTextChange}
-              onValueChange={(next) => {
+              onValueChange={(next, how) => {
                 if (next !== null && next !== binding.limit)
-                  update({ limit: next }, [], "typing");
+                  update({ limit: next }, [], typedStep(how));
               }}
               labels={{
                 increment: own("increase"),

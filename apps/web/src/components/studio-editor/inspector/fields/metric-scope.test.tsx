@@ -18,7 +18,10 @@ import {
   stubStudioBrowser,
   testDashboard,
   testLoad,
+  chooseOption,
+  focusOn,
   textWidget,
+  type as typeText,
   undoAll,
 } from "../test-studio";
 
@@ -316,5 +319,53 @@ describe("a new data widget is named by its scope in the action that makes it (#
     await reads[0]!.answer(3);
     expect(defaultLabel()).toBe("Sessions · All apps");
     expect(await undoAll()).toBe(1);
+  });
+});
+
+describe("one Undo per action in the compare editor (#1466)", () => {
+  const compare = {
+    type: "compare",
+    id: ID(11),
+    x: 0,
+    y: 0,
+    w: 4,
+    h: 3,
+    title: null,
+    connectionId: ID(9),
+    metricKey: "visits",
+    aggregation: "sum",
+    period: "last_7_days",
+    dimensions: {},
+    displayCurrency: null,
+    resourceName: null,
+    allResourcesName: null,
+    denominator: {
+      connectionId: ID(9),
+      metricKey: "visits",
+      aggregation: "sum",
+      dimensions: {},
+      resourceName: null,
+      allResourcesName: null,
+    },
+    options: { format: "percent", ratioLabel: null, showChange: true },
+  } as unknown as DashboardWidget;
+
+  it("the bottom's metric (its scope's name joining it), the top's metric, the format and the ratio label typed are four steps", async () => {
+    await open([compare]);
+    await select(ID(11));
+    const side = (name: string) => byRole("group", name, inspector());
+    await chooseOption(byRole("combobox", "Metric", side("Bottom")), /^Orders/);
+    expect(reads.map((read) => read.metricKey)).toEqual(["orders"]);
+    await chooseOption(byRole("combobox", "Metric", side("Top")), /^Sessions/);
+    // The bottom's name comes after the top's pick: it joins its own pick.
+    await reads[0]!.answer(3);
+    await reads[1]?.answer(3);
+    expect(defaultLabel()).toBe("Sessions · All apps");
+    await click(byRole("radio", "Ratio", inspector()));
+    const label = byRole("textbox", /^Ratio label/, inspector());
+    await focusOn(label);
+    await typeText(label, "p");
+    await typeText(label, "per");
+    expect(await undoAll()).toBe(4);
   });
 });

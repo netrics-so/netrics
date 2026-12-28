@@ -365,13 +365,13 @@ export function ModelMeasureDataFields({
         <LimitField
           at={at}
           value={widget.options.limit}
-          onChange={(limit) =>
+          onChange={(limit, step) =>
             dispatch({
               type: "updateWidget",
               widgetId: widget.id,
               patch: { options: { ...widget.options, limit } },
-              // Typed: its keystrokes join one undo step (#1466).
-              step: "typing",
+              // Typed digits join one undo step (#1466); a step is its own.
+              ...(step ? { step } : {}),
             })
           }
         />
