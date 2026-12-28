@@ -6,11 +6,16 @@ import { mountI18n } from "@/lib/i18n/test-render";
 import { NOTICE_MS, type Notice } from "@/lib/notify/notice-queue";
 import {
   NotifyProvider,
+  useNoticeView,
   useNotify,
   type NoticeHandle,
 } from "@/lib/notify/notify-provider";
 
-import { NoticeAnnouncer, useNoticeAction } from "./notice-parts";
+import {
+  NoticeAnnouncer,
+  useNoticeAction,
+  useNoticeHolds,
+} from "./notice-parts";
 
 let notify: (notice: Notice) => NoticeHandle;
 function Caller() {
@@ -121,5 +126,95 @@ describe("useNoticeAction", () => {
     });
     expect(() => run(failing, true, close)).toThrow("undo failed");
     expect(close).toHaveBeenCalledOnce();
+  });
+});
+
+/** Shown at every width; stable, as the views' own checks. */
+const always = () => true;
+
+/** A view of the notices with its holds, as the pill and the bar. */
+function HeldView() {
+  const { current } = useNoticeView();
+  const holds = useNoticeHolds("view", always, current?.id ?? null);
+  return (
+    <div data-testid="view" {...holds}>
+      <span data-testid="title">{current?.notice.title ?? ""}</span>
+      <button type="button" data-slot="notice-control">
+        Dismiss
+      </button>
+    </div>
+  );
+}
+
+describe("useNoticeHolds", () => {
+  const title = () =>
+    document.querySelector('[data-testid="title"]')?.textContent;
+  const advance = (ms: number) =>
+    act(async () => {
+      vi.advanceTimersByTime(ms);
+    });
+  async function mountView() {
+    ({ unmount } = await mountI18n(
+      <NotifyProvider>
+        <Caller />
+        <HeldView />
+      </NotifyProvider>,
+    ));
+    vi.useFakeTimers();
+  }
+
+  it("keeps the focus's hold when another notice takes the place of the one it was on", async () => {
+    await mountView();
+    // A notice that waits for the person; the focus on its control.
+    await act(async () => {
+      notify({ kind: "info", title: "Update ready", sticky: true });
+    });
+    const control = document.querySelector<HTMLElement>(
+      '[data-slot="notice-control"]',
+    )!;
+    await act(async () => control.focus());
+    // A result arrives: it shows at once, in the same place, the sticky
+    // one waiting behind it; the focus has not moved.
+    await act(async () => {
+      notify({ kind: "success", title: "Saved" });
+    });
+    expect(title()).toBe("Saved");
+    expect(document.activeElement).toBe(control);
+    await advance(NOTICE_MS * 3);
+    expect(title()).toBe("Saved");
+    // The focus leaves: the time runs again.
+    await act(async () => control.blur());
+    await advance(NOTICE_MS);
+    expect(title()).toBe("Update ready");
+  });
+
+  /** A pointermove over the view that moved `distance` px. */
+  async function move(distance: number) {
+    const event = new MouseEvent("pointermove", { bubbles: true });
+    Object.defineProperty(event, "movementX", { value: distance });
+    Object.defineProperty(event, "movementY", { value: 0 });
+    await act(async () => {
+      document.querySelector('[data-testid="title"]')!.dispatchEvent(event);
+    });
+  }
+
+  it("is not held by a pointermove that did not move (a pointer at rest, a script)", async () => {
+    await mountView();
+    await act(async () => {
+      notify({ kind: "success", title: "Saved" });
+    });
+    await move(0);
+    await advance(NOTICE_MS);
+    expect(title()).toBe("");
+  });
+
+  it("is held by a pointer that moves over it", async () => {
+    await mountView();
+    await act(async () => {
+      notify({ kind: "success", title: "Saved" });
+    });
+    await move(3);
+    await advance(NOTICE_MS * 3);
+    expect(title()).toBe("Saved");
   });
 });

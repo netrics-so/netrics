@@ -6,6 +6,7 @@ import {
   useState,
   type ComponentProps,
   type FocusEvent,
+  type PointerEvent,
   type RefObject,
 } from "react";
 
@@ -217,15 +218,19 @@ export function focusSearch(opener: RefObject<HTMLElement | null>) {
   opener.current?.focus({ preventScroll: true });
 }
 
+/** A notice's own controls (dismiss, action): focus on them holds it. */
+const CONTROL = '[data-slot="notice-control"]';
+
 /**
  * Hover and focus hold a view's timer (spec: hover pauses it), only while
- * the view shows a notice. Hover counts from a pointer that enters or
- * moves over the notice: a pointer that was already resting there when
- * the notice arrived (it just dismissed the one before, say) does not
- * hold it until it moves, so a notice never waits for a pointer that
+ * the view shows a notice. Hover counts from a pointer that moves over
+ * the notice: a pointermove that did not move (the browser's for a
+ * pointer that was already resting there when the notice arrived, a
+ * script's) does not hold it, so a notice never waits for a pointer that
  * nobody is moving. Focus counts on the notice's own controls (dismiss,
- * action), not on the magnifier, which stays when the notice goes. Both
- * let go when the notice leaves or another one takes its place.
+ * action), not on the magnifier, which stays when the notice goes. When
+ * another notice takes the place of the one shown, hover lets go and
+ * focus holds again if it is still on a control of this view.
  */
 export function useNoticeHolds(
   name: string,
@@ -235,29 +240,37 @@ export function useNoticeHolds(
 ) {
   const { hold } = useNoticeView();
   const showing = shown !== null;
-  // Another notice (or none): the holds start over.
+  // The view's element, as its own focus events give it.
+  const view = useRef<HTMLElement | null>(null);
+  // Another notice (or none): the holds start over, the focus where it is.
   useEffect(() => {
     hold(`${name}-hover`, false);
-    hold(`${name}-focus`, false);
-  }, [shown, hold, name]);
-  const hover = () => {
-    if (showing && active()) hold(`${name}-hover`, true);
-  };
+    const focused = document.activeElement;
+    hold(
+      `${name}-focus`,
+      showing &&
+        focused !== null &&
+        view.current?.contains(focused) === true &&
+        focused.closest(CONTROL) !== null &&
+        active(),
+    );
+  }, [shown, showing, hold, name, active]);
   return {
-    onPointerEnter: hover,
-    onPointerMove: hover,
+    onPointerMove(event: PointerEvent<HTMLElement>) {
+      if (event.movementX === 0 && event.movementY === 0) return;
+      if (showing && active()) hold(`${name}-hover`, true);
+    },
     onPointerLeave() {
       hold(`${name}-hover`, false);
     },
     onFocus(event: FocusEvent<HTMLElement>) {
-      const control = (event.target as Element).closest(
-        '[data-slot="notice-control"]',
-      );
+      view.current = event.currentTarget;
+      const control = (event.target as Element).closest(CONTROL);
       hold(`${name}-focus`, showing && control !== null && active());
     },
     onBlur(event: FocusEvent<HTMLElement>) {
       const next = event.relatedTarget as Element | null;
-      if (!next?.closest('[data-slot="notice-control"]')) {
+      if (!next?.closest(CONTROL)) {
         hold(`${name}-focus`, false);
       }
     },
