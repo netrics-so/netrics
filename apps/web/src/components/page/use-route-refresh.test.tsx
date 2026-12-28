@@ -190,6 +190,7 @@ const ALLOWED = new Set([
   "app/(entry)/setup/setup-block.tsx",
   "app/(entry)/invite/[token]/invitation-actions.tsx",
   "app/(entry)/login/login-form.tsx",
+  "app/(entry)/reset-password/reset-password-form.tsx",
   "app/(site)/status/check-again.tsx",
   "components/entry/account-block.tsx",
   "components/entry/use-address-confirmation.ts",
