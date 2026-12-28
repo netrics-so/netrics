@@ -176,4 +176,26 @@ describe("Disclosure", () => {
     // A finger's target.
     expect(summary().className).toContain("min-h-11");
   });
+
+  it("flush: its content starts at the summary's edge, not under its label", async () => {
+    await mount(
+      <>
+        <Disclosure label="Add widget" defaultOpen flush>
+          <p>Tiles</p>
+        </Disclosure>
+        <Disclosure label="Steps" defaultOpen>
+          <p>Steps</p>
+        </Disclosure>
+      </>,
+    );
+    const [flush, indented] = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-slot="disclosure-content"]',
+      ),
+    ].map((content) => content.className.split(/\s+/));
+    // The summary's own padding (14 px), not the chevron's indent (40 px).
+    expect(flush).toContain("ps-3.5");
+    expect(flush).not.toContain("ps-10");
+    expect(indented).toContain("ps-10");
+  });
 });

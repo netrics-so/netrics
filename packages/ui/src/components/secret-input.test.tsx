@@ -103,6 +103,21 @@ describe("SecretInput", () => {
     expect((await fire(input(), "paste")).defaultPrevented).toBe(false);
   });
 
+  it("lets nothing drag the masked value out either; shown, it may be dragged", async () => {
+    maskSupported(true);
+    await mount(
+      <SecretInput
+        id="token"
+        aria-label="Token"
+        defaultValue={FAKE_KEY}
+        revealLabel="Show token"
+      />,
+    );
+    expect((await fire(input(), "dragstart")).defaultPrevented).toBe(true);
+    await act(async () => toggle()!.click());
+    expect((await fire(input(), "dragstart")).defaultPrevented).toBe(false);
+  });
+
   it("opts out of grammar extensions", async () => {
     await mount(
       <SecretInput id="token" aria-label="Token" revealLabel="Show token" />,
@@ -175,6 +190,32 @@ describe("SecretInput, show and hide", () => {
     expect(button.getAttribute("aria-pressed")).toBe("false");
     expect(input().className).toContain("[-webkit-text-security:disc]");
     expect((await fire(input(), "copy")).defaultPrevented).toBe(true);
+  });
+
+  it("hides the value again when the focus leaves the field and its toggle", async () => {
+    maskSupported(true);
+    await mount(
+      <>
+        <SecretInput
+          id="token"
+          aria-label="Token"
+          defaultValue={FAKE_KEY}
+          revealLabel="Show token"
+        />
+        <input id="next" aria-label="Next field" />
+      </>,
+    );
+    input().focus();
+    await act(async () => toggle()!.click());
+    expect(toggle()!.getAttribute("aria-pressed")).toBe("true");
+    // From the field to its toggle and back: still shown.
+    await act(async () => toggle()!.focus());
+    await act(async () => input().focus());
+    expect(toggle()!.getAttribute("aria-pressed")).toBe("true");
+    // To another field: masked again.
+    await act(async () => document.getElementById("next")!.focus());
+    expect(toggle()!.getAttribute("aria-pressed")).toBe("false");
+    expect(input().getAttribute("data-masked")).toBe("true");
   });
 
   it("where the mask is missing, showing turns the password field into text", async () => {
@@ -322,6 +363,27 @@ describe("SecretTextarea", () => {
         .querySelector('[data-slot="secret-reveal"]'),
     ).toBeNull();
     expect(input().type).toBe("password");
+  });
+
+  it("SecretTextarea blocks dragging the masked key out and hides it when the focus leaves", async () => {
+    maskSupported(true);
+    await mount(
+      <>
+        <SecretTextarea
+          id="key"
+          aria-label="Private key"
+          defaultValue={FAKE_PEM}
+          revealLabel="Show private key"
+        />
+        <input id="next" aria-label="Next field" />
+      </>,
+    );
+    expect((await fire(area(), "dragstart")).defaultPrevented).toBe(true);
+    area().focus();
+    await act(async () => toggle()!.click());
+    expect(toggle()!.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => document.getElementById("next")!.focus());
+    expect(toggle()!.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("shows and hides the key with its toggle where it is masked", async () => {

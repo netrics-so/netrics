@@ -873,6 +873,8 @@ export const workspaceEn = {
           "This is a public key. Choose the AuthKey_<Key ID>.p8 file, which holds the private key.",
         notPem:
           "This does not look like a .p8 private key: it should start with -----BEGIN PRIVATE KEY-----.",
+        noEnd:
+          "The key is missing its last line, {end}. Paste the whole content of the .p8 file, or choose the file.",
         appleAdsClientId:
           "The client ID starts with SEARCHADS. followed by an ID, like SEARCHADS.27478e71-3bb0-4588-998c-182e2b405577. Apple Ads shows it as clientId once the public key is pasted.",
         appleAdsTeamId:

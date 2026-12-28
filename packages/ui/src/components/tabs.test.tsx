@@ -104,6 +104,36 @@ describe("Tabs", () => {
       // The label stays centred in the taller box.
       expect(classes).toContain("inline-flex");
       expect(classes).toContain("items-center");
+      // A short label ("A", "1") is still 44 px wide there, centred.
+      expect(classes).toContain("max-phone:min-w-11");
+      expect(classes).toContain("justify-center");
+    }
+  });
+
+  it("keeps the selected tab's underline in forced colours: the system's Highlight", () => {
+    const html = renderToStaticMarkup(
+      <>
+        <Tabs defaultValue="a">
+          <TabsList>
+            <TabsTrigger value="a">Edit</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <LinkTabs label="Source">
+          <LinkTab render={<a href="?tab=a" />} current>
+            Overview
+          </LinkTab>
+        </LinkTabs>
+      </>,
+    );
+    for (const tag of [
+      html.match(/<button[^>]*data-slot="tabs-trigger"[^>]*>/)![0],
+      html.match(/<a[^>]*data-slot="link-tab"[^>]*>/)![0],
+    ]) {
+      const classes = tag.match(/class="([^"]*)"/)![1]!.split(/\s+/);
+      expect(classes).toContain(
+        "forced-colors:after:[forced-color-adjust:none]",
+      );
+      expect(classes).toContain("forced-colors:after:bg-system-selected");
     }
   });
 
@@ -233,6 +263,10 @@ describe("LinkTabs", () => {
     const html = renderToStaticMarkup(links("overview"));
     expect(html).toMatch(
       /data-slot="link-tab"[^>]*class="[^"]*max-phone:min-h-11/,
+    );
+    // And at least as wide, whatever its label.
+    expect(html).toMatch(
+      /data-slot="link-tab"[^>]*class="[^"]*max-phone:min-w-11/,
     );
   });
 });

@@ -82,7 +82,11 @@ export function FieldLabel({
   return (
     <div
       data-slot="field-label-row"
-      className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2"
+      className={cn(
+        "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2",
+        // A hidden label takes no room: the actions keep the row's end.
+        labelHidden ? "justify-end" : "justify-between",
+      )}
     >
       {element}
       {actions}

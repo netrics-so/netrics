@@ -195,6 +195,15 @@ export function FieldStates() {
           />
         </Field>
       </GalleryState>
+      <GalleryState caption={t("suffixCaption")}>
+        <Field
+          label={t("target")}
+          description={t("targetDescription")}
+          className="w-full"
+        >
+          <Input defaultValue="1,000" inputMode="decimal" suffix="EUR" />
+        </Field>
+      </GalleryState>
       <GalleryState caption={s("disabled")}>
         <Field label={t("provider")} className="w-full">
           <Select
@@ -338,8 +347,9 @@ export function SecretStates() {
 /**
  * The parts of a connection form: setup steps behind a Disclosure, closed
  * and open (with a link), a row of Actions under the fields, a labelled
- * FieldGroup of checkboxes, with a description and with an error, and a
- * card choice with an error at the group.
+ * FieldGroup of checkboxes, with a description and with an error, a
+ * card choice with an error at the group, Actions beside Fields whose
+ * label wraps, and a Field with a hidden label and actions.
  */
 export function FormParts() {
   const t = useText();
@@ -369,6 +379,24 @@ export function FormParts() {
       <Disclosure label={t("guide")} defaultOpen>
         {steps}
       </Disclosure>
+      <GalleryState caption={t("flushCaption")}>
+        {/* Content of its own (tiles), at the summary's edge. */}
+        <Disclosure
+          label={t("flushLabel")}
+          defaultOpen
+          flush
+          className="w-full"
+        >
+          <div className="grid grid-cols-2 gap-1.5">
+            <Button variant="secondary" icon="plus">
+              {t("flushNumber")}
+            </Button>
+            <Button variant="secondary" icon="plus">
+              {t("flushChart")}
+            </Button>
+          </div>
+        </Disclosure>
+      </GalleryState>
       <FieldGroup
         label={t("groupLabel")}
         optionalLabel={t("optional")}
@@ -396,7 +424,52 @@ export function FormParts() {
         >
           <CardOption value="15m" title={t("every15")} />
           <CardOption value="hourly" title={t("hourly")} />
+          <CardOption
+            value="minute"
+            title={t("everyMinute")}
+            disabled
+            disabledReason={t("everyMinuteReason")}
+          />
         </CardOptionGroup>
+      </GalleryState>
+      <GalleryState caption={t("besideFieldsCaption")}>
+        {/* Remove starts as low as the tallest label beside it: the
+            value's label wraps from 720 px, its input with it. */}
+        <div className="grid w-full min-w-0 items-start gap-x-3 gap-y-2 phone:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]">
+          <Field label={t("besideName")}>
+            <Input defaultValue="X-Team" />
+          </Field>
+          <Field label={t("besideValue")}>
+            <Input defaultValue="growth" />
+          </Field>
+          <Actions besideFields>
+            <Button variant="ghost" icon="trash">
+              {t("besideRemove")}
+            </Button>
+          </Actions>
+        </div>
+      </GalleryState>
+      <GalleryState caption={t("hiddenLabelCaption")}>
+        {/* A label a heading above already says: its actions keep the
+            row's end. */}
+        <Field
+          label={t("hiddenLabel")}
+          labelHidden
+          className="w-full"
+          actions={
+            <SegmentedControl
+              label={t("hiddenLabelView")}
+              labelHidden
+              defaultValue="formula"
+              options={[
+                { value: "visual", label: t("hiddenLabelVisual") },
+                { value: "formula", label: t("hiddenLabelFormula") },
+              ]}
+            />
+          }
+        >
+          <Input defaultValue="amount > 100" />
+        </Field>
       </GalleryState>
     </div>
   );
@@ -554,7 +627,10 @@ export function CheckboxRows() {
   );
 }
 
-/** Checkbox, radios, switch and segments, on, off, focused, disabled. */
+/**
+ * Checkbox, radios, switch and segments, on, off, focused, disabled, and
+ * a radio and a switch disabled with a reason.
+ */
 export function ChoiceStates() {
   const t = useText();
   const s = useT("gallery.states");
@@ -595,6 +671,12 @@ export function ChoiceStates() {
           },
           { value: "admins", label: t("admins") },
           { value: "owners", label: t("owners"), disabled: true },
+          {
+            value: "guests",
+            label: t("guests"),
+            disabled: true,
+            disabledReason: t("guestsReason"),
+          },
         ]}
         value={access}
         onValueChange={setAccess}
@@ -613,10 +695,18 @@ export function ChoiceStates() {
           label={`${t("alert")} (${s("disabled")})`}
           disabled
         />
+        <Switch
+          checked={false}
+          onCheckedChange={() => {}}
+          label={t("alertLocked")}
+          disabled
+          disabledReason={t("alertLockedReason")}
+        />
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <SegmentedControl
           label={t("interval")}
+          data-testid="gallery-segments-interval"
           options={[
             { value: "15m", label: t("every15") },
             { value: "hourly", label: t("hourly") },

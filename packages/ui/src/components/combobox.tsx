@@ -109,9 +109,7 @@ import { SpinnerMark } from "./spinner";
  * saved value not on the loaded page), or null when it no longer exists,
  * which reads `unavailableLabel` (single: the trigger; with `multiple` the
  * Combobox does not call it: the caller's `summary` does). It works with
- * or without `search`. `valueDescription` (single): a quiet text after
- * the chosen value on the trigger, such as "not in the data yet" for a
- * typed value the data does not hold; heard after a comma.
+ * or without `search`.
  */
 
 export type ComboboxOption = {
@@ -197,22 +195,41 @@ type LoadingProps =
       loadingLabel: string;
     };
 
+/**
+ * A caller's search and what goes with it: the status row, "more", the
+ * typed text as an option. Each needs `search` (without
+ * it the Combobox filters its own options and none of them applies), so
+ * passing one without it is a type error.
+ */
+type SearchProps =
+  | ({
+      /**
+       * The caller searches (on the server, say): the search field's text
+       * and its changes. The options are then shown as given.
+       */
+      search: { value: string; onValueChange: (value: string) => void };
+      /**
+       * What the status row says when not loading, such as the count
+       * ("100 of 5,000 values"); announced when it changes.
+       */
+      statusLabel?: string;
+      /** A last row that loads more ("Show 100 more"). */
+      more?: { label: string; onLoad: () => void; loading?: boolean };
+    } & LoadingProps &
+      CreateProps)
+  | {
+      search?: undefined;
+      statusLabel?: never;
+      more?: never;
+      loading?: never;
+      loadingLabel?: never;
+      createOption?: never;
+      createLabel?: never;
+    };
+
 export type ComboboxProps = ValueProps &
-  LoadingProps &
-  CreateProps &
+  SearchProps &
   NativeAttributes & {
-    /**
-     * The caller searches (on the server, say): the search field's text
-     * and its changes. The options are then shown as given.
-     */
-    search?: { value: string; onValueChange: (value: string) => void };
-    /**
-     * With `search`: what the status row says when not loading, such as
-     * the count ("100 of 5,000 values"); announced when it changes.
-     */
-    statusLabel?: string;
-    /** With `search`: a last row that loads more ("Show 100 more"). */
-    more?: { label: string; onLoad: () => void; loading?: boolean };
     /**
      * Reading failed. `label` takes the status row and describes the
      * trigger (which shows an error mark); with `retryLabel` and `onRetry`
@@ -227,11 +244,6 @@ export type ComboboxProps = ValueProps &
      * it no longer exists (single: `unavailableLabel`).
      */
     labelOf?: (value: string) => string | null;
-    /**
-     * Single: a quiet text after the chosen value on the trigger ("not in
-     * the data yet"), or null for none.
-     */
-    valueDescription?: (value: string) => string | null;
     options: ComboboxOption[];
     /** The search field's name and placeholder ("Search datasets"). */
     searchLabel: string;
@@ -335,7 +347,6 @@ export function Combobox(props: ComboboxProps) {
     createOption,
     createLabel,
     labelOf,
-    valueDescription,
     ...native
   } = props;
   const options = useStableOptions(given);
@@ -612,15 +623,6 @@ export function Combobox(props: ComboboxProps) {
           className="min-w-0 flex-1 truncate data-placeholder:text-ink-muted"
         >
           {label ?? placeholder}
-          {single !== null && valueDescription?.(single) ? (
-            <span
-              data-slot="combobox-value-description"
-              className="ml-2 text-[13px] text-ink-muted"
-            >
-              <span className="sr-only">, </span>
-              {valueDescription(single)}
-            </span>
-          ) : null}
         </span>
         {loadError ? (
           <span

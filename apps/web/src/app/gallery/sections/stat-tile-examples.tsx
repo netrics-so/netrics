@@ -33,33 +33,31 @@ export function FilterTiles({
 }) {
   const [active, setActive] = useState<string | null>(null);
   return (
-    // A phone page's tiles, drawn at 7/8 inside the section's gutter: on
-    // a 375 px phone the section's 303 px hold the group at 346 CSS px,
-    // as wide as on a page (343 px), so it shows the two-per-row compact
-    // layout. The states group below is drawn at its own size, under
-    // 340 px: one per row. Both layouts are snapped.
-    <div className="max-phone:[zoom:0.875]">
-      <StatTileGroup label={label} data-testid="gallery-filter-tiles">
+    // A page's tiles at their own size (no zoom: a fractional height
+    // would shift every later section by a pixel). In the section's
+    // gutter a phone's group is under 340 px wide, so it shows one tile
+    // per row, as the states group below; the two-per-row compact layout
+    // is a page's (the Connected list's), pictured by its own baselines.
+    <StatTileGroup label={label} data-testid="gallery-filter-tiles">
+      <StatTile
+        label={all.label}
+        value={all.value}
+        description={all.description}
+        pressed={active === null}
+        onPressedChange={() => setActive(null)}
+      />
+      {statuses.map((tile) => (
         <StatTile
-          label={all.label}
-          value={all.value}
-          description={all.description}
-          pressed={active === null}
-          onPressedChange={() => setActive(null)}
+          key={tile.id}
+          label={tile.label}
+          value={tile.value}
+          description={tile.description}
+          tone={tile.tone}
+          pressed={active === tile.id}
+          onPressedChange={(on) => setActive(on ? tile.id : null)}
         />
-        {statuses.map((tile) => (
-          <StatTile
-            key={tile.id}
-            label={tile.label}
-            value={tile.value}
-            description={tile.description}
-            tone={tile.tone}
-            pressed={active === tile.id}
-            onPressedChange={(on) => setActive(on ? tile.id : null)}
-          />
-        ))}
-      </StatTileGroup>
-    </div>
+      ))}
+    </StatTileGroup>
   );
 }
 
@@ -70,9 +68,7 @@ const noop = () => {};
  * focused, and focused while pressed (focus drawn without focus,
  * data-force-focus in gallery.css), and a tile whose value is an element
  * (a `<time>`, as a page's relative time), cut, with `valueText` as its
- * title. Not interactive. These tiles' lines are whole pixels (the
- * toggle's label is 20 px), so the tile adds whole pixels at any width
- * and the sections below keep their sub-pixel position.
+ * title. Not interactive.
  */
 export function FilterTileStates({
   label,

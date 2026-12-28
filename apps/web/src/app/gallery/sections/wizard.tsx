@@ -4,6 +4,7 @@ import { Checkbox } from "@netrics/ui/components/checkbox";
 import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { KeyValueList } from "@netrics/ui/components/key-value-list";
+import { SecretInput } from "@netrics/ui/components/secret-input";
 import { Stepper, type StepState } from "@netrics/ui/components/stepper";
 import { Textarea } from "@netrics/ui/components/textarea";
 import { WizardFrame } from "@netrics/ui/components/wizard-frame";
@@ -77,6 +78,7 @@ function stepHref(query: GalleryQuery, step: number | null): string {
  */
 export async function WizardSection({ query }: { query: GalleryQuery }) {
   const t = await getT("gallery.wizard");
+  const common = await getT("common");
   const step = wizardStep(query);
   const link = (to: number) => (
     <Link href={stepHref(query, to)} scroll={false} />
@@ -129,8 +131,13 @@ export async function WizardSection({ query }: { query: GalleryQuery }) {
         <Field label={t("accountName")}>
           <Input defaultValue={t("accountNameValue")} />
         </Field>
+        {/* The key as a connection form asks for it: masked, write-only,
+            with its show/hide toggle (an invented test value). */}
         <Field label={t("apiKey")} description={t("apiKeyDescription")}>
-          <Input defaultValue={t("apiKeyValue")} />
+          <SecretInput
+            defaultValue={t("apiKeyValue")}
+            revealLabel={common("showSecret", { label: t("apiKey") })}
+          />
         </Field>
         <Field label={t("environment")}>
           <Input defaultValue={t("environmentValue")} />

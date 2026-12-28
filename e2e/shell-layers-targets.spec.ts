@@ -71,7 +71,7 @@ test.describe("layers in the gallery", () => {
     }
   });
 
-  test("segments and code blocks' Copy are 44 px touch targets on a phone", async ({
+  test("segments, tabs and code blocks' Copy are 44 px touch targets on a phone", async ({
     page,
   }, testInfo) => {
     // The layout size (border box), as above: no transform counts.
@@ -82,22 +82,27 @@ test.describe("layers in the gallery", () => {
           .map((element) => ({
             name: element.getAttribute("title") ?? element.textContent?.trim(),
             height: parseFloat(getComputedStyle(element).height),
+            width: parseFloat(getComputedStyle(element).width),
             transform: getComputedStyle(element).transform,
           })),
       );
     await page.setViewportSize({ width: 375, height: 812 });
     await openGallery(page, testInfo.project.name as Locale);
-    // Every SegmentedControl of the gallery (#1178) and every CodeBlock's
-    // Copy (#1179).
-    for (const [selector, least] of [
-      ['[data-slot="segment"]', 10],
-      ['[data-slot="code-block"] button', 2],
+    // Every SegmentedControl of the gallery (#1178), every CodeBlock's
+    // Copy (#1179), and every tab (#1220): 44 px high, and segments and
+    // tabs as wide, also with a short label or an icon alone.
+    for (const [selector, least, wide] of [
+      ['[data-slot="segment"]', 10, true],
+      ['[data-slot="code-block"] button', 2, false],
+      ['[data-slot="tabs-trigger"]', 4, true],
+      ['[data-slot="link-tab"]', 3, true],
     ] as const) {
       const targets = await heights(selector);
       expect(targets.length, selector).toBeGreaterThanOrEqual(least);
       for (const target of targets) {
         expect(target.transform, target.name).toBe("none");
         expect(target.height, target.name).toBeGreaterThanOrEqual(44);
+        if (wide) expect(target.width, target.name).toBeGreaterThanOrEqual(44);
       }
     }
     // The taller segments keep their track inside its container.
