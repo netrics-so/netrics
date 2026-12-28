@@ -46,6 +46,8 @@ export const studioEn = {
       empty: "This slide is empty. Add a widget from “Add widget”.",
       readoutNoRoom: "{w} × {h} · no room here",
       dragCancelled: "Drag cancelled.",
+      dragCancelledToSave:
+        "Drag cancelled to save. The widget stays where it was.",
       toReview: "To review",
       toReviewLabel: "Placed automatically, to review",
       keyboardHelpCustom:

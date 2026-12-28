@@ -49,6 +49,8 @@ export const studioDe: Catalog<typeof studioEn> = {
       empty: "Diese Folie ist leer. Füg unter „Widget hinzufügen“ eins hinzu.",
       readoutNoRoom: "{w} × {h} · hier ist kein Platz",
       dragCancelled: "Ziehen abgebrochen.",
+      dragCancelledToSave:
+        "Ziehen abgebrochen, um zu speichern. Das Widget bleibt, wo es war.",
       toReview: "Zu prüfen",
       toReviewLabel: "Automatisch platziert, zu prüfen",
       keyboardHelpCustom:
