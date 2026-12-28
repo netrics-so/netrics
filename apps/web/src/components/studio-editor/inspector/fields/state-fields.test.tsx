@@ -187,8 +187,9 @@ describe("service status fields", () => {
 
   it("says the list's range, and where the item and the change time are chosen", async () => {
     await mount(widget({}, { layout: "list" }));
+    // The range without the label's words again ("At most" / "At most 20.").
     expect(accessibleDescription(byRole("spinbutton", "At most"))).toBe(
-      "At most 20.",
+      "1 to 20.",
     );
     await view!.unmount();
     await mount(

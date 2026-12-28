@@ -4,12 +4,14 @@ import { focusables } from "@netrics/ui/lib/focusable";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 /*
- * A metric binding's filter rows as one ordered list (web UI redesign,
- * stage 5; Task 14's fix round 1, review I1, shared with the Goals
- * flyout by Task 17): each row has an id of its own, so it keeps its
+ * A metric binding's filter rows as one ordered list, shared with the
+ * Goals flyout: each row has an id of its own, so it keeps its
  * place, its number and the focus when its dimension or value changes; a
- * filter that appears from elsewhere (Undo, a draft loaded anew) joins at
- * the end; one that goes from elsewhere leaves. Add puts the focus on the
+ * filter that appears from elsewhere (a draft loaded anew) joins at
+ * the end; one that goes from elsewhere leaves. A row remembers the
+ * filter it held before its dimension changed: when Undo brings that
+ * filter back and the row's own is gone, the row shows it again, in its
+ * place, instead of an empty row and the filter at the end. Add puts the focus on the
  * new row's first control; Remove on the next row's, else the previous
  * row's, else on the Add control (spec "Consistency rules").
  *
@@ -19,8 +21,11 @@ import { useEffect, useRef, useState, type RefObject } from "react";
  * `changed`, `removed` and `added`.
  */
 
-/** A row: its own id, its dimension, and whether it waits for a value. */
-type Line = { id: string; dimension: string; pending: boolean };
+/**
+ * A row: its own id, its dimension, whether it waits for a value, and the
+ * dimension of the filter it held before its dimension changed (`was`).
+ */
+type Line = { id: string; dimension: string; pending: boolean; was?: string };
 
 export type FilterRow = { id: string; dimension: string; value: string | null };
 
@@ -70,10 +75,21 @@ export function useFilterRows({
         pending: false,
       })),
   );
+  // A row whose own filter is gone while the one it held before is back
+  // (Undo of its dimension change) shows that one again.
+  function restored(line: Line): Line {
+    if (line.was === undefined || line.was === line.dimension) return line;
+    const own = valueOf(line.dimension) !== null;
+    const before = valueOf(line.was) !== null;
+    if (own || !before || !dimensions.includes(line.was)) return line;
+    if (lines.some((other) => other !== line && other.dimension === line.was))
+      return line;
+    return { id: line.id, dimension: line.was, pending: false };
+  }
   // The rows as they stand: the kept lines whose filter is still there
   // (or which wait for a value), then filters set from elsewhere.
   const seen = new Set<string>();
-  const kept = lines.filter((line) => {
+  const kept = lines.map(restored).filter((line) => {
     const keep =
       dimensions.includes(line.dimension) &&
       !seen.has(line.dimension) &&
@@ -90,7 +106,7 @@ export function useFilterRows({
       taken.add(id);
       return { id, dimension, pending: false };
     });
-  const current = [...kept, ...joined];
+  const current: Line[] = [...kept, ...joined];
   const rows: FilterRow[] = current.map((line) => ({
     id: line.id,
     dimension: line.dimension,
@@ -123,6 +139,12 @@ export function useFilterRows({
                 id: line.id,
                 dimension: nextRow.dimension,
                 pending: nextRow.value === null,
+                // The filter it held, for Undo to bring back in this row.
+                ...(nextRow.dimension !== row.dimension && row.value !== null
+                  ? { was: row.dimension }
+                  : line.was !== undefined
+                    ? { was: line.was }
+                    : {}),
               }
             : line,
         ),

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useState } from "react";
+import { act, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type {
@@ -407,6 +407,44 @@ describe("save as measure: states", () => {
     expect(document.activeElement).toBe(byRole("button", "Create the draft"));
     await click(byRole("button", "Back"));
     expect(document.activeElement).toBe(byRole("textbox", "Measure name"));
+  });
+
+  it("a focus that left the section for the page stays there when the step changes (the model published meanwhile)", async () => {
+    let publish: () => void = noop;
+    function Flow() {
+      const [published, setPublished] = useState<{ modelName: string } | null>(
+        null,
+      );
+      publish = () => setPublished({ modelName: "Conversion" });
+      return (
+        <CompareMeasureSaveView
+          flow={{ step: "draft", saved }}
+          name="Conversion"
+          canPublish
+          workspaceId={WORKSPACE}
+          published={published}
+          currencies={null}
+          pin=""
+          onName={noop}
+          onPreview={noop}
+          onPin={noop}
+          onCreate={noop}
+          onBack={noop}
+          onCheckAgain={noop}
+          onBind={noop}
+        />
+      );
+    }
+    await mounted?.unmount();
+    mounted = await mountI18n(<Flow />);
+    const check = byRole("button", "I published it, check again");
+    check.focus();
+    // A press on the page outside any control: the focus goes to the body.
+    check.blur();
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => publish());
+    expect(byRole("button", "Use the measure in this widget")).toBeDefined();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("keeps the currency picker after a pinned retry is refused", async () => {

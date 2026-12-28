@@ -335,8 +335,8 @@ describe("GoalFlyout: a save conflict belongs to its draft (#1207)", () => {
 });
 
 /*
- * The filter rows are one ordered list (web UI redesign, stage 5, Task
- * 17; as Task 14's metric filters): a row keeps its place and the focus
+ * The filter rows are one ordered list (as the Studio's metric filters):
+ * a row keeps its place and the focus
  * when its dimension changes; Add focuses the new row, Remove the next
  * row, else the previous, else "Add filter".
  */
@@ -384,6 +384,15 @@ describe("GoalFlyout: the filter rows keep their place and the focus", () => {
     await click(option);
   }
 
+  it("the rows are a list: a screen reader says how many and which", async () => {
+    await openOn({ country: "DE", device: "ios" });
+    const lists = flyout().querySelectorAll('ul[role="list"]');
+    expect(lists).toHaveLength(1);
+    const items = lists[0]!.querySelectorAll(":scope > li");
+    expect(items).toHaveLength(2);
+    expect(items[1]!.contains(dimension(2))).toBe(true);
+  });
+
   it("Add filter puts the focus on the new row's dimension", async () => {
     await openOn({});
     await click(add());
@@ -419,8 +428,8 @@ describe("GoalFlyout: the filter rows keep their place and the focus", () => {
 });
 
 /*
- * The Studio passes its pending edits' tracker (web UI redesign, stage 5,
- * Task 17): a goal being created or saved holds its Save and its leave
+ * The Studio passes its pending edits' tracker: a goal being created or
+ * saved holds its Save and its leave
  * guard until the answer is in.
  */
 describe("GoalFlyout: trackSave", () => {
@@ -482,12 +491,12 @@ describe("GoalFlyout: trackSave", () => {
 });
 
 /*
- * Task 17, fix round 1: the opener gets the focus back when the opener
+ * The opener gets the focus back when the opener
  * was never focused (Safari and Firefox on macOS do not focus a clicked
  * button); a filter row waiting for a value goes with its metric; a
  * failed save settles its tracking.
  */
-describe("GoalFlyout: fix round 1", () => {
+describe("GoalFlyout: the opener, a waiting row, a failed save", () => {
   it("returnFocusTo: Cancel gives the focus to the opener, though it was not focused when it opened", async () => {
     const opener = { current: null as HTMLButtonElement | null };
     function Host() {

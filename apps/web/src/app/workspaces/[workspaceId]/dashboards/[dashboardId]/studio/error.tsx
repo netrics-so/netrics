@@ -1,13 +1,10 @@
 "use client";
 
-import { Button } from "@netrics/ui/components/button";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 
-import { RouteError } from "@/components/page/route-states";
 import { dashboardHref, dashboardsHref } from "@/lib/build-links";
-import { useT } from "@/lib/i18n/client";
 
+import { StudioErrorView } from "./error-view";
 import { dashboardUnread } from "./unread";
 
 /**
@@ -27,29 +24,20 @@ export default function StudioError({
   reset: () => void;
   retry: () => void;
 }) {
-  const t = useT("studio.states");
   const { workspaceId, dashboardId } = useParams<{
     workspaceId: string;
     dashboardId: string;
   }>();
   const unread = dashboardUnread(error.digest);
   return (
-    <RouteError
-      title={t("errorTitle")}
+    <StudioErrorView
+      error={error}
       retry={retry}
-      digest={error.digest}
-      secondaryAction={
-        <Button variant="secondary" asChild>
-          <Link
-            href={
-              unread
-                ? dashboardsHref(workspaceId)
-                : dashboardHref(workspaceId, dashboardId)
-            }
-          >
-            {unread ? t("backToDashboards") : t("backToDashboard")}
-          </Link>
-        </Button>
+      unread={unread}
+      backHref={
+        unread
+          ? dashboardsHref(workspaceId)
+          : dashboardHref(workspaceId, dashboardId)
       }
     />
   );

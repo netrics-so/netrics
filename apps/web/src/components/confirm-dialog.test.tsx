@@ -249,6 +249,80 @@ describe("useConfirmation", () => {
   });
 });
 
+describe("useConfirmation: where the focus goes back", () => {
+  it("a question asked by a press that left the button unfocused (Safari, Firefox on macOS) gives the focus back to that button", async () => {
+    let ask: ((q: Question) => Promise<boolean>) | null = null;
+    function Asker() {
+      const confirmation = useConfirmation();
+      ask = confirmation.ask;
+      return (
+        <>
+          <button type="button" onClick={() => void ask!(question)}>
+            Hide this review
+          </button>
+          {confirmation.dialog}
+        </>
+      );
+    }
+    mounted.push(await mountI18n(<Asker />));
+    const hide = [...document.querySelectorAll("button")].find(
+      (entry) => entry.textContent === "Hide this review",
+    )!;
+    // As those browsers press a button: the events, but no focus on it.
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => {
+      hide.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+      );
+      hide.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(document.activeElement).not.toBe(hide);
+    const dialog = document.querySelector<HTMLElement>('[data-slot="modal"]')!;
+    await act(async () => {
+      button(dialog, "Cancel").click();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(document.activeElement).toBe(hide);
+  });
+
+  it("a keyboard press, which focuses the button, still gives it back there", async () => {
+    let ask: ((q: Question) => Promise<boolean>) | null = null;
+    function Asker() {
+      const confirmation = useConfirmation();
+      ask = confirmation.ask;
+      return (
+        <>
+          <button type="button" onClick={() => void ask!(question)}>
+            Hide this review
+          </button>
+          <button type="button">Other</button>
+          {confirmation.dialog}
+        </>
+      );
+    }
+    mounted.push(await mountI18n(<Asker />));
+    const [hide, other] = [...document.querySelectorAll("button")];
+    // An earlier press elsewhere is not the asker.
+    await act(async () => {
+      other!.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+      );
+    });
+    await act(async () => {
+      hide!.focus();
+      hide!.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const dialog = document.querySelector<HTMLElement>('[data-slot="modal"]')!;
+    await act(async () => {
+      button(dialog, "Cancel").click();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(document.activeElement).toBe(hide);
+  });
+});
+
 describe("typedNameMatches", () => {
   it.each([
     ["Acme", "Acme", true],

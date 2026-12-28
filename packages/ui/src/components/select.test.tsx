@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -276,6 +277,42 @@ describe("Select groups and load errors", () => {
     expect(document.activeElement).toBe(retry);
     await click(retry);
     expect(retries).toBe(1);
+  });
+
+  it("a retry that mends the read keeps the focus in the list: on the chosen option, not the page", async () => {
+    function Retrying() {
+      const [failed, setFailed] = useState(true);
+      return (
+        <Select
+          options={THEMES}
+          value="dark"
+          onValueChange={noop}
+          aria-label="Theme"
+          {...(failed
+            ? {
+                loadError: {
+                  label: "The themes could not be loaded.",
+                  retryLabel: "Try again",
+                  onRetry: () => setFailed(false),
+                },
+              }
+            : {})}
+        />
+      );
+    }
+    await mount(<Retrying />);
+    await open();
+    const retry = document.querySelector<HTMLElement>(
+      '[data-slot="select-retry"]',
+    )!;
+    expect(document.activeElement).toBe(retry);
+    await click(retry);
+    await settle(20);
+    // The retry went with the failure: the options are there, and the
+    // focus with them.
+    expect(retry.isConnected).toBe(false);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.textContent).toBe("Dark");
   });
 
   it("loadError without onRetry offers no retry", async () => {

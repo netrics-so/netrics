@@ -15,7 +15,7 @@ import {
 
 import type { StageSheet } from "@netrics/ui/components/stage-frame";
 
-import type { StudioAction } from "@/lib/studio-document";
+import { widgetKey, type StudioAction } from "@/lib/studio-document";
 import type { StudioConnection } from "@/lib/studio-widgets";
 
 import type {
@@ -164,6 +164,16 @@ export function useStudio(): StudioContextValue {
 /** The stage handle's slot; null outside the Studio (use-stage-handle.ts). */
 export function useStageSlot(): StageHandleSlot | null {
   return useContext(StudioContext)?.stage ?? null;
+}
+
+/**
+ * What the inspector keys a widget's parts by (`widgetKey`): kept across
+ * the save that gives a new widget its id; the id itself outside the
+ * Studio.
+ */
+export function useWidgetKey(widgetId: string): string {
+  const state = useContext(StudioContext)?.state;
+  return state ? widgetKey(state, widgetId) : widgetId;
 }
 
 /** The Studio's unfinished-text registry; null outside the Studio. */

@@ -169,6 +169,46 @@ export interface StudioState {
    * deletion made (use-removal-notice.ts).
    */
   revision: number;
+  /**
+   * A widget's key for the inspector's parts, when it is not its id: a
+   * save gives a widget the server did not know an id of its own, and
+   * its parts (the order of its filter rows, a held text) stay mounted
+   * under the key it had before (`widgetKey`).
+   */
+  widgetKeys?: Readonly<Record<string, string>>;
+}
+
+/**
+ * What the inspector keys a widget's parts by: its id, or the key it had
+ * before a save gave it its id.
+ */
+export function widgetKey(
+  state: Pick<StudioState, "widgetKeys">,
+  widgetId: string,
+): string {
+  return state.widgetKeys?.[widgetId] ?? widgetId;
+}
+
+/**
+ * The keys of a save's answer: each widget the save gave a new id keeps
+ * the key of the widget at its place in the draft that was sent (the
+ * server keeps the order of the slides and their widgets).
+ */
+function savedWidgetKeys(
+  state: StudioState,
+  document: StudioDocument,
+): Readonly<Record<string, string>> {
+  const keys: Record<string, string> = {};
+  document.slides.forEach((slide, slideIndex) => {
+    const sent = state.draft.slides[slideIndex]?.widgets ?? [];
+    slide.widgets.forEach((widget, index) => {
+      const before = sent[index];
+      if (!before || before.type !== widget.type) return;
+      const key = widgetKey(state, before.id);
+      if (key !== widget.id) keys[widget.id] = key;
+    });
+  });
+  return keys;
 }
 
 /** What a refused save named of a rows widget: its source and columns. */
@@ -2006,6 +2046,7 @@ function studioReducerOf(newId: () => string) {
             version: action.dashboard.version,
             saved: toSaved(action.dashboard, document),
             draft: document,
+            widgetKeys: savedWidgetKeys(state, document),
             // Undo does not reach across a save: the server's copy has its
             // own ids and may have re-based the primary format.
             past: [],

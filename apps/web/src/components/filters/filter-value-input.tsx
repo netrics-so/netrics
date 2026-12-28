@@ -22,8 +22,8 @@ import { hasValueLabels } from "@/lib/filter-values";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 /*
- * One shared filter's value as fields (web UI redesign, stage 5, Task 18;
- * spec "The filter bar", "Filters tab"): the filter bar's popover and
+ * One shared filter's value as fields (spec "The filter bar", "Filters
+ * tab"): the filter bar's popover and
  * sheet, and the Filters tab's default selection and fixed scope. A
  * values filter is a Combobox (`multiple`) on useFilterValues: the
  * server's values searched as they are typed, in pages of 100, and a
@@ -43,6 +43,7 @@ export function FilterValueInput({
   label,
   description,
   valuesFrom = {},
+  resets = 0,
 }: {
   workspaceId: string;
   filter: DashboardDataFilter;
@@ -58,11 +59,18 @@ export function FilterValueInput({
    * at the versions the draft's widgets pin (the Studio).
    */
   valuesFrom?: Omit<FilterValuesFrom, "filterId">;
+  /**
+   * Counts the caller's resets (Reset filters): each one drops a typed
+   * text, also when the value it resets to is the one already held (a
+   * range left open, with a text that was no value typed in it).
+   */
+  resets?: number;
 }): ReactElement {
   return filter.mode === "range" ? (
     <RangeInputs
       filter={filter}
       value={value ?? null}
+      resets={resets}
       label={label}
       description={description}
       onChange={onChange}
@@ -199,12 +207,14 @@ function RangeInputs({
   value,
   label,
   description,
+  resets,
   onChange,
 }: {
   filter: DashboardDataFilter;
   value: DashboardFilterValue;
   label: string;
   description: string | undefined;
+  resets: number;
   onChange(value: DashboardFilterValue): void;
 }) {
   const t = useT("screens");
@@ -227,14 +237,19 @@ function RangeInputs({
     raw === null || raw === undefined ? "" : String(raw);
   // What was typed stays as typed ("1." on the way to "1.5", or a text
   // that is no value yet) while the value held is the one this field
-  // sent; a new value from outside (Reset filters) drops every typed
-  // text and shows that value.
+  // sent; a new value from outside drops every typed text and shows that
+  // value, and so does a reset, whatever value it leaves.
   const [typed, setTyped] = useState<{ from?: string; to?: string }>({});
   const valueKey = JSON.stringify(value ?? null);
   const [heldKey, setHeldKey] = useState(valueKey);
-  if (heldKey !== valueKey) {
+  const [heldResets, setHeldResets] = useState(resets);
+  if (heldKey !== valueKey || heldResets !== resets) {
+    if (heldResets !== resets || sent.current !== valueKey) {
+      setTyped({});
+      sent.current = null;
+    }
     setHeldKey(valueKey);
-    if (sent.current !== valueKey) setTyped({});
+    setHeldResets(resets);
   }
   /** The value a text stands for; undefined when it is none. */
   const read = (input: string): unknown => {

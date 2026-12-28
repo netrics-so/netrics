@@ -81,7 +81,11 @@ describe("while a save runs", () => {
     expect(api.saveDashboard).toHaveBeenCalledOnce();
     for (const label of [common.save, t.editor.undo, t.editor.redo]) {
       const control = byRole("button", label, bar());
-      expect(control.getAttribute("aria-disabled") ?? "true").toBe("true");
+      // Disabled one way or the other: a missing attribute is no pass.
+      expect(
+        control.getAttribute("aria-disabled") === "true" ||
+          control.hasAttribute("disabled"),
+      ).toBe(true);
       expect(reason(control)).toBe(common.saving);
     }
     await click(byRole("button", t.bar.more, bar()));

@@ -264,6 +264,35 @@ describe("the widget inspector", () => {
     expect(document.getElementById(widgetTargetId(ID(11)))).not.toBeNull();
   });
 
+  it("the lists banner's Try again that mends the reads goes with its banner and leaves the focus on the Studio's heading, not the page", async () => {
+    // Every read fails at first (stubStudioBrowser): the lists banner.
+    await select([textWidget(11)]);
+    const words = studioEn.studio.banner;
+    const banner = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="status"]')].find(
+        (entry) => entry.textContent?.includes(words.listsTitle),
+      ) ?? null;
+    expect(banner()).not.toBeNull();
+    // The reads answer now.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes("/data/sources")
+          ? Response.json({ sources: [] })
+          : String(input).includes("/published-models")
+            ? Response.json({ models: [] })
+            : new Response("{}", { status: 503 }),
+      ),
+    );
+    const retry = byRole("button", words.tryAgain, banner()!);
+    await act(async () => retry.focus());
+    await click(retry);
+    await settle(50);
+    expect(banner()).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.tagName).toMatch(/^H[1-3]$/);
+  });
+
   it("a measure widget's Source says the published models could not be loaded, with its named retry", async () => {
     // The Studio's reads all fail here (stubStudioBrowser): the models and
     // the tables, said together by the Source picker (#1470).
@@ -323,6 +352,43 @@ describe("the widget inspector", () => {
     await settle(100);
     expect(document.getElementById(widgetTargetId(ID(11)))).toBeNull();
     expect(notices.map((notice) => notice.title)).toEqual([t.widgetDeleted]);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      studioEn.studio.canvas.label,
+    );
+  });
+
+  it("Delete widget from the head's menu opened as WebKit and Firefox on macOS press it (no focus on the pressed button): the focus on the canvas group", async () => {
+    await select([textWidget(11), textWidget(12, { y: 4 })]);
+    // Those engines fire the press's events but leave the focus where it
+    // was: the menu's trigger is not focused, so the menu has no opener.
+    const press = async (element: HTMLElement) => {
+      await act(async () => {
+        for (const type of ["pointerdown", "mousedown"])
+          element.dispatchEvent(
+            new (type === "pointerdown" ? PointerEvent : MouseEvent)(type, {
+              bubbles: true,
+              cancelable: true,
+              button: 0,
+            }),
+          );
+        for (const type of ["pointerup", "mouseup", "click"])
+          element.dispatchEvent(
+            new (type === "pointerup" ? PointerEvent : MouseEvent)(type, {
+              bubbles: true,
+              cancelable: true,
+              button: 0,
+            }),
+          );
+      });
+      await settle(50);
+    };
+    (document.activeElement as HTMLElement | null)?.blur();
+    const trigger = byRole("button", t.widgetMenu, inspector());
+    await press(trigger);
+    expect(document.activeElement).not.toBe(trigger);
+    await press(byRole("menuitem", t.deleteWidget));
+    await settle(100);
+    expect(document.getElementById(widgetTargetId(ID(11)))).toBeNull();
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
       studioEn.studio.canvas.label,
     );
@@ -398,6 +464,28 @@ describe("the widget inspector", () => {
     await click(tab("16:9"));
     expect(bar.textContent).toContain(studioEn.studio.bar.saved);
     expect(bar.textContent).not.toContain(studioEn.studio.bar.unsaved);
+  });
+
+  it("leaving a format with held Layout numbers says that they went (a problem's link to the canvas leaves it the same way)", async () => {
+    await select([textWidget(11), textWidget(12, { x: 6 })], true);
+    const tab = (ratio: string) =>
+      allByRole("tab").find((entry) => entry.textContent?.includes(ratio))!;
+    await click(tab("9:16"));
+    await click(document.getElementById(widgetTargetId(ID(11)))!);
+    await click(byRole("tab", t.layout, inspector()));
+    await type(byRole("spinbutton", t.column, inspector()), "");
+    notices.length = 0;
+    await click(tab("16:9"));
+    expect(notices.map((notice) => notice.title)).toEqual([
+      webTranslator("en", "studio.inspector")("layoutTextsDropped", {
+        count: 1,
+      }),
+    ]);
+    // Leaving a format with nothing held says nothing.
+    notices.length = 0;
+    await click(tab("9:16"));
+    await click(tab("16:9"));
+    expect(notices).toEqual([]);
   });
 
   it("a refused Layout number keeps its error across a reselection", async () => {

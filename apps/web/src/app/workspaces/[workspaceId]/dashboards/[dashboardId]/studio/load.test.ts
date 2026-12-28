@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { dashboardUnread } from "./unread";
+
 /*
  * The Studio's server reads (spec "States"). React's `cache()` memoises
  * only inside a server request (the `react-server` build); here it would
@@ -173,6 +175,59 @@ describe("the page's lists (Review Focus 5)", () => {
     await expect(read()).rejects.toThrow(`${name} down`);
   });
 
+  it("each failed list read gets its own reference", async () => {
+    const reads = [
+      ["listWorkspaceMetrics", "metrics"],
+      ["listConnections", "connections"],
+      ["getWorkspace", "workspace"],
+      ["listThemes", "themes"],
+      ["listImages", "images"],
+    ] as const;
+    const digests: string[] = [];
+    for (const [name, read] of reads) {
+      const cause = new Error(`${name} down: workspace w1`);
+      api[name].mockRejectedValueOnce(cause);
+      const thrown = (await load
+        .loadStudioLists(new Headers(), "w1", true)
+        .catch((error: unknown) => error)) as Error & { digest?: string };
+      // The read's own error, with its message for the server's log.
+      expect(thrown).toBe(cause);
+      // The read's name and a random part, nothing of the workspace or
+      // the error's message; never the mark of an unread dashboard.
+      expect(thrown.digest).toMatch(
+        new RegExp(`^studio-list-${read}-[0-9a-z]{10}$`),
+      );
+      expect(dashboardUnread(thrown.digest)).toBe(false);
+      digests.push(thrown.digest!);
+    }
+    // The same read failing twice: two references.
+    api.listThemes.mockRejectedValueOnce(new Error("themes down"));
+    const again = (await read().catch((error: unknown) => error)) as {
+      digest?: string;
+    };
+    expect(again.digest).toMatch(/^studio-list-themes-/);
+    digests.push(again.digest!);
+    expect(new Set(digests).size).toBe(digests.length);
+  });
+
+  it("a failed list read that is not an Error is wrapped and marked", async () => {
+    api.listImages.mockRejectedValue("images down");
+    const thrown = (await read().catch((error: unknown) => error)) as Error & {
+      digest?: string;
+    };
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown.cause).toBe("images down");
+    expect(thrown.digest).toMatch(/^studio-list-images-[0-9a-z]{10}$/);
+  });
+
+  it("a failed list read that Next already marked passes through unchanged", async () => {
+    const redirect = Object.assign(new Error("NEXT_REDIRECT"), {
+      digest: "NEXT_REDIRECT;replace;/login;307;",
+    });
+    api.listThemes.mockRejectedValue(redirect);
+    await expect(read()).rejects.toBe(redirect);
+  });
+
   it("a degradable list failing is null and the page goes on: the goals", async () => {
     api.listGoals.mockRejectedValue(new Error("goals down"));
     const lists = await read();
@@ -202,7 +257,7 @@ describe("the page's lists (Review Focus 5)", () => {
     expect(lists.workspace?.timeZone).toBe("Europe/Berlin");
   });
 
-  it("does not read the dashboards list: Show on screens reads its own names (Task 19)", async () => {
+  it("does not read the dashboards list: Show on screens reads its own names", async () => {
     api.listDashboards.mockRejectedValue(new Error("dashboards down"));
     await expect(read()).resolves.toBeDefined();
     expect(api.listDashboards).not.toHaveBeenCalled();

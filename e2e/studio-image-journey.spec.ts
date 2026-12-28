@@ -310,7 +310,7 @@ test("an upload started for widget A, then B, then A again is not applied (#1035
   page,
 }, testInfo) => {
   // The inspector stays mounted while the selection moves between two
-  // image widgets (their Image field, Task 17): A, then B, then A again
+  // image widgets (their Image field): A, then B, then A again
   // is a new showing of A, and the answer started in the first is
   // dropped.
   const locale = testInfo.project.name as Locale;

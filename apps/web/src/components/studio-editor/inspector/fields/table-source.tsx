@@ -33,7 +33,7 @@ import { FilterExclusions } from "./filter-exclusions";
 import { TableFilterMappings } from "./table-mappings";
 import { TablePeriodFields, TableValuesField } from "./table-values";
 import { TableVersionField } from "./table-version";
-import { PinStatus } from "./table/pin-status";
+import { PinStatus, useHeldFieldIds } from "./table/pin-status";
 import type { TablePick } from "./use-table-pick";
 import { WidgetFilterField } from "./widget-filter";
 
@@ -123,6 +123,9 @@ export function TableMeasureDataFields({
   const { binding, table, model, update, loaded } = pick;
   const view = widget.options.view;
   const at = { widgetId: widget.id, slideId: props.slideId };
+  // A held text's link to a field hidden while the pinned version's
+  // fields are unknown leads to the status.
+  const heldHere = useHeldFieldIds(widget.id, "data");
   const refs = tableFormulaRefs(table?.fields ?? []);
   const fields = (table?.fields ?? [])
     .filter((field) => field.type !== "json")
@@ -172,6 +175,7 @@ export function TableMeasureDataFields({
           pin={pick.pin}
           version={binding.table.version}
           onRetry={loaded.retry}
+          standsFor={heldHere}
         />
       ) : (
         <>
@@ -321,6 +325,7 @@ export function TableMeasureDataFields({
 export function TableViewField({ widget }: { widget: TableMeasureWidget }) {
   const { binding, table, update, unresolved, pin, loaded } =
     useTablePickScope();
+  const heldHere = useHeldFieldIds(widget.id, "style");
   // Nothing to choose from until the pinned version's fields are known:
   // the Style tab says why, as the Data tab does.
   if (unresolved)
@@ -329,6 +334,7 @@ export function TableViewField({ widget }: { widget: TableMeasureWidget }) {
         pin={pin}
         version={binding.table.version}
         onRetry={loaded.retry}
+        standsFor={heldHere}
       />
     );
   return (

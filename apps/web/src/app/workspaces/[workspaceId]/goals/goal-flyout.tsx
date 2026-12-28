@@ -602,21 +602,27 @@ function GoalFields({
             <Banner tone="error" role="alert" title={form.errors.filters} />
           ) : null}
           <div className="flex min-w-0 flex-col gap-3">
-            {rows.map((row, index) => (
-              <div key={row.id} ref={filterRows.rowRef(row.id)}>
-                <FilterRowFields
-                  workspaceId={workspaceId}
-                  binding={binding}
-                  row={row}
-                  number={index + 1}
-                  dimensions={[row.dimension, ...free]}
-                  nameOf={nameOf}
-                  readOnly={readOnly}
-                  onChange={(next) => setRow(row, next)}
-                  onRemove={() => removeRow(row)}
-                />
-              </div>
-            ))}
+            {/* A list, so a screen reader says how many filters there are
+                and which one it is in (`role` keeps that in Safari). */}
+            {rows.length > 0 ? (
+              <ul role="list" className="m-0 flex min-w-0 flex-col gap-3 p-0">
+                {rows.map((row, index) => (
+                  <li key={row.id} ref={filterRows.rowRef(row.id)}>
+                    <FilterRowFields
+                      workspaceId={workspaceId}
+                      binding={binding}
+                      row={row}
+                      number={index + 1}
+                      dimensions={[row.dimension, ...free]}
+                      nameOf={nameOf}
+                      readOnly={readOnly}
+                      onChange={(next) => setRow(row, next)}
+                      onRemove={() => removeRow(row)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {readOnly ? null : (
               <div ref={filterRows.addRef}>
                 <Button

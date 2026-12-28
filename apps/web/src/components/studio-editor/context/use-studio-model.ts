@@ -94,6 +94,23 @@ export function useStudioModel(
     query: pickerQuery(scope),
     keep: boundModels,
   });
+  // Whether the catalog lists a model's measure now: a held text of a
+  // field drawn only for a listed measure (a measure's currency box) is
+  // live only while it is, as the inspector draws it, so Save never waits
+  // on a box no link can reach. Read at the time of asking.
+  const latestModels = useRef(catalog.models);
+  useEffect(() => {
+    latestModels.current = catalog.models;
+  });
+  const modelLists = useCallback(
+    (modelId: string, measureId: string) =>
+      latestModels.current.some(
+        (model) =>
+          model.modelId === modelId &&
+          model.measures.some((measure) => measure.id === measureId),
+      ),
+    [],
+  );
   // Tables a measure widget binds directly (#947), kept like models.
   const boundTables = useMemo(
     () => boundTableRefs(state.draft.slides),
@@ -304,6 +321,7 @@ export function useStudioModel(
     goals,
     onGoalSaved,
     isGauge,
+    modelLists,
     draft,
     slide,
     slideIndex,

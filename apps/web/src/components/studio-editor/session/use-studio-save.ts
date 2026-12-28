@@ -307,6 +307,11 @@ export function useStudioSave({
           toReplaceRequest(state, rebaseTo ? { primaryFormat: rebaseTo } : {}),
         );
         dispatch({ type: "saved", dashboard: saved });
+        // Save refused while a text was held in a field shown, so what is
+        // left is dormant: kept for an Undo, which the save just ended.
+        // Nothing can bring it back now (the server's copy has its own
+        // objects), so none is kept to come back with a later edit.
+        for (const item of unfinished.items) unfinished.clear(item.key);
         cleared();
         notify({ kind: "success", title: session("saved") });
         if (rebaseTo && saved.primaryFormat === rebaseTo) {

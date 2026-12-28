@@ -397,6 +397,48 @@ describe("useStudioSave", () => {
     expect(view.current().session.refused).toMatchObject({ kind: "server" });
   });
 
+  it("a save ends the dormant held texts with the history: none is left to come back with a later edit", async () => {
+    const view = await edited();
+    // A code held for a value the draft no longer has: dormant.
+    await view.run(() =>
+      view.current().unfinished.set({
+        key: "field:w:format:value:gone",
+        widgetId: rows.id,
+        slideId: null,
+        tab: "style",
+        fieldId: "box",
+        text: "EU",
+        label: "Fee: currency code",
+        live: () => false,
+      }),
+    );
+    api.saveDashboard.mockResolvedValue({
+      dashboard: { ...dashboard, name: "Renamed", version: 4 },
+    });
+    await view.run(() => view.current().session.save());
+    expect(view.current().state.version).toBe(4);
+    expect(view.current().unfinished.items).toEqual([]);
+  });
+
+  it("a failed save keeps them: Undo can still bring their fields back", async () => {
+    const view = await edited();
+    await view.run(() =>
+      view.current().unfinished.set({
+        key: "field:w:format:value:gone",
+        widgetId: rows.id,
+        slideId: null,
+        tab: "style",
+        fieldId: "box",
+        text: "EU",
+        label: "Fee: currency code",
+        live: () => false,
+      }),
+    );
+    api.saveDashboard.mockRejectedValue(new ApiError(500, "internal"));
+    await view.run(() => view.current().session.save());
+    expect(view.current().unfinished.items).toHaveLength(1);
+  });
+
   it("a pending check refuses Save, Discard, Load theirs and the copy (#1022)", async () => {
     const view = await edited();
     const check = deferred<void>();

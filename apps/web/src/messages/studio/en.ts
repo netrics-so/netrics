@@ -661,6 +661,8 @@ export const studioEn = {
       increase: "Increase",
       decrease: "Decrease",
       overlap: "Another widget is there.",
+      layoutTextsDropped:
+        "{count, plural, one {An unfinished Layout number was dropped} other {# unfinished Layout numbers were dropped}} when you left that format.",
       outside: "That leaves the grid.",
       tooSmall: "At least {w} × {h} for this type.",
       page: "Page",
@@ -829,6 +831,9 @@ export const studioEn = {
         filtersHelp:
           "Count only what has these values: one of the largest each.",
         addFilter: "Add filter",
+        filtersKept:
+          "The metric isn’t available: the widget keeps these filters. Remove those it no longer needs.",
+        storedFilter: "{dimension}: {value}",
         everyDimension: "Every dimension of this metric has a filter.",
         filterDimension: "Filter {number}: dimension",
         filterValue: "Filter {number}: value",
@@ -947,7 +952,7 @@ export const studioEn = {
         itemSearch: "Search or type an item",
         itemEmpty: "No item in the preview matches.",
         useItem: "Use “{label}”",
-        limitRange: "At most {max}.",
+        limitRange: "1 to {max}.",
         itemOnData: "Choose the item on the Data tab.",
         changedOnData:
           "To show when it changed, choose its “Changed” field on the Data tab.",

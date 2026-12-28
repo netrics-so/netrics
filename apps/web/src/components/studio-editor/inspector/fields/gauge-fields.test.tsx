@@ -43,11 +43,20 @@ vi.mock("next/navigation", () => ({
 
 const createGoal = vi.fn();
 const updateGoal = vi.fn();
-vi.mock("@/lib/api", async (original) => ({
-  ...(await original<typeof import("@/lib/api")>()),
-  createGoal: (...args: unknown[]) => createGoal(...args) as unknown,
-  updateGoal: (...args: unknown[]) => updateGoal(...args) as unknown,
-}));
+const saveDashboard = vi.fn();
+vi.mock("@/lib/api", async (original) => {
+  const api = await original<typeof import("@/lib/api")>();
+  return {
+    ...api,
+    createGoal: (...args: unknown[]) => createGoal(...args) as unknown,
+    updateGoal: (...args: unknown[]) => updateGoal(...args) as unknown,
+    // The real save unless a test holds its answer.
+    saveDashboard: (...args: Parameters<typeof api.saveDashboard>) =>
+      saveDashboard.getMockImplementation()
+        ? (saveDashboard(...args) as unknown)
+        : api.saveDashboard(...args),
+  };
+});
 
 let unmount: (() => Promise<void>) | null = null;
 beforeEach(() => stubStudioBrowser());
@@ -57,6 +66,7 @@ afterEach(async () => {
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
   createGoal.mockReset();
+  saveDashboard.mockReset();
 });
 
 const visits = {
@@ -339,6 +349,69 @@ describe("a goal made from a gauge (#1035 item 3)", () => {
     await select(ID(11));
     expect(byRole("combobox", "Goal", panel()).textContent).toContain(
       "Monthly visits",
+    );
+  });
+
+  it("a goal created during a save cannot meet the server's new widget ids: Save waits for the goal, and a running save makes the inspector inert", async () => {
+    // A save gives a widget the server did not know a new id, so a goal
+    // answered after the save went out would look for a gauge that is
+    // gone. Neither order can happen: the goal's creation is a pending
+    // edit that holds Save up, and while a save runs New goal cannot be
+    // pressed.
+    await open([gauge(11, monthly)]);
+    await click(byRole("combobox", "Goal", panel()));
+    await click(allByRole("option")[1]!);
+    const answer = await createHeld();
+    let sent: { slides: { widgets: { id?: string; goalId?: string }[] }[] } = {
+      slides: [],
+    };
+    let respond: () => void = () => {};
+    saveDashboard.mockImplementation(async (...args: unknown[]) => {
+      sent = args[2] as typeof sent;
+      const board = testDashboard([
+        {
+          id: ID(2),
+          widgets: [
+            {
+              ...gauge(11, monthly),
+              // The id the server gives a widget it did not know.
+              id: ID(90),
+              goalId: ID(63),
+              goalName: "Signups",
+            } as DashboardWidget,
+          ],
+        },
+      ]);
+      await new Promise<void>((resolve) => (respond = resolve));
+      return { dashboard: { ...board, version: 2 } };
+    });
+    const save = () =>
+      [...barOf().querySelectorAll<HTMLElement>("button")].find(
+        (button) => button.textContent?.trim() === "Save",
+      )!;
+    // Save, pressed while the goal is being created, sends nothing.
+    expect(save().getAttribute("aria-disabled")).toBe("true");
+    await click(save());
+    await settle(20);
+    expect(saveDashboard).not.toHaveBeenCalled();
+    await answer(goalOf(63, "Signups", null));
+    await settle(400);
+    // Once the goal is bound, the save carries it.
+    await click(save());
+    await settle(20);
+    expect(saveDashboard).toHaveBeenCalledTimes(1);
+    expect(sent.slides[0]!.widgets[0]!.goalId).toBe(ID(63));
+    // While the save runs, the inspector (New goal with it) is inert.
+    expect(inspector().closest("[inert]")).not.toBeNull();
+    await act(async () => {
+      respond();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await settle(400);
+    expect(inspector().closest("[inert]")).toBeNull();
+    await select(ID(90));
+    expect(byRole("combobox", "Goal", panel()).textContent).toContain(
+      "Signups",
     );
   });
 

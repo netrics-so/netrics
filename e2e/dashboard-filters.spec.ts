@@ -23,8 +23,7 @@ import {
 import { installWithConnections } from "./support/store-template.ts";
 
 /**
- * Shared dashboard filters (#624, #1302; web UI redesign, stage 5, Task
- * 18), in English and German: from 720 px one button per filter
+ * Shared dashboard filters (#624, #1302), in English and German: from 720 px one button per filter
  * ("App: All") opening a popover, one open at a time, never covering
  * another filter's button; Escape, a press outside and Done close it and
  * the focus returns to its button; a value chosen moves no button and
@@ -166,6 +165,54 @@ test("dashboard filter popovers open one at a time", async ({
   await bar.getByRole("button", { name: t.reset, exact: true }).click();
   await expect(app).toHaveText(all("App"));
   await expect(bar.getByRole("button", { name: t.reset })).toHaveCount(0);
+});
+
+test.describe("at the narrowest width with one button per filter", () => {
+  test.use({ viewport: { width: 721, height: 800 } });
+
+  test("the row of filter buttons is bound by the bar: Reset stays in sight, the page never scrolls sideways", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const { t, bar } = await openDashboard(page, locale);
+    // A value set, so Reset filters is there beside the row.
+    const app = filterButton(bar, "App");
+    await app.click();
+    const popover = filterPopover(page, "App");
+    await filterValuesField(popover, "App").click();
+    await typeValue(page, locale, "Example app");
+    await closeValues(page);
+    await popover.getByRole("button", { name: t.done, exact: true }).click();
+    const reset = bar.getByRole("button", { name: t.reset, exact: true });
+    await expect(reset).toBeVisible();
+    const row = bar.locator('[data-slot="scroll-row"]');
+    const rowBox = await boxOf(row);
+    const barBox = await boxOf(bar);
+    const resetBox = await boxOf(reset);
+    // The row stays inside the bar and scrolls what does not fit, rather
+    // than growing past it; Reset (beside it or below) inside the bar too.
+    // The row reaches 4 px past its items on each side for their focus
+    // rings, and pulls itself back by as much (ScrollRow's -m-1 p-1).
+    const RING = 4;
+    expect(rowBox.x).toBeGreaterThanOrEqual(barBox.x - RING - 0.5);
+    expect(rowBox.x + rowBox.width).toBeLessThanOrEqual(
+      barBox.x + barBox.width + RING + 0.5,
+    );
+    expect(
+      await row.evaluate(
+        (element) => element.scrollWidth > element.clientWidth,
+      ),
+    ).toBe(true);
+    expect(resetBox.x).toBeGreaterThanOrEqual(barBox.x - 0.5);
+    expect(resetBox.x + resetBox.width).toBeLessThanOrEqual(
+      barBox.x + barBox.width + 0.5,
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+  });
 });
 
 test.describe("on a phone", () => {
