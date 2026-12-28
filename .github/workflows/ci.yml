@@ -67,6 +67,16 @@ jobs:
       # started. Not blocking either; when it fails the journeys do not
       # run and print no result line, so the trial does not count that
       # run as clean (a clean run prints `dev-journeys: result=clean`).
+      # The browser comes from the cache the journeys use (keyed by the
+      # installed Playwright version); this job also runs on pushes to the
+      # integration branch, so the cache is there for its pull requests.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-chromium
       - name: Browser for the development-mode journeys
         id: dev-journeys-browser
         continue-on-error: true
@@ -106,6 +116,64 @@ jobs:
       # the tvOS app are generated from it). Fix with `pnpm openapi`.
       - run: pnpm openapi:check
 
+  # The build the journeys and the visual checks start from, made once per
+  # commit (#1263): `pnpm build`'s output that their servers run (the API's
+  # and the packages' `dist`, the web app's `.next` without its cache and
+  # its standalone copy), as one tar in an artifact named after the commit.
+  # The legs below download it instead of building; they still install
+  # the dependencies (node_modules are links, not artifact material). A
+  # tar keeps the hidden `.next` and the files' modes. One build serves
+  # every leg because the web build takes nothing from its environment
+  # (ADR 0013, guarded by `web-build-env`, which keeps building on its
+  # own) and none of these jobs sets a build-time variable: their
+  # differences (ports, origins, the mail sink, the visual harness) are
+  # read when the servers start. No secret and no .env file is in the
+  # tar: the job has none, and the step below fails if one appears.
+  build:
+    if: github.ref != 'refs/heads/redesign/web-ui'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Pack the build
+        env:
+          ARCHIVE: ${{ runner.temp }}/build-${{ github.sha }}.tar.gz
+        run: |
+          set -euo pipefail
+          tar -czf "$ARCHIVE" \
+            --exclude=apps/web/.next/cache --exclude=apps/web/.next/standalone \
+            apps/server/dist packages/*/dist apps/web/.next
+          if tar -tzf "$ARCHIVE" | grep -E '(^|/)\.env'; then
+            echo "::error::the build archive holds an .env file"
+            exit 1
+          fi
+          echo "Folders:"
+          tar -tzf "$ARCHIVE" | cut -d/ -f1-3 | sort -u
+          echo "apps/web/.next:"
+          tar -tzf "$ARCHIVE" | sed -n 's|^apps/web/\.next/\([^/]*\).*|\1|p' | sort -u | xargs
+          ls -l "$ARCHIVE"
+      # Not zipped again (`archive: false`): the artifact is the tar itself,
+      # named after it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/build-${{ github.sha }}.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+          # A re-run of this job replaces its own earlier upload.
+          overwrite: true
+
   # Browser journeys (Playwright, Chromium only, #570): the built API and web
   # app against a migrated Postgres, as `pnpm dev` runs them locally. Each
   # test signs up its own account and seeds its data through the API; no
@@ -124,6 +192,7 @@ jobs:
   # of the whole matrix, so a new shard needs no change there.
   e2e-shard:
     name: e2e (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
+    needs: build
     if: github.ref != 'refs/heads/redesign/web-ui'
     runs-on: ubuntu-26.04
     permissions:
@@ -172,8 +241,29 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm db:migrate
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-${{ github.sha }}.tar.gz
+          path: ${{ runner.temp }}
+      - name: Unpack the build
+        env:
+          ARCHIVE: ${{ runner.temp }}/build-${{ github.sha }}.tar.gz
+        run: |
+          tar -xzf "$ARCHIVE"
+          test -f apps/server/dist/index.js && test -f apps/web/.next/BUILD_ID
+      # `pnpm db:migrate` without its build: the packages come from the
+      # build job.
+      - name: Migrate the database
+        run: pnpm --filter @netrics/server migrate
+      # The browser from a cache keyed by the installed Playwright version;
+      # its system packages are installed every time.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-chromium
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm e2e --project="$PROJECT" --shard="$SHARD/$SHARDS"
         env:
@@ -198,6 +288,7 @@ jobs:
   # WEB_ORIGIN are not set here.
   e2e-mail:
     name: e2e (mail)
+    needs: build
     if: github.ref != 'refs/heads/redesign/web-ui'
     runs-on: ubuntu-26.04
     permissions:
@@ -233,8 +324,29 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm db:migrate
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-${{ github.sha }}.tar.gz
+          path: ${{ runner.temp }}
+      - name: Unpack the build
+        env:
+          ARCHIVE: ${{ runner.temp }}/build-${{ github.sha }}.tar.gz
+        run: |
+          tar -xzf "$ARCHIVE"
+          test -f apps/server/dist/index.js && test -f apps/web/.next/BUILD_ID
+      # `pnpm db:migrate` without its build: the packages come from the
+      # build job.
+      - name: Migrate the database
+        run: pnpm --filter @netrics/server migrate
+      # The browser from a cache keyed by the installed Playwright version;
+      # its system packages are installed every time.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-chromium
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm e2e:mail
       # A failing journey's trace and report hold the links mailed to its
@@ -250,20 +362,22 @@ jobs:
             test-results/mail/
           retention-days: 14
 
-  # The required check (CLAUDE.md, branch protection): every shard and
-  # the journeys with mail passed. Both results are tested: with
+  # The required check (CLAUDE.md, branch protection): the build, every
+  # shard and the journeys with mail passed. Each result is tested: with
   # `if: always()`, a job that is only listed in `needs` would leave this
-  # one green when it failed.
+  # one green when it failed, and a failed or cancelled build leaves the
+  # legs skipped, which is not success either.
   e2e:
-    needs: [e2e-shard, e2e-mail]
+    needs: [build, e2e-shard, e2e-mail]
     if: ${{ always() && github.ref != 'refs/heads/redesign/web-ui' }}
     runs-on: ubuntu-26.04
     permissions: {}
     timeout-minutes: 5
     steps:
-      - name: Every shard and the journeys with mail passed
-        run: test "$SHARDS" = success && test "$MAIL" = success
+      - name: The build, every shard and the journeys with mail passed
+        run: test "$BUILD" = success && test "$SHARDS" = success && test "$MAIL" = success
         env:
+          BUILD: ${{ needs.build.result }}
           SHARDS: ${{ needs.e2e-shard.result }}
           MAIL: ${{ needs.e2e-mail.result }}
 
@@ -293,6 +407,7 @@ jobs:
   # shard needs no change there.
   visual-engine:
     name: visual (${{ matrix.project }} ${{ matrix.suite }} ${{ matrix.shard }}/${{ matrix.shards }})
+    needs: build
     if: github.ref != 'refs/heads/redesign/web-ui'
     runs-on: ubuntu-26.04
     permissions:
@@ -356,8 +471,20 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm db:migrate
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-${{ github.sha }}.tar.gz
+          path: ${{ runner.temp }}
+      - name: Unpack the build
+        env:
+          ARCHIVE: ${{ runner.temp }}/build-${{ github.sha }}.tar.gz
+        run: |
+          tar -xzf "$ARCHIVE"
+          test -f apps/server/dist/index.js && test -f apps/web/.next/BUILD_ID
+      # `pnpm db:migrate` without its build: the packages come from the
+      # build job.
+      - name: Migrate the database
+        run: pnpm --filter @netrics/server migrate
       - run: pnpm visual --project="$PROJECT" --shard="$SHARD/$SHARDS"
         env:
           PROJECT: ${{ matrix.project }}
@@ -375,17 +502,19 @@ jobs:
             test-results/visual/
           retention-days: 14
 
-  # The required check (CLAUDE.md, branch protection): all engines passed.
+  # The required check (CLAUDE.md, branch protection): the build and all
+  # engines passed (a failed or cancelled build leaves the engines skipped).
   visual:
-    needs: visual-engine
+    needs: [build, visual-engine]
     if: ${{ always() && github.ref != 'refs/heads/redesign/web-ui' }}
     runs-on: ubuntu-26.04
     permissions: {}
     timeout-minutes: 5
     steps:
-      - name: Every engine passed
-        run: test "$RESULT" = success
+      - name: The build and every engine passed
+        run: test "$BUILD" = success && test "$RESULT" = success
         env:
+          BUILD: ${{ needs.build.result }}
           RESULT: ${{ needs.visual-engine.result }}
 
   # One source, same commit (ADR 0013): the web build must not depend on its
