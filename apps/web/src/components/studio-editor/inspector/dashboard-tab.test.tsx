@@ -97,6 +97,19 @@ describe("the Dashboard tab", () => {
     expect(bar().querySelector("h1")?.textContent).toBe("Revenue");
   });
 
+  it("an emptied Default duration says what to enter, not “Finish or clear”", async () => {
+    ({ unmount } = await mountStudio(testDashboard([{ id: ID(2) }])));
+    await openDashboardTab();
+    const duration = byRole("spinbutton", t.duration, panel());
+    await type(duration, "");
+    // Held, not taken: Save names it in its own words.
+    await click(byRole("button", commonEn.common.save, bar()));
+    expect(byRole("link", t.durationMissing)).toBeTruthy();
+    expect(document.body.textContent).not.toContain(
+      studioEn.studio.session.unfinished.replace("{label}", t.duration),
+    );
+  });
+
   it("Undo and Discard clear an emptied Name", async () => {
     ({ unmount } = await mountStudio(testDashboard([{ id: ID(2) }])));
     await openDashboardTab();

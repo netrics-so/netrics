@@ -21,6 +21,7 @@ import {
 } from "../inspector/test-studio";
 import { mountI18n } from "@/lib/i18n/test-render";
 import { setIncoming, useIncoming } from "../context/use-pointer-store";
+import { slideDurationId } from "../inspector/slide-tab";
 
 /*
  * The phone's review mode (spec "Phone, below 720 px: review mode"; web
@@ -88,6 +89,9 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+/** The first slide's Duration field (the ids are per slide). */
+const DURATION = `#${slideDurationId(ID(5))}`;
+
 const board = () =>
   testDashboard([
     {
@@ -134,11 +138,13 @@ describe("review mode", () => {
     await click(byRole("button", "Edit slide 1"));
     const sheet = byRole("dialog", "Slide 1");
     expect(byRole("textbox", t.slideTab.name, sheet)).toBeTruthy();
-    expect(sheet.querySelector("#inspector-slide-duration")).not.toBeNull();
+    expect(sheet.querySelector(DURATION)).not.toBeNull();
     const titles = byRole("group", t.review.widgetTitles, sheet);
     expect(allByRole("textbox", undefined, titles)).toHaveLength(2);
     for (const edge of ["column", "row", "width", "height"])
-      expect(sheet.querySelector(`#inspector-layout-${edge}`)).toBeNull();
+      expect(
+        sheet.querySelector(`[id^="inspector-layout-${edge}-"]`),
+      ).toBeNull();
     expect(allByRole("combobox", t.widgetPanel.type, sheet)).toHaveLength(0);
     expect(allByRole("button", t.inspector.deleteWidget, sheet)).toHaveLength(
       0,
@@ -154,9 +160,7 @@ describe("review mode", () => {
     // and a duration that is no number (held as unfinished).
     const name = byRole("textbox", t.slideTab.name, inspector());
     await type(name, "Revenue");
-    const duration = inspector().querySelector<HTMLInputElement>(
-      "#inspector-slide-duration",
-    )!;
+    const duration = inspector().querySelector<HTMLInputElement>(DURATION)!;
     await type(duration, "4x");
     expect(duration.value).toBe("4x");
 
@@ -172,9 +176,7 @@ describe("review mode", () => {
     ).toContain("Revenue");
     await click(byRole("button", "Edit slide 1"));
     const sheet = byRole("dialog", "Slide 1");
-    expect(
-      sheet.querySelector<HTMLInputElement>("#inspector-slide-duration")!.value,
-    ).toBe("4x");
+    expect(sheet.querySelector<HTMLInputElement>(DURATION)!.value).toBe("4x");
     await click(byRole("button", common.done, sheet));
 
     // Back on the laptop: the editor with the draft, Undo and the text.
@@ -184,10 +186,9 @@ describe("review mode", () => {
       (byRole("textbox", t.slideTab.name, inspector()) as HTMLInputElement)
         .value,
     ).toBe("Revenue");
-    expect(
-      inspector().querySelector<HTMLInputElement>("#inspector-slide-duration")!
-        .value,
-    ).toBe("4x");
+    expect(inspector().querySelector<HTMLInputElement>(DURATION)!.value).toBe(
+      "4x",
+    );
     const undo = byRole("button", t.editor.undo);
     expect(undo.hasAttribute("disabled")).toBe(false);
     await click(undo);
@@ -241,10 +242,10 @@ describe("review mode", () => {
     // inspector's duration field (the same id) takes the focus.
     await click(byRole("button", "Edit slide 1"));
     const sheet = byRole("dialog", "Slide 1");
-    sheet.querySelector<HTMLInputElement>("#inspector-slide-duration")!.focus();
+    sheet.querySelector<HTMLInputElement>(DURATION)!.focus();
     await resize(1280, 800);
     expect(note()).toBeNull();
-    const duration = inspector().querySelector("#inspector-slide-duration");
+    const duration = inspector().querySelector(DURATION);
     expect(duration).not.toBeNull();
     expect(document.activeElement).toBe(duration);
   });

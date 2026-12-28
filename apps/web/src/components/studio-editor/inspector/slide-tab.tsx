@@ -50,13 +50,24 @@ function restricts(value: DashboardFilterValue): boolean {
  * dim, its logo (its own or the dashboard's) and its scope per shared
  * filter (#707), read at the versions the draft's widgets pin.
  */
+/**
+ * The Duration field's element id, per slide (an issue's link finds its
+ * own slide's field, never another's).
+ */
+export function slideDurationId(slideId: string): string {
+  return `inspector-slide-duration-${slideId}`;
+}
+
 export function SlideTab({
   slide,
   index,
   onShowFilters,
+  removed,
 }: {
   slide: StudioSlide;
   index: number;
+  /** The inspector's removal notice (its images' Remove offers Undo). */
+  removed?: (input: { text: string }) => void;
   /**
    * "Open the Filters tab": shows it and gives it the focus. None in
    * review mode, which has no Filters tab.
@@ -87,7 +98,7 @@ export function SlideTab({
       widgetId: null,
       slideId: slide.id,
       tab: "slide",
-      fieldId: "inspector-slide-duration",
+      fieldId: slideDurationId(slide.id),
       label: t("duration"),
     },
     parse: (text, parsed: number | null) =>
@@ -120,7 +131,7 @@ export function SlideTab({
       </Field>
       <Field label={t("duration")} description={t("durationHelp")}>
         <NumberField
-          id="inspector-slide-duration"
+          id={slideDurationId(slide.id)}
           value={slide.durationSeconds}
           min={SLIDE_SECONDS.min}
           max={SLIDE_SECONDS.max}
@@ -156,6 +167,7 @@ export function SlideTab({
         label={t("background")}
         value={slide.background?.imageId ?? null}
         allowNone
+        {...(removed ? { removed } : {})}
         onChange={(imageId) =>
           update({
             background: imageId
@@ -188,6 +200,7 @@ export function SlideTab({
         label={t("logo")}
         value={slide.logoImageId}
         option={{ label: t("dashboardLogo"), value: "dashboard" }}
+        {...(removed ? { removed } : {})}
         onChange={(logoImageId) => update({ logoImageId })}
       />
       <InspectorSection

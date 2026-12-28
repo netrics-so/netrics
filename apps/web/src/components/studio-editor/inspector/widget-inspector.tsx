@@ -40,6 +40,7 @@ import { useStudio } from "../context/studio-context";
 import { useStageHandle } from "../context/use-stage-handle";
 import { liveUnfinished } from "../session/unfinished-texts";
 import { useUnfinishedItems } from "../session/use-held";
+import { problemTab } from "../shared/problems";
 import { useRemoveWidget } from "../shared/remove-widget";
 import type { FormatPlacement } from "../shared/studio-types";
 import { familyFor } from "./families";
@@ -199,7 +200,7 @@ export function WidgetInspector({
   };
   const marked = (at: WidgetTab) =>
     held.some((entry) => (entry.tab === "slide" ? "data" : entry.tab) === at) ||
-    (at === "data" && own.length > 0);
+    own.some((problem) => problemTab(problem) === at);
   const primaryOnly = customFormat !== null;
 
   return (

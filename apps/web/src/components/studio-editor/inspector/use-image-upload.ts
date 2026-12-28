@@ -137,7 +137,9 @@ export function useImageUpload({
       setUploading(false);
     }
   }
-  return { problem, uploading, targets, onFile };
+  /** Forgets the last file's problem (another file is being taken). */
+  const clearProblem = () => setProblem(null);
+  return { problem, uploading, targets, onFile, clearProblem };
 }
 
 /**

@@ -174,6 +174,7 @@ describe("the editor's images", () => {
     workspaceId: WS,
     initialImages: [LOGO, PHOTO],
     draft,
+    history: { past: [], future: [] },
     dispatch: (action: StudioAction) => actions.push(action),
     setError: (message: string | null) => errors.push(message),
   });

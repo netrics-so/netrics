@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkspaceImage } from "@netrics/contracts";
 
 import { ApiError } from "@/lib/api";
+import type { Notice } from "@/lib/notify/notice-queue";
 import { apiErrorsEn } from "@/messages/api-errors/en";
 import { commonEn } from "@/messages/common/en";
 import { studioEn } from "@/messages/studio/en";
@@ -26,10 +27,10 @@ import {
 
 /*
  * An image setting (spec "Layers", "Choose image"; web UI redesign, stage
- * 5, Task 13; Review Focus 5): a stored id the library no longer holds is
- * shown as unavailable, never blank and never silently replaced, and can
- * be removed; the library's tiles say which one is chosen and which are
- * in use.
+ * 5; Review Focus 5): a stored id the library no longer holds is shown as
+ * unavailable, never blank and never silently replaced, and can be
+ * removed (with Undo); the library's tiles say which one is chosen and
+ * which are in use or could come back with Undo.
  */
 
 const api = vi.hoisted(() => ({ uploadImage: vi.fn(), deleteImage: vi.fn() }));
@@ -47,11 +48,25 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({}),
 }));
 
+const notices = vi.hoisted(() => [] as Notice[]);
+// One function, as the app's provider gives one.
+const notify = vi.hoisted(() => (notice: Notice) => {
+  notices.push(notice);
+  return { dismiss() {}, update() {} };
+});
+vi.mock("@/lib/notify/notify-provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/notify/notify-provider")>()),
+  useNotify: () => notify,
+}));
+
 const t = studioEn.studio.images;
 const slideTab = studioEn.studio.slideTab;
 
 let unmount: (() => Promise<void>) | null = null;
-beforeEach(() => stubStudioBrowser());
+beforeEach(() => {
+  notices.length = 0;
+  stubStudioBrowser();
+});
 afterEach(async () => {
   await unmount?.();
   unmount = null;
@@ -110,7 +125,7 @@ describe("an image field", () => {
     ).toContain(t.usedOnDashboard);
   });
 
-  it("a failed upload says why in Choose image and keeps it open (fix round 1)", async () => {
+  it("a failed upload says why in Choose image and keeps it open", async () => {
     api.uploadImage.mockRejectedValue(new ApiError(400, "image_invalid"));
     ({ unmount } = await mountStudio(
       testDashboard([{ id: ID(2) }]),
@@ -134,7 +149,7 @@ describe("an image field", () => {
     );
   });
 
-  it("a deleted tile hands the focus to the tile now at its place, the last one to the drop field (fix round 1)", async () => {
+  it("a deleted tile hands the focus to the tile now at its place, the last one to the drop field", async () => {
     api.deleteImage.mockResolvedValue(undefined);
     const image = (n: number, name: string) =>
       ({ ...LOGO, id: ID(n), name }) as WorkspaceImage;
@@ -158,12 +173,95 @@ describe("an image field", () => {
     await click(byRole("button", "Delete image B.png", flyout()));
     await answerDialog(commonEn.common.delete);
     await settle(20);
-    // The drop field's own button, not the page (Task 22: the old check
-    // read the active element's text, which the body holds too).
+    // The drop field's own button, not the page (the element itself: its
+    // text is in the body too).
     const drop = allByRole("button", undefined, flyout()).find((button) =>
       button.textContent?.includes(t.chooseFile),
     );
     expect(drop).toBeDefined();
     expect(document.activeElement).toBe(drop);
+  });
+
+  it("after a failed upload, a file too large or of another type shows its own refusal, not the server's earlier message", async () => {
+    api.uploadImage.mockRejectedValue(new ApiError(400, "image_invalid"));
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2) }]),
+      testLoad({ images: [LOGO] }),
+    ));
+    await click(
+      byRole(
+        "button",
+        t.change,
+        byRole("group", slideTab.background, inspector()),
+      ),
+    );
+    const flyout = () => byRole("dialog", t.chooseTitle);
+    const choose = async (file: File) => {
+      const input =
+        flyout().querySelector<HTMLInputElement>('input[type="file"]')!;
+      Object.defineProperty(input, "files", {
+        configurable: true,
+        value: [file],
+      });
+      await act(async () => {
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await settle(20);
+    };
+    const server = apiErrorsEn.apiErrors.image_invalid;
+    await choose(new File(["x"], "photo.png", { type: "image/png" }));
+    expect(flyout().textContent).toContain(server);
+    // Too large: refused before it is sent, with its own words.
+    const large = new File(["x"], "large.png", { type: "image/png" });
+    Object.defineProperty(large, "size", { value: 2 * 1024 * 1024 });
+    await choose(large);
+    expect(api.uploadImage).toHaveBeenCalledOnce();
+    expect(flyout().textContent).toContain(t.tooLarge);
+    expect(flyout().textContent).not.toContain(server);
+    // The server's message again, then another type: its own words too.
+    await choose(new File(["x"], "photo.png", { type: "image/png" }));
+    expect(flyout().textContent).toContain(server);
+    await choose(new File(["x"], "notes.txt", { type: "text/plain" }));
+    expect(flyout().textContent).toContain(t.wrongType);
+    expect(flyout().textContent).not.toContain(server);
+  });
+
+  it("Remove notifies with Undo, which brings the image back", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2), background: { imageId: LOGO.id, dim: 40 } }]),
+      testLoad({ images: [LOGO] }),
+    ));
+    const background = () => byRole("group", slideTab.background, inspector());
+    expect(background().textContent).toContain("Logo.png");
+    await click(byRole("button", t.remove, background()));
+    expect(background().textContent).toContain(t.none);
+    expect(notices.map((notice) => notice.title)).toEqual([
+      t.removed.replace("{label}", slideTab.background),
+    ]);
+    expect(notices[0]!.action?.label).toBe(studioEn.studio.session.undo);
+    await act(async () => notices[0]!.action!.onAction());
+    await settle();
+    expect(background().textContent).toContain("Logo.png");
+  });
+
+  it("an image Undo can bring back cannot be deleted from the library, and says why", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2), background: { imageId: LOGO.id, dim: 40 } }]),
+      testLoad({ images: [LOGO] }),
+    ));
+    const background = () => byRole("group", slideTab.background, inspector());
+    await click(byRole("button", t.remove, background()));
+    // The draft no longer uses it, but Undo would bring it back.
+    await click(byRole("button", t.change, background()));
+    const flyout = byRole("dialog", t.chooseTitle);
+    const remove = byRole("button", "Delete image Logo.png", flyout);
+    expect(remove.getAttribute("aria-disabled")).toBe("true");
+    expect(
+      document.getElementById(
+        remove.getAttribute("aria-describedby")!.split(" ").at(-1)!,
+      )?.textContent,
+    ).toContain(t.undoCanRestore);
+    await click(remove);
+    expect(api.deleteImage).not.toHaveBeenCalled();
   });
 });

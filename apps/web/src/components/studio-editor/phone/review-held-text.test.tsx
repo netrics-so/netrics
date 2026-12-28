@@ -18,10 +18,11 @@ import {
   textWidget,
   type,
 } from "../inspector/test-studio";
+import { layoutFieldId } from "@/lib/studio-layout-edges";
 
 /*
  * Save is never blocked on a phone without a way out (web UI redesign,
- * stage 5, Task 20, fix round 1, I2): a text held in a field review mode
+ * stage 5): a text held in a field review mode
  * does not have (here a widget's Layout field) is named with where it is
  * and that a larger screen finishes it, and "Discard this text" drops
  * just that text; Save then goes through with the other edits.
@@ -97,7 +98,7 @@ describe("a held text review mode cannot reach", () => {
     await click(byRole("button", /^Text, column 1, row 1/));
     await click(byRole("tab", t.inspector.layout, inspector()));
     const column = inspector().querySelector<HTMLInputElement>(
-      "#inspector-layout-column",
+      `#${layoutFieldId("column", ID(10))}`,
     )!;
     await type(column, "2x");
     (document.activeElement as HTMLElement | null)?.blur();

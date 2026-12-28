@@ -199,15 +199,15 @@ export function useStudioModel(
     () => new Set(problems.flatMap((p) => (p.widgetId ? [p.widgetId] : []))),
     [problems],
   );
-  const { images, onUploadImage, imagesInUse, onDeleteImage } = useStudioImages(
-    {
+  const { images, onUploadImage, imagesInUse, imagesInHistory, onDeleteImage } =
+    useStudioImages({
       workspaceId,
       initialImages,
       draft,
+      history: { past: state.past, future: state.future },
       dispatch,
       setError: onError,
-    },
-  );
+    });
 
   const { settings } = draft;
   const customTheme = settings.themeId
@@ -315,6 +315,7 @@ export function useStudioModel(
     images,
     onUploadImage,
     imagesInUse,
+    imagesInHistory,
     onDeleteImage,
     theme,
     baseTheme,

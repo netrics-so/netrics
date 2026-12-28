@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useReducer } from "react";
+import { act, useReducer, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Dashboard, DashboardWidget } from "@netrics/contracts";
@@ -30,7 +30,7 @@ import { CustomFormatEditor } from "./custom-format";
 import { EditorCanvas } from "./editor-canvas";
 
 // The custom layout editor of a format (ADR 0017 section 4, #284; web UI
-// redesign, stage 5, Task 12; spec "Custom formats"): its head, pages,
+// redesign, stage 5; spec "Custom formats"): its head, pages,
 // Back to auto with a notice and Undo (call 31), the review line, the
 // hidden list, in English and German.
 
@@ -194,7 +194,7 @@ describe("CustomFormatEditor", () => {
     expect(html).toContain("Placed automatically, to review");
     // Card 11 is selected and flagged.
     // Looks good, Hide in and the page of the selected widget are the
-    // inspector's Layout tab's (Task 13): not repeated here.
+    // inspector's Layout tab's: not repeated here.
     expect(html).not.toContain(">Looks good<");
     expect(html).not.toContain('aria-label="Move to page"');
     expect(html).toContain('aria-label="Hidden in 9:16"');
@@ -465,6 +465,78 @@ describe("CustomFormatEditor in a document", () => {
     // Costs has no 9:16 of its own: the widget in the primary format.
     expect(elsewhere).toHaveBeenCalledWith(ID(3), ID(21));
     expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("a page asked for another slide is shown only if that slide comes next: any other slide shown first drops it", async () => {
+    const costs: StudioSlide = { ...slide, id: ID(3), name: "Costs" };
+    const people: StudioSlide = { ...slide, id: ID(4), name: "People" };
+    const both = { ...document_, slides: [slide, costs, people] };
+    const onPage = vi.fn();
+    let showSlide: (next: StudioSlide) => void = noop;
+    // The slide shown follows the test, not the dispatch: a selectSlide
+    // the reducer refuses (a save running) leaves the stage where it is.
+    function Shown() {
+      const [current, setCurrent] = useState(slide);
+      showSlide = setCurrent;
+      return (
+        <CustomFormatEditor
+          slide={current}
+          format="9x16"
+          primaryFormat="16x9"
+          page={0}
+          document={both}
+          settings={document_.settings}
+          tokens={BUILTIN_THEMES.netrics_dark.tokens}
+          env={env}
+          selectedWidgetId={null}
+          widgetsWithProblems={new Set()}
+          warnings={
+            new Map([
+              [
+                ID(3),
+                [
+                  {
+                    format: "9x16" as const,
+                    code: "text_cut" as const,
+                    severity: "attention" as const,
+                    widgetId: ID(15),
+                    pages: null,
+                    rows: null,
+                  },
+                ],
+              ],
+            ])
+          }
+          panelId="stage"
+          dispatch={noop}
+          onPage={onPage}
+          notifyRemoval={noop}
+          onShowElsewhere={noop}
+        />
+      );
+    }
+    ({ unmount } = await mountI18n(<Shown />));
+    const page = auto.placements.find((entry) => entry.id === ID(15))!.page;
+    const link = () =>
+      [...document.querySelectorAll("a")].find((anchor) =>
+        anchor.textContent?.startsWith("Costs:"),
+      )!;
+    // Costs shown next: its widget's page is asked for.
+    await click(link());
+    await act(async () => showSlide(costs));
+    await settle();
+    expect(onPage).toHaveBeenCalledWith(page);
+    // Asked again, but People is shown first (the request for Costs never
+    // took): Costs shown later starts on its first page.
+    await act(async () => showSlide(slide));
+    await settle();
+    onPage.mockClear();
+    await click(link());
+    await act(async () => showSlide(people));
+    await settle();
+    await act(async () => showSlide(costs));
+    await settle();
+    expect(onPage).not.toHaveBeenCalled();
   });
 
   it("Add page adds one and shows it", async () => {

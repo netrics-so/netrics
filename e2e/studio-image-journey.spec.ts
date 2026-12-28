@@ -15,6 +15,7 @@ import {
   chooseImageFlyout,
   imageField,
   inspectorFields,
+  noticeUndo,
   openStudio,
   railSlide,
   stateText,
@@ -22,11 +23,12 @@ import {
 } from "./support/studio.ts";
 
 /**
- * Images in the Studio (web UI redesign, stage 5, Task 13; spec "Layers",
- * "Choose image"): an image setting's Change opens "Choose image", which
- * uploads a file from the chooser, takes one from the library, and
- * deletes one from the library unless the dashboard uses it; an upload
- * whose slide was left meanwhile is not applied when it lands (#1035).
+ * Images in the Studio (web UI redesign, stage 5; spec "Layers", "Choose
+ * image"): an image setting's Change opens "Choose image", which uploads
+ * a file from the chooser, takes one from the library, and deletes one
+ * from the library unless the dashboard uses it or Undo could bring it
+ * back; Remove offers Undo; an upload whose slide was left meanwhile is
+ * not applied when it lands (#1035).
  */
 
 const FIXTURES = path.join(
@@ -190,11 +192,45 @@ test("delete is refused while in use with “Used on this dashboard.”", async 
   await expect(remove("Office.jpg")).toHaveCount(1);
 });
 
+test("Remove offers Undo, and an image Undo could bring back cannot be deleted until a save", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { studio } = catalogs(locale);
+  await setup(page, locale, "used");
+  const background = imageField(page, studio.slideTab.background);
+  await expect(background).toContainText("Office.jpg");
+  await background
+    .getByRole("button", { name: studio.images.remove, exact: true })
+    .click();
+  await expect(background).toContainText(studio.images.none);
+  await expect(
+    studioNotice(
+      page,
+      studio.images.removed.replace("{label}", studio.slideTab.background),
+    ),
+  ).toBeVisible();
+  // No longer on the slide, but Undo would bring it back: Delete says so.
+  const flyout = await chooseBackground(page, locale);
+  const remove = flyout.getByRole("button", {
+    name: studio.images.deleteNamed.replace("{name}", "Office.jpg"),
+    exact: true,
+  });
+  await expect(remove).toHaveAttribute("aria-disabled", "true");
+  await expect(remove).toHaveAccessibleDescription(
+    new RegExp(studio.images.undoCanRestore.replace(/\./g, "\\.")),
+  );
+  await page.keyboard.press("Escape");
+  await expect(flyout).toBeHidden();
+  await noticeUndo(page, locale).click();
+  await expect(background).toContainText("Office.jpg");
+});
+
 test("a deleted image hands the focus to the next tile, the last one to the drop field", async ({
   page,
 }, testInfo) => {
-  // Task 22 (Task 13's carried browser check): the deleted tile and the
-  // question's opener unmount; the focus must not fall to the page.
+  // In a real browser: the deleted tile and the question's opener
+  // unmount; the focus must not fall to the page.
   const locale = testInfo.project.name as Locale;
   const { studio, common } = catalogs(locale);
   await setup(page, locale);

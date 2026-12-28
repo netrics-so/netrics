@@ -126,3 +126,102 @@ describe("a problem's link shows its target", () => {
     );
   });
 });
+
+/** The inspector's tab whose text starts with `start` (a mark may follow). */
+function inspectorTab(start: string): HTMLElement {
+  const found = allByRole("tab", undefined, inspector()).find((entry) =>
+    entry.textContent?.startsWith(start),
+  );
+  if (!found) throw new Error(`no tab "${start}"`);
+  return found;
+}
+
+/** The banner's first link whose text holds `part`. */
+function linkWith(part: string): HTMLAnchorElement {
+  const found = [...document.querySelectorAll<HTMLAnchorElement>("a")].find(
+    (entry) => entry.textContent?.includes(part),
+  );
+  if (!found) throw new Error(`no link with "${part}"`);
+  return found;
+}
+
+describe("a link finds its own field and tab", () => {
+  it("two widgets each holding a Column text: each item leads to its own widget's field", async () => {
+    await open([textWidget(11), textWidget(12, { x: 6 })]);
+    await click(byRole("tab", t.inspector.layout, inspector()));
+    await type(byRole("spinbutton", t.inspector.column, inspector()), "2x");
+    await click(document.getElementById(widgetTargetId(ID(12)))!);
+    await type(byRole("spinbutton", t.inspector.column, inspector()), "3x");
+    // Back on the slide: neither field is on the page.
+    await click(document.getElementById(widgetTargetId(ID(11)))!);
+    await save();
+    const items = () =>
+      [...document.querySelectorAll<HTMLAnchorElement>("a")].filter((entry) =>
+        entry.textContent?.startsWith("Finish or clear"),
+      );
+    expect(items()).toHaveLength(2);
+    await click(items()[1]!);
+    await settle(50);
+    expect((document.activeElement as HTMLInputElement).value).toBe("3x");
+    await click(items()[0]!);
+    await settle(50);
+    expect((document.activeElement as HTMLInputElement).value).toBe("2x");
+  });
+
+  it("two slides each holding a Duration text: each item leads to its own slide's field", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2) }, { id: ID(3) }]),
+    ));
+    const showSlide = async (id: string) => {
+      await act(async () =>
+        document.getElementById(slideTargetId(id))!.click(),
+      );
+      await settle(20);
+    };
+    await showSlide(ID(2));
+    await type(byRole("spinbutton", t.slideTab.duration, inspector()), "1,");
+    await showSlide(ID(3));
+    await type(byRole("spinbutton", t.slideTab.duration, inspector()), "2,");
+    await save();
+    const items = () =>
+      [...document.querySelectorAll<HTMLAnchorElement>("a")].filter((entry) =>
+        entry.textContent?.startsWith("Finish or clear"),
+      );
+    expect(items()).toHaveLength(2);
+    await click(items()[0]!);
+    await settle(50);
+    expect((document.activeElement as HTMLInputElement).value).toBe("1,");
+    await click(items()[1]!);
+    await settle(50);
+    expect((document.activeElement as HTMLInputElement).value).toBe("2,");
+  });
+
+  it("a widget's layout problem leads to its Layout tab, which is the one marked", async () => {
+    // Two widgets on the same cells: "… overlaps another widget."
+    await open([textWidget(11), textWidget(12)]);
+    // A text widget's first tab is its Content.
+    const tab = inspectorTab;
+    expect(tab(t.inspector.content).getAttribute("aria-selected")).toBe("true");
+    expect(tab(t.inspector.layout).textContent).toContain(
+      t.inspector.tabProblem,
+    );
+    expect(tab(t.inspector.content).textContent).not.toContain(
+      t.inspector.tabProblem,
+    );
+    await save();
+    await click(linkWith("overlaps another widget"));
+    await settle(50);
+    expect(tab(t.inspector.layout).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("a widget's content problem still leads to its Data tab", async () => {
+    await open([textWidget(11, { text: "" } as Partial<DashboardWidget>)]);
+    await click(byRole("tab", t.inspector.layout, inspector()));
+    await save();
+    await click(linkWith(t.document.problems.textEmpty));
+    await settle(50);
+    expect(
+      inspectorTab(t.inspector.content).getAttribute("aria-selected"),
+    ).toBe("true");
+  });
+});

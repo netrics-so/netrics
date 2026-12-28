@@ -34,6 +34,8 @@ import { useFilterRows, type FilterRow as Row } from "./use-filter-rows";
  * The rows are one ordered list with ids of their own
  * (`use-filter-rows.ts`, shared with the Goals flyout): a row keeps its place, number and focus when its dimension
  * or value changes; Add and Remove move the focus where it belongs.
+ * Removing a row that filters is a removal like the others: its notice
+ * offers Undo (`removed`, the inspector's).
  */
 
 export function MetricFilters({
@@ -41,11 +43,14 @@ export function MetricFilters({
   widget,
   metric,
   update,
+  removed,
 }: {
   workspaceId: string;
   widget: DataWidget;
   metric: WorkspaceMetric;
   update: (patch: WidgetPatch) => void;
+  /** The inspector's removal notice with Undo (`useRemovalNotice`). */
+  removed?: ((input: { text: string }) => void) | undefined;
 }) {
   const t = useT("studio.fields.metric");
   const choosable = filterDimensions(metric, widget);
@@ -54,6 +59,8 @@ export function MetricFilters({
     valueOf: (dimension) => widget.dimensions[dimension] ?? null,
   });
   const { rows, free } = filterRows;
+  const nameOf = (dimension: string) =>
+    metric.dimensionNames?.[dimension] ?? dimensionLabel(dimension);
 
   if (choosable.length === 0) return null;
 
@@ -77,7 +84,11 @@ export function MetricFilters({
   }
   function removeRow(row: Row) {
     filterRows.removed(row);
-    if (row.value !== null) update(dimensionPatch(widget, row.dimension, null));
+    if (row.value === null) return;
+    update(dimensionPatch(widget, row.dimension, null));
+    removed?.({
+      text: t("filterRemoved", { dimension: nameOf(row.dimension) }),
+    });
   }
 
   return (
@@ -91,9 +102,7 @@ export function MetricFilters({
               row={row}
               number={index + 1}
               dimensions={[row.dimension, ...free]}
-              nameOf={(dimension) =>
-                metric.dimensionNames?.[dimension] ?? dimensionLabel(dimension)
-              }
+              nameOf={nameOf}
               onChange={(nextRow) => setRow(row, nextRow)}
               onRemove={() => removeRow(row)}
             />

@@ -383,7 +383,12 @@ export function useStudioSave({
 
   const saveAsCopy = useCallback(async () => {
     if (saving || editsPending()) return;
-    if (liveUnfinished(unfinished.items, draft.slides).length > 0) {
+    // Checked as a save is: the server would refuse the copy for the
+    // same problems, and an unfinished text would be lost with the draft.
+    if (
+      problems.length > 0 ||
+      liveUnfinished(unfinished.items, draft.slides).length > 0
+    ) {
       setRefused({ kind: "problems" });
       setUnreachable(false);
       setFailedAction("copy");
@@ -411,6 +416,7 @@ export function useStudioSave({
   }, [
     saving,
     editsPending,
+    problems,
     unfinished,
     draft,
     dispatch,
