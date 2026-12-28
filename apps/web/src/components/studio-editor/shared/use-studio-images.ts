@@ -112,20 +112,36 @@ export interface StudioImagesInput {
   workspaceId: string;
   initialImages: WorkspaceImage[];
   draft: StudioState["draft"];
+  /** The undo and redo history: drafts Undo or Redo can bring back. */
+  history: { past: StudioState["past"]; future: StudioState["future"] };
   dispatch: (action: StudioAction) => void;
   /** Where a failed upload is told. */
   setError: (message: string | null) => void;
 }
 
+/** A document's image ids, read once per document (they never change). */
+const idsOfDocument = new WeakMap<object, readonly string[]>();
+function imageIdsOf(document: StudioState["draft"]): readonly string[] {
+  let ids = idsOfDocument.get(document);
+  if (!ids) {
+    ids = referencedImageIds(document);
+    idsOfDocument.set(document, ids);
+  }
+  return ids;
+}
+
 /**
  * The editor's images (#226, #1022): the workspace's images with uploads
- * and app icons joining them, the ones the draft uses (they cannot be
- * deleted), and deleting one, each announced.
+ * and app icons joining them, the ones the draft uses and the ones Undo
+ * or Redo could bring back (neither can be deleted: a deleted image
+ * brought back would be a reference to nothing), and deleting one, each
+ * announced.
  */
 export function useStudioImages({
   workspaceId,
   initialImages,
   draft,
+  history,
   dispatch,
   setError,
 }: StudioImagesInput) {
@@ -180,10 +196,15 @@ export function useStudioImages({
   );
   useResourceIcons(workspaceId, onIconImage);
 
-  const imagesInUse = useMemo(
-    () => new Set(referencedImageIds(draft)),
-    [draft],
-  );
+  const imagesInUse = useMemo(() => new Set(imageIdsOf(draft)), [draft]);
+  const { past, future } = history;
+  const imagesInHistory = useMemo(() => {
+    const ids = new Set<string>();
+    for (const document of [...past, ...future])
+      for (const id of imageIdsOf(document))
+        if (!imagesInUse.has(id)) ids.add(id);
+    return ids;
+  }, [past, future, imagesInUse]);
   const onDeleteImage = useCallback(
     async (imageId: string): Promise<string | null> => {
       try {
@@ -197,5 +218,12 @@ export function useStudioImages({
     },
     [workspaceId, locale, t],
   );
-  return { images, onUploadImage, onIconImage, imagesInUse, onDeleteImage };
+  return {
+    images,
+    onUploadImage,
+    onIconImage,
+    imagesInUse,
+    imagesInHistory,
+    onDeleteImage,
+  };
 }

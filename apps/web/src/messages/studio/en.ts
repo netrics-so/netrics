@@ -138,6 +138,8 @@ export const studioEn = {
       libraryEmpty: "No images yet. Upload one above.",
       size: "{width} × {height}",
       usedOnDashboard: "Used on this dashboard.",
+      undoCanRestore: "Undo can still bring it back. Save first to delete it.",
+      removed: "Image removed from “{label}”.",
       uploaded: "Image uploaded.",
       wrongType: "Choose a PNG, JPEG or WebP image.",
       tooLarge:

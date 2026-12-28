@@ -54,9 +54,12 @@ export function SlideTab({
   slide,
   index,
   onShowFilters,
+  removed,
 }: {
   slide: StudioSlide;
   index: number;
+  /** The inspector's removal notice (its images' Remove offers Undo). */
+  removed?: (input: { text: string }) => void;
   /**
    * "Open the Filters tab": shows it and gives it the focus. None in
    * review mode, which has no Filters tab.
@@ -156,6 +159,7 @@ export function SlideTab({
         label={t("background")}
         value={slide.background?.imageId ?? null}
         allowNone
+        {...(removed ? { removed } : {})}
         onChange={(imageId) =>
           update({
             background: imageId
@@ -188,6 +192,7 @@ export function SlideTab({
         label={t("logo")}
         value={slide.logoImageId}
         option={{ label: t("dashboardLogo"), value: "dashboard" }}
+        {...(removed ? { removed } : {})}
         onChange={(logoImageId) => update({ logoImageId })}
       />
       <InspectorSection

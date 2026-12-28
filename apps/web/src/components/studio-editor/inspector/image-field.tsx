@@ -25,6 +25,7 @@ import { useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 
 import { useStudio } from "../context/studio-context";
+import { useRemovalNotice } from "../session/use-removal-notice";
 import type { PickableImage } from "../shared/studio-types";
 import {
   sourceKey,
@@ -43,10 +44,12 @@ type ImageOption = { label: string; value: "dashboard" };
  * not hold (deleted elsewhere) shows as unavailable, never blank, and can
  * be removed (Review Focus 5). With `option`, null is that choice (a
  * slide's logo: the dashboard's); with `allowNone`, null is "None".
+ * Remove is a removal like the others: its notice offers Undo.
  *
  * The flyout: a FileDrop (one file, checked before it is sent), the app
  * icons the Studio can fetch (#226), and the library as tiles, each with
- * Delete (asked; refused while the draft uses it). An upload or an icon
+ * Delete (asked; refused while the draft uses it or Undo or Redo could
+ * bring it back, until a save ends the history). An upload or an icon
  * is chosen only while the inspector still edits what it was started for
  * (`useImageUpload`, `useAppIcon`: #1022, #1035).
  */
@@ -57,6 +60,7 @@ export function ImageField({
   allowNone = false,
   required = false,
   option,
+  removed,
 }: {
   label: string;
   value: string | null;
@@ -70,9 +74,17 @@ export function ImageField({
   required?: boolean;
   /** Null is this choice, offered first in the flyout. */
   option?: ImageOption;
+  /**
+   * The inspector's removal notice (`useRemovalNotice`, held by the
+   * region, so Remove keeps its Undo when the selection changes); without
+   * it, the field's own.
+   */
+  removed?: (input: { text: string }) => void;
 }): ReactElement {
   const t = useT("studio.images");
   const { pickable, widget, slide } = useStudio();
+  const ownNotice = useRemovalNotice();
+  const notifyRemoval = removed ?? ownNotice;
   const [open, setOpen] = useState(false);
   const change = useRef<HTMLButtonElement>(null);
   const current =
@@ -125,6 +137,7 @@ export function ImageField({
                 size="small"
                 onClick={() => {
                   onChange(null);
+                  notifyRemoval({ text: t("removed", { label }) });
                   // Remove goes with what it removed: Change takes the focus.
                   change.current?.focus();
                 }}
@@ -198,11 +211,12 @@ function ChooseImage({
   const t = useT("studio.images");
   const common = useT("common");
   const notify = useNotify();
-  const { pickable, onUploadImage, onDeleteImage, imagesInUse } = useStudio();
+  const { pickable, onUploadImage, onDeleteImage } = useStudio();
+  const { imagesInUse, imagesInHistory } = useStudio();
   // A refusal of the server (or the network) for the file sent, shown in
   // the drop field (spec "Layers": "the refusal as the drop's error").
   const [failure, setFailure] = useState<string | null>(null);
-  const { problem, uploading, targets, onFile } = useImageUpload({
+  const { problem, uploading, targets, onFile, clearProblem } = useImageUpload({
     target,
     onChange: (id) => {
       if (!id) return;
@@ -246,7 +260,20 @@ function ChooseImage({
       }
     >
       <div className="flex min-w-0 flex-col gap-6">
-        <div className="flex min-w-0 flex-col gap-2">
+        {/* Any file taken (chosen or dropped) is a new attempt: an earlier
+            upload's failure goes, so the zone's own refusal (too large,
+            another type) shows instead of it; it would otherwise win. */}
+        <div
+          className="flex min-w-0 flex-col gap-2"
+          onChangeCapture={() => {
+            setFailure(null);
+            clearProblem();
+          }}
+          onDropCapture={() => {
+            setFailure(null);
+            clearProblem();
+          }}
+        >
           <FileDrop
             label={t("drop")}
             description={t("dropHint")}
@@ -345,6 +372,8 @@ function ChooseImage({
                 ...pickable.map((image, index) => {
                   const name = image.name || t("untitled");
                   const used = imagesInUse.has(image.id);
+                  // Undo or Redo would bring back a reference to it.
+                  const restorable = !used && imagesInHistory.has(image.id);
                   return (
                     <MediaCard
                       key={image.id}
@@ -374,10 +403,12 @@ function ChooseImage({
                           icon="trash"
                           variant="ghost"
                           label={t("deleteNamed", { name })}
-                          disabled={used || removal.busy !== null}
+                          disabled={used || restorable || removal.busy !== null}
                           {...(used
                             ? { disabledReason: t("usedOnDashboard") }
-                            : {})}
+                            : restorable
+                              ? { disabledReason: t("undoCanRestore") }
+                              : {})}
                           onClick={() => {
                             removing.current = { id: image.id, index };
                             void removal.remove(image.id, name);

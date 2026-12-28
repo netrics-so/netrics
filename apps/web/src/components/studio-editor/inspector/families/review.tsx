@@ -49,11 +49,12 @@ export const REVIEW: Family<"review"> = {
   style: [
     {
       id: "reviewStyle",
-      render: ({ widget, dispatch, updateOptions }) => (
+      render: ({ widget, dispatch, updateOptions, removed }) => (
         <ReviewStyleFields
           widget={widget}
           dispatch={dispatch}
           updateOptions={updateOptions}
+          removed={removed}
         />
       ),
     },

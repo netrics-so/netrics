@@ -160,7 +160,12 @@ const NAME_ID = "inspector-dashboard-name";
 const ACCENT_ID = "inspector-dashboard-accent";
 const DURATION_ID = "inspector-dashboard-duration";
 
-export function DashboardTab(): ReactElement {
+export function DashboardTab({
+  removed,
+}: {
+  /** The inspector's removal notice (the logo's Remove offers Undo). */
+  removed?: (input: { text: string }) => void;
+} = {}): ReactElement {
   const t = useT("studio.dashboardTab");
   const session = useT("studio.session");
   const inspector = useT("studio.inspector");
@@ -333,6 +338,7 @@ export function DashboardTab(): ReactElement {
           label={t("logo")}
           value={settings.logoImageId}
           allowNone
+          {...(removed ? { removed } : {})}
           onChange={(logoImageId) => update({ logoImageId })}
         />
         <Switch

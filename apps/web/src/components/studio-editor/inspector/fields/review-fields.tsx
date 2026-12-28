@@ -299,7 +299,11 @@ export function ReviewStyleFields({
   widget,
   dispatch,
   updateOptions,
-}: Pick<FamilyContext<"review">, "widget" | "dispatch" | "updateOptions">) {
+  removed,
+}: Pick<
+  FamilyContext<"review">,
+  "widget" | "dispatch" | "updateOptions" | "removed"
+>) {
   const t = useT("studio.fields.review");
   return (
     <>
@@ -313,6 +317,7 @@ export function ReviewStyleFields({
         label={t("appIcon")}
         value={widget.imageId}
         allowNone
+        removed={removed}
         onChange={(imageId) =>
           dispatch({
             type: "updateWidget",

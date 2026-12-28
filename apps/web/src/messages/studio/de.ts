@@ -141,6 +141,9 @@ export const studioDe: Catalog<typeof studioEn> = {
       libraryEmpty: "Noch keine Bilder. Lade oben eins hoch.",
       size: "{width} × {height}",
       usedOnDashboard: "Auf diesem Dashboard verwendet.",
+      undoCanRestore:
+        "Rückgängig kann es noch zurückholen. Speichere zuerst, um es zu löschen.",
+      removed: "Bild aus „{label}“ entfernt.",
       uploaded: "Bild hochgeladen.",
       wrongType: "Wähl ein PNG-, JPEG- oder WebP-Bild.",
       tooLarge:

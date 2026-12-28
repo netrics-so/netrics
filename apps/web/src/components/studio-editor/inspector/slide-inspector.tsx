@@ -188,6 +188,7 @@ export function SlideInspector({
               key={slide.id}
               slide={slide}
               index={index}
+              removed={removed}
               onShowFilters={() => {
                 setInspectorTab("filters");
                 // The button that asked goes with the Slide tab.
@@ -203,7 +204,7 @@ export function SlideInspector({
         </TabsContent>
         <TabsContent value="dashboard">
           <div className="flex flex-col gap-4">
-            <DashboardTab />
+            <DashboardTab removed={removed} />
           </div>
         </TabsContent>
       </InspectorPanel>
