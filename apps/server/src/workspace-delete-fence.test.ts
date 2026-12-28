@@ -81,6 +81,15 @@ async function busyOthers(): Promise<number> {
   return row!.busy;
 }
 
+/** Resolves once no other session of this database is busy. */
+async function untilOthersAtRest(): Promise<void> {
+  const deadline = Date.now() + 15_000;
+  while ((await busyOthers()) > 0) {
+    if (Date.now() > deadline) throw new Error("a session is still busy");
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
 // Lets go of whatever the test still held, on success, failure and timeout
 // alike, and waits until the transactions that were held have ended.
 afterEach(async () => {
@@ -403,11 +412,21 @@ describe("transactions of other isolation levels", () => {
       },
       { isolationLevel: "repeatable read" },
     );
+    // Held from the start: the late transaction's failure can arrive before
+    // the commit's answer, and a rejection nobody holds yet fails the run
+    // (#880).
+    const outcome = late.then(
+      () => "ran",
+      (error: unknown) => error,
+    );
     // Its first statement took the snapshot and waits for the fence.
     await untilFenceWaiters(1);
     await deletion.commit();
+    // The late transaction has ended before its outcome is looked at, the
+    // order in which #880's rejection went unheld.
+    await untilOthersAtRest();
     // The fence answered from the old snapshot; the row lock did not.
-    await expect(late).rejects.toMatchObject({
+    expect(await outcome).toMatchObject({
       cause: expect.objectContaining({ code: "40001" }),
     });
     expect(ran).toBe(false);
