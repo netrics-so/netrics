@@ -13,11 +13,12 @@ import {
   openStudio,
   railSlide,
   stateText,
+  studioStage,
 } from "./support/studio.ts";
+import { seedValuesDashboard } from "./visual/values-dashboard.ts";
 
 /**
- * The Studio without a pointer (web UI redesign, stage 5, Task 1: the
- * safety net before its chrome is rebuilt). Tab reaches a widget on the
+ * The Studio without a pointer. Tab reaches a widget on the
  * canvas; the arrow keys move it, Shift and an arrow resize it, Delete
  * removes it and Ctrl/Cmd+Z brings it back, each said in the live
  * region; Alt+ArrowDown moves the selected slide in the rail; Ctrl/Cmd+S
@@ -136,7 +137,7 @@ test("without a pointer: Tab to a widget, arrows move it, Shift+Arrow resizes, D
   await expect(widget).toHaveAccessibleName(at(2, 5));
 
   // Enter selects it; Escape in the stage goes back to the slide, the
-  // focus on the canvas (Task 11, call 30).
+  // focus on the canvas.
   await tabTo(page, widget);
   await page.keyboard.press("Enter");
   await expect(widget).toHaveAttribute("aria-pressed", "true");
@@ -208,4 +209,40 @@ test("without a pointer: Tab to a widget, arrows move it, Shift+Arrow resizes, D
     "Gamma",
   ]);
   expect(stored.dashboard.slides[1]!.widgets).toMatchObject([{ x: 1, w: 5 }]);
+});
+
+/**
+ * The canvas under the overlay is a picture (#1461): its line chart's and
+ * table's scroll areas, keyboard-focusable in Chromium once their data
+ * has loaded, took two tab stops between the stage head and the first
+ * widget. Tab from "All formats" goes straight to the overlay's widgets.
+ */
+test("Tab from the stage head reaches the overlay with no stop inside the canvas", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { workspaceId } = await startWorkspace(page, locale);
+  // Measure widgets in the value, line, bar and table views over fixed
+  // data, a rows table, a state list and a text.
+  const dashboardId = await seedValuesDashboard(
+    page,
+    workspaceId,
+    "Canvas tab stops",
+  );
+  await openStudio(page, workspaceId, dashboardId);
+  await expect(stateText(page, locale, "saved")).toBeVisible();
+  const widgets = canvasWidgets(page, locale);
+  await expect(widgets).toHaveCount(7);
+  // The data has loaded: the table's rows and the line chart are drawn.
+  const stage = studioStage(page);
+  await expect(stage.getByRole("cell", { name: "Atlas" })).toBeVisible();
+  await expect(stage.getByRole("cell", { name: "Checkout" })).toBeVisible();
+
+  const overview = allFormatsToggle(page, locale);
+  await tabTo(page, overview);
+  await expect(overview).toBeFocused();
+  await page.keyboard.press("Tab");
+  // The first widget of the overlay, not a part of the picture under it.
+  await expect(widgets.first()).toBeFocused();
+  await expect(widgets.first()).toHaveAccessibleName(/^Installs( \(|,)/);
 });

@@ -19,8 +19,8 @@ import { EditorCanvas } from "./editor-canvas";
 
 // The canvas box and its editing overlay (web UI redesign, stage 5;
 // spec "The editing overlay" and the tv.css exception, change 1):
-// the overlay is a sibling of the unchanged `.editor-canvas`, never inside
-// it, and says each part's state in roles and attributes.
+// the overlay is a sibling of the unchanged `.editor-canvas` (in its
+// inert picture wrapper, #1461), never inside it, and says each part's state in roles and attributes.
 
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -141,13 +141,17 @@ const SURFACE: Record<"16x9" | "21x9", string> = {
 };
 
 describe("the canvas box", () => {
-  it("the overlay is a sibling of .editor-canvas, not a child", async () => {
+  it("the overlay is a sibling of .editor-canvas's picture, not a child", async () => {
     const group = await mount({ selectedWidgetId: ID(21) });
     const surface = document.querySelector<HTMLElement>(".editor-canvas")!;
-    const box = surface.parentElement!;
+    // The surface's inert picture wrapper (#1461), then the box.
+    const picture = surface.parentElement!;
+    expect(picture.dataset.slot).toBe("canvas-picture");
+    const box = picture.parentElement!;
     expect(box.dataset.slot).toBe("canvas-box");
-    // Two siblings in the box: the surface, then the overlay over it.
-    expect([...box.children]).toEqual([surface, group]);
+    // Two siblings in the box: the surface's picture, then the overlay
+    // over it.
+    expect([...box.children]).toEqual([picture, group]);
     // Nothing of the overlay is inside the surface root.
     expect(surface.querySelector("[role=group], button, [data-handle]")).toBe(
       null,

@@ -333,42 +333,48 @@ export function EditorCanvas({
     : shape;
 
   return (
-    // The canvas box (web UI redesign, stage 5): chrome around two
-    // siblings, the unchanged surface (`.editor-canvas` with its class,
-    // inline theme style and inline sizing) and the editing overlay over
-    // it at exactly its box, so nothing of the overlay lies under a
-    // surface root. Its sizing repeats the canvas's, so both have one box.
+    // The canvas box: chrome around two siblings, the picture of the
+    // unchanged surface (`.editor-canvas` with its class, inline theme
+    // style and inline sizing) and the editing overlay over it at exactly
+    // its box, so nothing of the overlay lies under a surface root. Its
+    // sizing repeats the canvas's, so both have one box.
     <div data-slot="canvas-box" className="relative flex-none" style={box}>
-      <div
-        className="editor-canvas"
-        data-format={format}
-        style={{ ...themeStyle(tokens), ...shape }}
-      >
-        <SlideCanvas
-          // Widgets show the app their slide is scoped to (#707).
-          slide={scopedSlide(slide, env.productApps)}
-          tokens={tokens}
-          showHeader={settings.showHeader}
-          header={{
-            name: dashboardName.trim() || t("untitled"),
-            slideName: slide.name,
-            pageLabel,
-            logoImageId: settings.logoImageId,
-          }}
-          images={env.images}
-          renderWidget={(widget) => <LiveWidget widget={widget} env={env} />}
-          primaryFormat={primaryFormat}
-          format={format}
-          {...(custom ? { placements: layout.placements } : {})}
-          {...(classic
-            ? {}
-            : {
-                screen: { width: reference.width, height: reference.height },
-                style: {
-                  aspectRatio: `${reference.width} / ${reference.height}`,
-                },
-              })}
-        />
+      {/* The picture is for the eye only (#1461): inert, so a chart's or
+          a table's scroll area in it takes no tab stop before the
+          overlay's widgets and no pointer event. A plain block with no
+          class or style of its own: the surface lays out as before. */}
+      <div data-slot="canvas-picture" inert>
+        <div
+          className="editor-canvas"
+          data-format={format}
+          style={{ ...themeStyle(tokens), ...shape }}
+        >
+          <SlideCanvas
+            // Widgets show the app their slide is scoped to (#707).
+            slide={scopedSlide(slide, env.productApps)}
+            tokens={tokens}
+            showHeader={settings.showHeader}
+            header={{
+              name: dashboardName.trim() || t("untitled"),
+              slideName: slide.name,
+              pageLabel,
+              logoImageId: settings.logoImageId,
+            }}
+            images={env.images}
+            renderWidget={(widget) => <LiveWidget widget={widget} env={env} />}
+            primaryFormat={primaryFormat}
+            format={format}
+            {...(custom ? { placements: layout.placements } : {})}
+            {...(classic
+              ? {}
+              : {
+                  screen: { width: reference.width, height: reference.height },
+                  style: {
+                    aspectRatio: `${reference.width} / ${reference.height}`,
+                  },
+                })}
+          />
+        </div>
       </div>
       <EditorOverlay
         ref={overlayRef}

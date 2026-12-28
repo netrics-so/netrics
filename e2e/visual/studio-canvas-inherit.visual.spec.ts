@@ -7,8 +7,7 @@ import { openStudio } from "../support/studio.ts";
 import { seedStudio } from "./studio-seed.ts";
 
 /*
- * What the canvas inherits from the Studio's frame (web UI redesign,
- * stage 5, Task 8 Step 1b; Task 2's review, I4; Task 8's review B-M1).
+ * What the canvas inherits from the Studio's frame.
  * The wall's pictures of the canvas are taken on the harness
  * (`/gallery/studio-canvas`), which has no Studio around it, so tv-safety
  * cannot see what the Studio's frame passes down to the canvas. This
@@ -58,14 +57,14 @@ const SIZED = new Set([
 const LAYOUT_VARIABLES = /^--(page-max|menu-width|stage-[a-z-]+)$/;
 
 /**
- * The canvas the overlay group of `page` lies over: its sibling in the
- * canvas box since Task 9 (before, its parent).
+ * The canvas the overlay group of `page` lies over: in the canvas box,
+ * inside the picture wrapper that is the overlay's sibling (#1461).
  */
 function canvasOf(page: Page) {
   return page
     .getByRole("group", { name: studioEn.studio.canvas.label, exact: true })
     .locator(
-      "xpath=preceding-sibling::*[contains(concat(' ', @class, ' '), ' editor-canvas ')][1]",
+      "xpath=preceding-sibling::*[@data-slot='canvas-picture'][1]/*[contains(concat(' ', @class, ' '), ' editor-canvas ')]",
     );
 }
 
