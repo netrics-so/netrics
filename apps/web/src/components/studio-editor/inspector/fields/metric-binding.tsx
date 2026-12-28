@@ -71,6 +71,8 @@ export interface MetricBindingProps {
   dispatch: (action: StudioAction) => void;
   /** A compare widget's side: the denominator has no period of its own. */
   side?: MetricSide | undefined;
+  /** The inspector's removal notice (a filter row removed offers Undo). */
+  removed?: ((input: { text: string }) => void) | undefined;
 }
 
 /** The binding's fields, in the spec's order. */

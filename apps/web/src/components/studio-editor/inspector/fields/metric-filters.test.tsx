@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
+
+import type { Notice } from "@/lib/notify/notice-queue";
+import { studioEn } from "@/messages/studio/en";
 
 import { widgetTargetId } from "../../shared/studio-targets";
 import { allByRole, byRole, queryByRole } from "@/test/roles";
@@ -52,8 +56,22 @@ vi.mock("./use-metric-choices", async (importOriginal) => ({
   }),
 }));
 
+const notices = vi.hoisted(() => [] as Notice[]);
+// One function, as the app's provider gives one.
+const notify = vi.hoisted(() => (notice: Notice) => {
+  notices.push(notice);
+  return { dismiss() {}, update() {} };
+});
+vi.mock("@/lib/notify/notify-provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/notify/notify-provider")>()),
+  useNotify: () => notify,
+}));
+
 let unmount: (() => Promise<void>) | null = null;
-beforeEach(() => stubStudioBrowser());
+beforeEach(() => {
+  notices.length = 0;
+  stubStudioBrowser();
+});
 afterEach(async () => {
   await unmount?.();
   unmount = null;
@@ -171,6 +189,35 @@ describe("filter rows keep their place and the focus", () => {
       queryByRole("combobox", "Filter 1: dimension", filters()),
     ).toBeNull();
     expect(document.activeElement).toBe(add());
+  });
+});
+
+describe("a filter row's removal", () => {
+  it("of a row that filters notifies with Undo, which brings the filter back", async () => {
+    await open({ territory: "DE" });
+    await click(byRole("button", "Remove filter 1", filters()));
+    expect(
+      queryByRole("combobox", "Filter 1: dimension", filters()),
+    ).toBeNull();
+    expect(notices.map((notice) => notice.title)).toEqual([
+      studioEn.studio.fields.metric.filterRemoved.replace(
+        "{dimension}",
+        "Territory",
+      ),
+    ]);
+    expect(notices[0]!.action?.label).toBe(studioEn.studio.session.undo);
+    await act(async () => notices[0]!.action!.onAction());
+    await settle(20);
+    expect(dimension(1).textContent).toContain("Territory");
+    expect(value(1).textContent).toContain("Germany");
+  });
+
+  it("of a row without a value says nothing: nothing was removed from the widget", async () => {
+    await open();
+    await click(add());
+    await click(byRole("button", "Remove filter 1", filters()));
+    await settle(20);
+    expect(notices).toEqual([]);
   });
 });
 

@@ -274,6 +274,17 @@ describe("the Filters tab", () => {
     // The pressed button went with its row: the focus is on the Label,
     // not on the page.
     expect(document.activeElement).toBe(labelOf("Region"));
+    // A removal like the others: its notice offers Undo, which brings
+    // the mapping back.
+    expect(notices.map((notice) => notice.title)).toEqual([
+      t.orphanedRemoved.replace("{source}", source),
+    ]);
+    expect(notices[0]!.action?.label).toBe(studioEn.studio.session.undo);
+    await act(async () => notices[0]!.action!.onAction());
+    await settle();
+    expect(inspector().textContent).toContain(
+      t.orphaned.replace("{source}", source).replace("{field}", "area"),
+    );
   });
 
   it("two orphaned mappings: Remove on the first leaves the focus on the second's Remove", async () => {

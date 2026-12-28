@@ -40,6 +40,8 @@ import { PeriodField } from "./table/period-field";
  */
 
 type Props = Pick<FamilyContext<"compare">, "widget" | "dispatch"> & {
+  /** The inspector's removal notice (a filter row removed offers Undo). */
+  removed?: ((input: { text: string }) => void) | undefined;
   metrics: readonly WorkspaceMetric[];
   workspaceId: string;
   models?: PublishedModelCatalog["models"] | undefined;
@@ -109,6 +111,7 @@ export function CompareDataFields(
     workspaceId: props.workspaceId,
     currency: props.currency,
     connections: props.connections,
+    removed: props.removed,
   };
   return (
     <>

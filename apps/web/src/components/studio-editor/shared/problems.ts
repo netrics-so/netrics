@@ -16,6 +16,7 @@ export function problemTarget(problem: StudioProblem): string | undefined {
 /** The inspector tab a problem's fields sit in. */
 export function problemTab(
   problem: StudioProblem,
-): "data" | "slide" | "dashboard" {
-  return problem.widgetId ? "data" : problem.slideId ? "slide" : "dashboard";
+): "data" | "layout" | "slide" | "dashboard" {
+  if (problem.widgetId) return problem.tab ?? "data";
+  return problem.slideId ? "slide" : "dashboard";
 }

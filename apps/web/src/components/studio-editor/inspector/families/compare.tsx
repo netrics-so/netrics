@@ -18,10 +18,11 @@ export const COMPARE: Family<"compare"> = {
   data: [
     {
       id: "compare",
-      render: ({ widget, studio, dispatch }) => (
+      render: ({ widget, studio, dispatch, removed }) => (
         <CompareDataFields
           widget={widget}
           dispatch={dispatch}
+          removed={removed}
           metrics={studio.pickerMetrics}
           workspaceId={studio.workspaceId}
           models={studio.catalog.models}

@@ -23,6 +23,7 @@ import {
   edgeLimits,
   edgeValue,
   layoutBlocker,
+  layoutFieldId,
   layoutTextKey,
   withEdge,
   type LayoutEdge,
@@ -275,7 +276,7 @@ function EdgeField({
   onTake(value: number, how: NumberFieldChange): void;
 }) {
   const t = useT("studio.inspector");
-  const id = `inspector-layout-${edge}`;
+  const id = layoutFieldId(edge, widgetId);
   // A number the widget cannot take here is held as its number ("07"
   // as "7"), so its error shows with it.
   const number = useHeld({

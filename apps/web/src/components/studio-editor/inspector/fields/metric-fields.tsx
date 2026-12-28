@@ -33,7 +33,7 @@ import type { FamilyContext } from "../families/types";
 
 /** The binding and its filters (the group "binding"). */
 export function MetricDataFields(props: MetricBindingProps) {
-  const { widget, metric, workspaceId, dispatch, side } = props;
+  const { widget, metric, workspaceId, dispatch, side, removed } = props;
   return (
     <>
       <MetricBinding {...props} />
@@ -46,6 +46,7 @@ export function MetricDataFields(props: MetricBindingProps) {
           update={(patch: WidgetPatch) =>
             dispatch({ type: "updateWidget", widgetId: widget.id, patch })
           }
+          removed={removed}
         />
       ) : null}
     </>

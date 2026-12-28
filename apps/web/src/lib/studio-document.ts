@@ -731,6 +731,11 @@ export interface StudioProblem {
   slideId: string | null;
   widgetId: string | null;
   message: string;
+  /**
+   * A widget's problem whose fields are on its Layout tab (outside the
+   * grid, too small, overlapping); missing: its Data (or Content) tab.
+   */
+  tab?: "layout";
 }
 
 function durationOk(seconds: number) {
@@ -807,6 +812,14 @@ export function documentProblems(
     slide.widgets.forEach((widget, widgetIndex) => {
       const at = (message: string) =>
         atSlide(t("problems.atSlide", { slide: title, message }), widget.id);
+      // Where it is placed: its Layout tab's fields.
+      const atLayout = (message: string) =>
+        problems.push({
+          slideId: slide.id,
+          widgetId: widget.id,
+          message: t("problems.atSlide", { slide: title, message }),
+          tab: "layout",
+        });
       const name = widgetName(widget, locale);
       // A widget that follows the slide's scope through its resource needs
       // no exclusion of those filters (#707).
@@ -884,17 +897,17 @@ export function documentProblems(
         }
       }
       if (!isInsideFormatGrid(widget, primaryOf(document))) {
-        at(t("problems.outside", { name }));
+        atLayout(t("problems.outside", { name }));
       } else if (!meetsMinimumSize(widget.type, widget)) {
         const minimum = STUDIO_MIN_WIDGET_SIZE[widget.type];
-        at(t("problems.tooSmall", { name, w: minimum.w, h: minimum.h }));
+        atLayout(t("problems.tooSmall", { name, w: minimum.w, h: minimum.h }));
       }
       const overlaps = slide.widgets.some(
         (other, otherIndex) =>
           otherIndex !== widgetIndex && placementsOverlap(widget, other),
       );
       if (overlaps) {
-        at(t("problems.overlaps", { name }));
+        atLayout(t("problems.overlaps", { name }));
       }
       if (widget.title !== null && widget.title.trim() === "") {
         at(t("problems.emptyTitle", { name }));

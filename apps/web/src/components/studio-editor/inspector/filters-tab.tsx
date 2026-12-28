@@ -238,6 +238,7 @@ export function FiltersTab({
           workspaceId={workspaceId}
           valuesFrom={{ versions }}
           onChange={(patch, step) => update(filter.id, patch, step)}
+          removed={removed}
           onRemove={() => {
             save(filters.filter((item) => item.id !== filter.id));
             removed({ text: t("removed") });
@@ -296,6 +297,7 @@ function FilterSection({
   valuesFrom,
   onChange,
   onRemove,
+  removed,
 }: {
   filter: DashboardDataFilter;
   index: number;
@@ -309,6 +311,8 @@ function FilterSection({
   /** `step` "typing": typed (the label, a range's typed end). */
   onChange(patch: Partial<DashboardDataFilter>, step?: EditStep): void;
   onRemove(): void;
+  /** The removal notice: an orphaned mapping's Remove offers Undo. */
+  removed(input: { text: string }): void;
 }) {
   const t = useT("studio.filtersTab");
   const data = useT("data.dashboard");
@@ -548,6 +552,7 @@ function FilterSection({
                     (entry) => entry !== mapping,
                   ),
                 });
+                removed({ text: t("orphanedRemoved", { source }) });
                 // The pressed button goes with its row.
                 const next = orphans[at + 1] ?? orphans[at - 1];
                 const target = next

@@ -49,12 +49,14 @@ vi.mock("next/navigation", () => ({
 }));
 
 const notices = vi.hoisted(() => [] as Notice[]);
+// One function, as the app's provider gives one.
+const notify = vi.hoisted(() => (notice: Notice) => {
+  notices.push(notice);
+  return { dismiss() {}, update() {} };
+});
 vi.mock("@/lib/notify/notify-provider", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/notify/notify-provider")>()),
-  useNotify: () => (notice: Notice) => {
-    notices.push(notice);
-    return { dismiss() {}, update() {} };
-  },
+  useNotify: () => notify,
 }));
 
 const t = studioEn.studio.images;

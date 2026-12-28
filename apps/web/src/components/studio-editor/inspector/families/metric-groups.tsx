@@ -19,10 +19,10 @@ type MetricType = "metric" | "line" | "bar" | "table";
 
 /** The binding with its filters. */
 export const bindingGroup: SharedGroup<
-  Pick<FamilyContext<MetricType>, "widget" | "studio" | "dispatch">
+  Pick<FamilyContext<MetricType>, "widget" | "studio" | "dispatch" | "removed">
 > = {
   id: "binding",
-  render: ({ widget, studio, dispatch }) => (
+  render: ({ widget, studio, dispatch, removed }) => (
     <MetricDataFields
       widget={widget}
       metric={findMetric(studio.pickerMetrics, widget)}
@@ -31,6 +31,7 @@ export const bindingGroup: SharedGroup<
       currency={studioCurrency(studio)}
       connections={studio.catalogs.connections}
       dispatch={dispatch}
+      removed={removed}
     />
   ),
 };

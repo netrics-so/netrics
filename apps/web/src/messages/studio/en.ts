@@ -719,6 +719,7 @@ export const studioEn = {
       orphanedHint:
         "No widget reads {source} any more, or it is no longer offered.",
       orphanedRemove: "Remove the mapping to {source}",
+      orphanedRemoved: "Mapping to {source} removed.",
       unknownSource: "A source that is gone",
       remove: "Remove",
       defaultValue: "Default selection",
@@ -838,6 +839,7 @@ export const studioEn = {
         valuesStatus:
           "{count, plural, =0 {No values this period} one {The one value this period} other {The # largest values this period}}",
         removeFilter: "Remove filter {number}",
+        filterRemoved: "Filter on “{dimension}” removed.",
         groupBy: "Group by",
         bars: "Bars",
         barsHelp: "3 to 10: the largest groups, the rest added up as “Others”.",

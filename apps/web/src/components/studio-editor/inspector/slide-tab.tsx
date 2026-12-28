@@ -50,6 +50,14 @@ function restricts(value: DashboardFilterValue): boolean {
  * dim, its logo (its own or the dashboard's) and its scope per shared
  * filter (#707), read at the versions the draft's widgets pin.
  */
+/**
+ * The Duration field's element id, per slide (an issue's link finds its
+ * own slide's field, never another's).
+ */
+export function slideDurationId(slideId: string): string {
+  return `inspector-slide-duration-${slideId}`;
+}
+
 export function SlideTab({
   slide,
   index,
@@ -90,7 +98,7 @@ export function SlideTab({
       widgetId: null,
       slideId: slide.id,
       tab: "slide",
-      fieldId: "inspector-slide-duration",
+      fieldId: slideDurationId(slide.id),
       label: t("duration"),
     },
     parse: (text, parsed: number | null) =>
@@ -123,7 +131,7 @@ export function SlideTab({
       </Field>
       <Field label={t("duration")} description={t("durationHelp")}>
         <NumberField
-          id="inspector-slide-duration"
+          id={slideDurationId(slide.id)}
           value={slide.durationSeconds}
           min={SLIDE_SECONDS.min}
           max={SLIDE_SECONDS.max}

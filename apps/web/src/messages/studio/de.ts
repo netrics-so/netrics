@@ -747,6 +747,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       orphanedHint:
         "Kein Widget liest {source} mehr, oder es wird nicht mehr angeboten.",
       orphanedRemove: "Zuordnung zu {source} entfernen",
+      orphanedRemoved: "Zuordnung zu {source} entfernt.",
       unknownSource: "Eine Quelle, die es nicht mehr gibt",
       remove: "Entfernen",
       defaultValue: "Standardauswahl",
@@ -870,6 +871,7 @@ export const studioDe: Catalog<typeof studioEn> = {
         valuesStatus:
           "{count, plural, =0 {Keine Werte in diesem Zeitraum} one {Der eine Wert in diesem Zeitraum} other {Die # größten Werte in diesem Zeitraum}}",
         removeFilter: "Filter {number} entfernen",
+        filterRemoved: "Filter auf „{dimension}“ entfernt.",
         groupBy: "Gruppieren nach",
         bars: "Balken",
         barsHelp:
