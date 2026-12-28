@@ -5,6 +5,12 @@
  * has been quiet for a moment (its start rewrites next-env.d.ts, and a
  * compile can still be settling). A route that answers 500 or more fails
  * the warm-up with its name.
+ *
+ * It knows that it is signed in: a sign-up that sets no session cookie
+ * fails it, and so does a route that sends it to sign-in (a redirect
+ * would otherwise pass as "below 500" without rendering the page). And
+ * a next dev that does not go quiet within the wait fails it, saying so,
+ * instead of letting the journeys start on a server still compiling.
  */
 import { randomUUID } from "node:crypto";
 
@@ -37,10 +43,17 @@ async function session(
     redirect: "manual",
   });
   if (!signUp.ok) throw new Error(`warm-up: sign-up answered ${signUp.status}`);
-  const cookie = signUp.headers
+  const cookies = signUp.headers
     .getSetCookie()
-    .map((value) => value.split(";")[0])
-    .join("; ");
+    .map((value) => value.split(";")[0]!);
+  // better-auth's session cookie (`__Secure-` in front of it over HTTPS).
+  if (
+    !cookies.some((value) => /^(__Secure-)?[\w.-]*session_token=./.test(value))
+  )
+    throw new Error(
+      "warm-up: the sign-up answered without a session cookie, so the routes would not render signed in",
+    );
+  const cookie = cookies.join("; ");
   const created = await fetch(`${web}/v1/workspaces`, {
     method: "POST",
     headers: { ...headers, cookie },
@@ -52,7 +65,10 @@ async function session(
   return { cookie, workspaceId: body.workspace.id };
 }
 
-/** Waits until `output()` has not grown for `quietMs` (at most `ms`). */
+/**
+ * Waits until `output()` has not grown for `quietMs`; throws when that
+ * did not happen within `ms`.
+ */
 export async function waitQuiet(
   output: () => string,
   quietMs = 3_000,
@@ -69,6 +85,9 @@ export async function waitQuiet(
       since = Date.now();
     } else if (Date.now() - since >= quietMs) return;
   }
+  throw new Error(
+    `warm-up: next dev was not quiet for ${quietMs / 1000} s within ${ms / 1000} s (it kept printing: compiling or reloading)`,
+  );
 }
 
 /**
@@ -78,6 +97,7 @@ export async function waitQuiet(
 export async function warmUp(
   web: string,
   output: () => string,
+  quiet: { quietMs?: number; ms?: number } = {},
 ): Promise<string[]> {
   const { cookie, workspaceId } = await session(web);
   const took: string[] = [];
@@ -94,8 +114,17 @@ export async function warmUp(
     await response.arrayBuffer();
     if (response.status >= 500)
       throw new Error(`warm-up: ${route} answered ${response.status}`);
+    const location = response.headers.get("location") ?? "";
+    if (
+      /^\/(login|signup|setup)\b|\/\/[^/]+\/(login|signup|setup)\b/.test(
+        location,
+      )
+    )
+      throw new Error(
+        `warm-up: ${route} answered ${response.status} to sign-in (${location.split("?")[0]}): not signed in`,
+      );
     took.push(`${route} ${response.status} ${Date.now() - start} ms`);
   }
-  await waitQuiet(output);
+  await waitQuiet(output, quiet.quietMs, quiet.ms);
   return took;
 }
