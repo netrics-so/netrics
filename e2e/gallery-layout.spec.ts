@@ -23,12 +23,21 @@ test("each gallery section is as tall as its content, also beside a taller one",
     ]
       .filter((section) => section.getBoundingClientRect().height > 0)
       .map((section) => {
-        const last = section.lastElementChild!.getBoundingClientRect().bottom;
+        // The lowest of its children in the flow (not a fixed or
+        // absolute one, such as the notifications' phone bar).
+        const bottom = Math.max(
+          ...[...section.children]
+            .filter((child) => {
+              const position = getComputedStyle(child).position;
+              return position !== "fixed" && position !== "absolute";
+            })
+            .map((child) => child.getBoundingClientRect().bottom),
+        );
         const padding = parseFloat(getComputedStyle(section).paddingBottom);
         return {
           name: section.dataset.testid,
           gap: Math.round(
-            section.getBoundingClientRect().bottom - last - padding,
+            section.getBoundingClientRect().bottom - bottom - padding,
           ),
         };
       })

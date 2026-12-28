@@ -128,12 +128,15 @@ test.describe("link tabs drawn by the server", () => {
         left: link.offsetLeft - element.scrollLeft,
         right: link.offsetLeft + link.offsetWidth - element.scrollLeft,
         width: element.clientWidth,
+        scrolled: element.scrollLeft,
       };
     });
     // The list holds more than it shows at 320 px, else this proves nothing.
     expect(place.overflows).toBe(true);
+    // Scrolled to show it whole (the last tab: at the list's end).
+    expect(place.scrolled).toBeGreaterThan(0);
     expect(place.left).toBeGreaterThanOrEqual(0);
-    expect(place.right).toBeLessThanOrEqual(place.width - 24 + 1);
+    expect(place.right).toBeLessThanOrEqual(place.width + 1);
   });
 });
 
