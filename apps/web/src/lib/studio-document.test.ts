@@ -402,6 +402,89 @@ describe("studio document reducer", () => {
       expect(run(switched, { type: "undo" }).draft).toEqual(start.draft);
     });
 
+    describe("a scope's name read after the metric's pick", () => {
+      const pick = (metricKey: string): StudioAction => ({
+        type: "updateWidget",
+        widgetId: ID(11),
+        patch: { metricKey, resourceName: null, allResourcesName: null },
+      });
+      const named = (metricKey: string): StudioAction => ({
+        type: "nameScope",
+        widgetId: ID(11),
+        connectionId: ID(9),
+        metricKey,
+        name: "All apps",
+      });
+      const bound = (state: StudioState) =>
+        widgetOf(state) as {
+          metricKey: string;
+          allResourcesName: string | null;
+        };
+      const scopeOf = (state: StudioState) => bound(state).allResourcesName;
+
+      it("joins the step that picked the metric, after other edits too", () => {
+        const picked = run(
+          initialStudioState(dashboard(), "en"),
+          pick("orders"),
+        );
+        const edited = run(
+          picked,
+          { type: "updateSettings", patch: { showHeader: false } },
+          title("Shop", false),
+        );
+        const late = run(edited, named("orders"));
+        expect(scopeOf(late)).toBe("All apps");
+        // No step of its own, no new revision, the redo history kept.
+        expect(late.past).toHaveLength(edited.past.length);
+        expect(late.revision).toBe(edited.revision);
+        // Undo of the later edits keeps the name; Undo of the pick takes
+        // it with the metric.
+        let state = run(late, { type: "undo" }, { type: "undo" });
+        expect(bound(state).metricKey).toBe("orders");
+        expect(scopeOf(state)).toBe("All apps");
+        state = run(state, { type: "undo" });
+        expect(bound(state).metricKey).toBe("downloads");
+        expect(scopeOf(state)).toBeNull();
+        // Redo brings the pick back with its name.
+        state = run(state, { type: "redo" });
+        expect(scopeOf(state)).toBe("All apps");
+      });
+
+      it("is dropped once the widget shows another metric, one resource, a name, or is gone", () => {
+        const picked = run(
+          initialStudioState(dashboard(), "en"),
+          pick("orders"),
+        );
+        const after = [
+          run(picked, { type: "undo" }),
+          run(picked, pick("visits")),
+          run(picked, {
+            type: "updateWidget",
+            widgetId: ID(11),
+            patch: { dimensions: { resource: "app-1" } },
+          }),
+          run(picked, {
+            type: "updateWidget",
+            widgetId: ID(11),
+            patch: { allResourcesName: "Every app" },
+          }),
+          run(picked, { type: "deleteWidget", widgetId: ID(11) }),
+        ];
+        for (const state of after)
+          expect(run(state, named("orders"))).toBe(state);
+      });
+
+      it("keeps a typing run going", () => {
+        const picked = run(
+          initialStudioState(dashboard(), "en"),
+          pick("orders"),
+        );
+        const typed = run(picked, title("S"), named("orders"), title("Sh"));
+        expect(typed.past).toHaveLength(picked.past.length + 1);
+        expect(scopeOf(typed)).toBe("All apps");
+      });
+    });
+
     it("a removal notice's Undo takes back exactly the removal after an unrelated edit", () => {
       // Review Focus 2: the removal's step is its own, and nothing after it
       // that changes no draft moves the revision its notice is bound to.

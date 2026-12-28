@@ -72,12 +72,14 @@ export function useTypeChange({
   }));
   // A rows widget is made only after the confirmation of the personal
   // fields it shows, which the server checks first (#948); cancel
-  // keeps the widget as it is.
+  // keeps the widget as it is. A data widget comes named by its
+  // metric's scope.
   const { prepare, dialog } = useRowsWidgetConsent(
     workspaceId,
     dataFilters ?? [],
     tables ?? [],
     models ?? [],
+    metrics,
   );
   // A newer type choice, or another widget, makes a pending one moot
   // (#948).

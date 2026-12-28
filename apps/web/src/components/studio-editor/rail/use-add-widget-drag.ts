@@ -90,6 +90,7 @@ export function useAddWidgetDrag({
   slide,
   models = [],
   tables = [],
+  metrics,
   dispatch,
   showHeader = true,
   primaryFormat = "16x9",
@@ -103,12 +104,13 @@ export function useAddWidgetDrag({
   const stage = useStageHandle();
   // A rows widget is added only after the confirmation of the personal
   // fields it shows, which the server checks first (#948 review); cancel
-  // adds nothing.
+  // adds nothing. A data widget comes named by its metric's scope.
   const { prepare, dialog } = useRowsWidgetConsent(
     workspaceId,
     document.settings.dataFilters ?? [],
     tables,
     models,
+    metrics,
   );
   /** A drag ends with a click on the button: that click adds nothing. */
   const suppressClick = useRef(false);

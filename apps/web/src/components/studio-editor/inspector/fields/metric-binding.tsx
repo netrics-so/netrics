@@ -24,7 +24,6 @@ import {
   metricIdOf,
   metricsForType,
   resourcePatch,
-  scopePatch,
 } from "@/lib/studio-inspector";
 import type { DataWidget, StudioConnection } from "@/lib/studio-widgets";
 import {
@@ -39,7 +38,13 @@ import { CurrencyField } from "./metric-currency";
 import { ALL_APPS, AppPicker } from "./table/app-picker";
 import { PeriodField } from "./table/period-field";
 import { useSidePlace } from "./metric-side";
-import { useResources, useResourcesReader } from "./use-metric-choices";
+import {
+  SCOPE_WAIT_MS,
+  scopeNameFor,
+  useResourcesReader,
+  within,
+} from "../../shared/use-scope-name";
+import { useResources } from "./use-metric-choices";
 
 /*
  * The metric binding of the metric family and of each side of a compare
@@ -82,18 +87,12 @@ export function MetricBinding(props: MetricBindingProps) {
   const ofConnection = candidates.filter(
     (candidate) => candidate.connectionId === widget.connectionId,
   );
-  const readResources = useResourcesReader(props.workspaceId);
+  const resources = useResourcesReader(props.workspaceId);
   const track = useTrackEdit();
   // The latest pick, and whether the fields are still shown: an answer
   // for an earlier pick, or for fields gone, is dropped.
   const picked = useRef(0);
   const shown = useRef(true);
-  // An answer applies to the widget as it is then (a compare widget's
-  // side is written into the widget of that render).
-  const latestUpdate = useRef(update);
-  useEffect(() => {
-    latestUpdate.current = update;
-  });
   useEffect(() => {
     shown.current = true;
     return () => {
@@ -101,32 +100,46 @@ export function MetricBinding(props: MetricBindingProps) {
     };
   }, []);
   /**
-   * Another metric, in one undo step with the name of its scope (#194):
-   * a widget of all its resources is named by them ("All apps") once they
-   * are read, here when it is picked, never later by an effect (#1466).
+   * Another metric: one undo step, shown at once. A widget of all its
+   * resources is named by them ("All apps", #194): in the same action
+   * when the session has read them, else once they are read, into the
+   * pick's own step (`nameScope`, which drops the name when the widget
+   * no longer shows this metric). Save waits for the read at most
+   * `SCOPE_WAIT_MS`. Never by an effect (#1466).
    */
   const bind = (next: WorkspaceMetric | undefined) => {
     if (!next) return;
     const patch = bindMetricPatch(widget, next);
     if (!patch) return;
     const pick = ++picked.current;
-    // One resource kept, or none to add up: nothing to name.
     const patched = { ...widget, ...patch } as DataWidget;
-    if (!hasResources(next) || patched.dimensions[RESOURCE_DIMENSION]) {
-      update(patch);
+    const known = hasResources(next) ? resources.peek(next) : null;
+    if (known !== undefined) {
+      const name = scopeNameFor(patched, known, locale);
+      update(
+        name === null
+          ? patch
+          : ({ ...patch, allResourcesName: name } as WidgetPatch),
+      );
       return;
     }
+    update(patch);
+    if (patched.dimensions[RESOURCE_DIMENSION] !== undefined) return;
+    if (patched.allResourcesName !== null) return;
     const current = () => shown.current && picked.current === pick;
-    const read = readResources(next).then((known) => {
-      if (!current()) return;
-      const scope = known
-        ? scopePatch(patched, known.resources.length, known.noun, locale)
-        : null;
-      latestUpdate.current(
-        scope ? ({ ...patch, ...scope } as WidgetPatch) : patch,
-      );
+    const read = resources.read(next).then((answer) => {
+      const name = scopeNameFor(patched, answer, locale);
+      if (name === null || !current()) return;
+      dispatch({
+        type: "nameScope",
+        widgetId: widget.id,
+        ...(side === "denominator" ? { side } : {}),
+        connectionId: next.connectionId,
+        metricKey: next.key,
+        name,
+      });
     });
-    void track(read, current);
+    void track(within(read, SCOPE_WAIT_MS, undefined), current);
   };
   const markOf = (connectionId: string, name: string) => {
     const connection = props.connections?.[connectionId];

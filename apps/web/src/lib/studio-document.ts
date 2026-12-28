@@ -28,6 +28,7 @@ import {
   type ScreenFormat,
   type StudioPlacement,
   type WidgetType,
+  RESOURCE_DIMENSION,
   filterMappingDimensions,
   measureQueryBinding,
 } from "@netrics/domain";
@@ -391,6 +392,20 @@ export type StudioAction =
     }
   /** A typing field lost the focus: the typing run ends. */
   | { type: "endTyping" }
+  /**
+   * The name of a widget's scope ("All apps", #194), read after its
+   * metric was picked: written into the step that picked it, not as a
+   * step of its own (see `nameScope`). Nothing while the widget (or the
+   * compare's `side`) shows another metric, one resource, or a name.
+   */
+  | {
+      type: "nameScope";
+      widgetId: string;
+      side?: "denominator";
+      connectionId: string;
+      metricKey: string;
+      name: string;
+    }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "discard" }
@@ -1134,6 +1149,52 @@ function edit(
   };
 }
 
+/**
+ * `document` with the scope's name written into the widget (or its
+ * compare side) when that shows the picked metric, all of its resources
+ * and no name yet; else `document` itself.
+ */
+function nameScope(
+  document: StudioDocument,
+  action: Extract<StudioAction, { type: "nameScope" }>,
+): StudioDocument {
+  const found = findWidget(document, action.widgetId);
+  if (!found) return document;
+  const widget = found.widget as DashboardWidget & {
+    connectionId?: string;
+    metricKey?: string;
+    dimensions?: Record<string, string>;
+    allResourcesName?: string | null;
+    denominator?: {
+      connectionId: string;
+      metricKey: string;
+      dimensions: Record<string, string>;
+      allResourcesName: string | null;
+    };
+  };
+  const target = action.side ? widget.denominator : widget;
+  if (
+    !target ||
+    target.connectionId !== action.connectionId ||
+    target.metricKey !== action.metricKey ||
+    target.dimensions?.[RESOURCE_DIMENSION] !== undefined ||
+    target.allResourcesName !== null
+  )
+    return document;
+  const named = action.side
+    ? {
+        ...widget,
+        denominator: { ...widget.denominator!, allResourcesName: action.name },
+      }
+    : { ...widget, allResourcesName: action.name };
+  return mapSlide(document, found.slide.id, (slide) => ({
+    ...slide,
+    widgets: slide.widgets.map((entry) =>
+      entry.id === widget.id ? (named as DashboardWidget) : entry,
+    ),
+  }));
+}
+
 /** The typing run an action's edit joins, or null for a step of its own. */
 function typingRun(
   action: { step?: EditStep },
@@ -1399,6 +1460,10 @@ export function createStudioReducer(newId: () => string) {
     action: StudioAction,
   ): StudioState {
     const reduced = reduce(state, action);
+    // A scope's late name is no action of the person's: it neither ends
+    // a typing run nor makes a new revision (it adds no undo step, so a
+    // removal notice's Undo still takes back exactly its removal).
+    if (action.type === "nameScope") return reduced;
     // Only a typing edit goes on with a typing run: any other action ends
     // it (#1466).
     const next =
@@ -1453,6 +1518,19 @@ function studioReducerOf(newId: () => string) {
         };
       case "endTyping":
         return state;
+      case "nameScope": {
+        const named = nameScope(draft, action);
+        if (named === draft) return state;
+        // Every step that shows the picked metric unnamed gets the name
+        // too, so Undo and Redo of later edits keep it, and Undo of the
+        // pick (the metric before it) takes it away.
+        return {
+          ...state,
+          draft: named,
+          past: state.past.map((document) => nameScope(document, action)),
+          future: state.future.map((document) => nameScope(document, action)),
+        };
+      }
       case "rename":
         return edit(
           state,
