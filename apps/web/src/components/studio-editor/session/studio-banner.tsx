@@ -17,6 +17,7 @@ import {
   unfinishedIssues,
   type UnfinishedText,
 } from "./unfinished-texts";
+import { useFocusAfterRetry } from "../shared/use-option-list";
 import { useUnfinishedItems } from "./use-held";
 import { STUDIO_BANNER } from "./use-save-focus";
 
@@ -122,6 +123,12 @@ export function useStudioBanner(problemsList: ProblemsSlot): ReactNode {
   if (modelsFailed || tablesFailed) active.add("lists");
   if (catalogs.storeUpdate) active.add("store-update");
   const kind = pickBanner(active);
+  // The lists banner's Try again goes with its banner once the reads
+  // start again: the focus to the Studio's heading, not the page.
+  const pressedRetry = useFocusAfterRetry(
+    modelsFailed || tablesFailed,
+    () => model.heading?.current ?? null,
+  );
 
   // Priorities 1 to 3 answer Save: the focus goes to them.
   const banner = useRef<HTMLDivElement>(null);
@@ -142,7 +149,8 @@ export function useStudioBanner(problemsList: ProblemsSlot): ReactNode {
           <Button
             size="small"
             variant="secondary"
-            onClick={() => {
+            onClick={(event) => {
+              pressedRetry(event.currentTarget);
               if (modelsFailed) catalog.retry();
               if (tablesFailed) tableCatalog.retry();
             }}

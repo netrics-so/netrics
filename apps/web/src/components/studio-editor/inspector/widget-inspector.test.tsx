@@ -264,6 +264,35 @@ describe("the widget inspector", () => {
     expect(document.getElementById(widgetTargetId(ID(11)))).not.toBeNull();
   });
 
+  it("the lists banner's Try again that mends the reads goes with its banner and leaves the focus on the Studio's heading, not the page", async () => {
+    // Every read fails at first (stubStudioBrowser): the lists banner.
+    await select([textWidget(11)]);
+    const words = studioEn.studio.banner;
+    const banner = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="status"]')].find(
+        (entry) => entry.textContent?.includes(words.listsTitle),
+      ) ?? null;
+    expect(banner()).not.toBeNull();
+    // The reads answer now.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes("/data/sources")
+          ? Response.json({ sources: [] })
+          : String(input).includes("/published-models")
+            ? Response.json({ models: [] })
+            : new Response("{}", { status: 503 }),
+      ),
+    );
+    const retry = byRole("button", words.tryAgain, banner()!);
+    await act(async () => retry.focus());
+    await click(retry);
+    await settle(50);
+    expect(banner()).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.tagName).toMatch(/^H[1-3]$/);
+  });
+
   it("a measure widget's Source says the published models could not be loaded, with its named retry", async () => {
     // The Studio's reads all fail here (stubStudioBrowser): the models and
     // the tables, said together by the Source picker (#1470).
