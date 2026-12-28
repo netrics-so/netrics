@@ -238,20 +238,27 @@ describe("SettingsForm", () => {
       commonEn.common.refused.workspaceGone,
     ],
   ])(
-    "a save refused because the page is older than the server says why at the top and reads the page again: %s",
+    "a save refused because the page is older than the server says why at the top; the typed values stay: %s",
     async (cause, message) => {
       updateWorkspace.mockRejectedValue(cause);
       await mount();
       await typeInto(byLabel(t.general.name), "Renamed");
-      expect(refresh).not.toHaveBeenCalled();
       await click(save());
-      await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() =>
+        expect(
+          document.querySelector('[data-testid="form-failure"]')?.textContent,
+        ).toContain(message),
+      );
       const failure = document.querySelector<HTMLElement>(
         '[data-testid="form-failure"]',
       )!;
       expect(failure.getAttribute("role")).toBe("alert");
-      expect(failure.textContent).toContain(message);
       expect(document.activeElement).toBe(failure);
+      expect((byLabel(t.general.name) as HTMLInputElement).value).toBe(
+        "Renamed",
+      );
+      // Not read again under the person's hands.
+      expect(refresh).not.toHaveBeenCalled();
     },
   );
 

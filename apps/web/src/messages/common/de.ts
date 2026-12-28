@@ -32,8 +32,7 @@ export const commonDe: Catalog<typeof commonEn> = {
     retry: "Erneut versuchen",
     headerLine: "{subject}. Deine Rolle: {role}.",
     refused: {
-      roleChanged:
-        "Deine Rolle erlaubt das nicht mehr. Die Seite ist wieder aktuell.",
+      roleChanged: "Deine Rolle erlaubt das nicht mehr.",
       workspaceGone:
         "Dieser Workspace ist für dich nicht mehr verfügbar. Wechsle in einen anderen Workspace.",
     },

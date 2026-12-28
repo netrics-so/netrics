@@ -182,8 +182,9 @@ export function SettingsForm({
             ? zodCode(cause)
             : null;
       const field = code ? settingsFieldOfError(code) : null;
-      // A role changed or the workspace gone meanwhile: said, and the page
-      // read again (a role that may no longer edit gets the read-only view).
+      // A role changed or the workspace gone meanwhile: said at the top
+      // like any failed save. The page is not read again under the
+      // person's hands: what they typed stays until they reload.
       const refused = refusedAction(cause, (kind) =>
         kind === "gone"
           ? common("refused.workspaceGone")
@@ -192,7 +193,6 @@ export function SettingsForm({
       if (refused) {
         setFailure(refused);
         setAttempt((n) => n + 1);
-        refreshRoute();
       } else if (field) {
         refuse(
           field,

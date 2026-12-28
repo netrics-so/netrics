@@ -43,8 +43,7 @@ export const commonEn = {
      * is gone.
      */
     refused: {
-      roleChanged:
-        "Your role no longer allows this. The page is up to date again.",
+      roleChanged: "Your role no longer allows this.",
       workspaceGone:
         "This workspace is no longer available to you. Switch to another workspace.",
     },
