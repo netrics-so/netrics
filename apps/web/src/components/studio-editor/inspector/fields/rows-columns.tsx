@@ -4,6 +4,7 @@ import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { IconButton } from "@netrics/ui/components/icon-button";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { Input } from "@netrics/ui/components/input";
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
 import { focusables } from "@netrics/ui/lib/focusable";
@@ -384,7 +385,7 @@ export function RowsColumns({
           );
         })}
         {addNote ? (
-          <p className="m-0 text-[13px] leading-5 text-ink-muted">{addNote}</p>
+          <InlineMessage tone="muted">{addNote}</InlineMessage>
         ) : addable ? (
           <div ref={addRef}>
             <Field label={t("add")}>

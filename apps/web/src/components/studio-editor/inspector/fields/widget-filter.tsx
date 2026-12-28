@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@netrics/ui/components/button";
-import { Icon } from "@netrics/ui/components/icon";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { useState } from "react";
 
 import type {
@@ -195,13 +195,9 @@ export function WidgetFilterField({
         }
       />
       {problem ? (
-        <p
-          role="alert"
-          className="m-0 flex items-start gap-1.5 text-[13px] leading-5 break-words text-bad"
-        >
-          <Icon name="error" size={14} className="mt-[3px] shrink-0" />
-          <span className="min-w-0">{problem.message}</span>
-        </p>
+        <InlineMessage tone="bad" live="alert">
+          {problem.message}
+        </InlineMessage>
       ) : null}
       {held !== undefined ? (
         <div className="flex flex-wrap gap-2">

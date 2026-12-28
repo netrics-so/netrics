@@ -3,6 +3,7 @@
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { Input } from "@netrics/ui/components/input";
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
@@ -219,7 +220,7 @@ export function FiltersTab({
           onPinned={onPinned}
         />
       ))}
-      <p className="m-0 text-[13px] leading-5 text-ink-muted">{t("hint")}</p>
+      <InlineMessage tone="muted">{t("hint")}</InlineMessage>
       {filters.length === 0 ? (
         <p className="m-0 text-sm text-ink-muted">{t("none")}</p>
       ) : null}
@@ -422,9 +423,7 @@ function FilterSection({
         }
       />
       {models.length === 0 && tables.length === 0 ? (
-        <p className="m-0 text-[13px] leading-5 text-ink-muted">
-          {t("noSources")}
-        </p>
+        <InlineMessage tone="muted">{t("noSources")}</InlineMessage>
       ) : null}
       {/* Models and tables in a group each, as a model and a table may
           share a name ("Services"): the group says which kind it is. */}
@@ -530,9 +529,9 @@ function FilterSection({
               <span className="text-sm font-[560] break-words text-ink">
                 {t("orphaned", { source, field })}
               </span>
-              <span className="text-[13px] leading-5 text-ink-muted">
+              <InlineMessage tone="muted">
                 {t("orphanedHint", { source })}
-              </span>
+              </InlineMessage>
             </div>
             <Button
               ref={(element) => {

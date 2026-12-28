@@ -1,12 +1,13 @@
 "use client";
 
 import { Button } from "@netrics/ui/components/button";
-import { FieldLabel } from "@netrics/ui/components/field";
 import { FileDrop } from "@netrics/ui/components/file-drop";
 import { Icon } from "@netrics/ui/components/icon";
 import { CardGrid } from "@netrics/ui/components/card-grid";
 import { IconButton } from "@netrics/ui/components/icon-button";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { MediaCard } from "@netrics/ui/components/media-card";
+import { MediaField } from "@netrics/ui/components/media-field";
 import { Truncate } from "@netrics/ui/components/truncate";
 import {
   useEffect,
@@ -71,7 +72,6 @@ export function ImageField({
   option?: ImageOption;
 }): ReactElement {
   const t = useT("studio.images");
-  const labelId = useId();
   const { pickable, widget, slide } = useStudio();
   const [open, setOpen] = useState(false);
   const change = useRef<HTMLButtonElement>(null);
@@ -85,61 +85,56 @@ export function ImageField({
   const removable =
     value !== null && !required && (allowNone || option || unavailable);
   return (
-    <div
-      role="group"
-      aria-labelledby={labelId}
-      className="flex min-w-0 flex-col gap-1.5"
-    >
-      <FieldLabel id={labelId} label={label} />
-      <div className="flex min-w-0 items-center gap-3">
-        <Thumbnail image={current} unavailable={unavailable} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 text-sm font-[560] text-ink">
-            <Truncate>
-              {current
-                ? current.name || t("untitled")
-                : unavailable
-                  ? t("unavailable")
-                  : (option?.label ?? t("none"))}
-            </Truncate>
-          </span>
-          {current ? (
-            <span className="text-[13px] text-ink-muted tabular-nums">
-              {t("size", { width: current.width, height: current.height })}
-            </span>
+    <>
+      <MediaField
+        label={label}
+        preview={<Thumbnail image={current} unavailable={unavailable} />}
+        summary={
+          current ? (
+            <>
+              <Truncate>{current.name || t("untitled")}</Truncate>
+              <span>
+                {t("size", { width: current.width, height: current.height })}
+              </span>
+            </>
           ) : unavailable ? (
-            <span className="text-[13px] text-warn-ink">
-              {t("unavailableHelp")}
-            </span>
-          ) : null}
-        </div>
-      </div>
-      <div className="flex min-w-0 flex-wrap gap-2">
-        <Button
-          ref={change}
-          variant="secondary"
-          size="small"
-          // "Change, Background": two image fields on one tab.
-          aria-describedby={labelId}
-          onClick={() => setOpen(true)}
-        >
-          {t("change")}
-        </Button>
-        {removable ? (
-          <Button
-            variant="ghost"
-            size="small"
-            aria-describedby={labelId}
-            onClick={() => {
-              onChange(null);
-              // Remove goes with what it removed: Change takes the focus.
-              change.current?.focus();
-            }}
-          >
-            {t("remove")}
-          </Button>
-        ) : null}
-      </div>
+            <>
+              <Truncate>{t("unavailable")}</Truncate>
+              <InlineMessage tone="warn">{t("unavailableHelp")}</InlineMessage>
+            </>
+          ) : option ? (
+            <Truncate>{option.label}</Truncate>
+          ) : (
+            // Nothing chosen is said, not named: never a name-like "None".
+            <InlineMessage tone="muted">{t("none")}</InlineMessage>
+          )
+        }
+        actions={
+          <>
+            <Button
+              ref={change}
+              variant="secondary"
+              size="small"
+              onClick={() => setOpen(true)}
+            >
+              {t("change")}
+            </Button>
+            {removable ? (
+              <Button
+                variant="ghost"
+                size="small"
+                onClick={() => {
+                  onChange(null);
+                  // Remove goes with what it removed: Change takes the focus.
+                  change.current?.focus();
+                }}
+              >
+                {t("remove")}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
       {open ? (
         <ChooseImage
           label={label}
@@ -154,11 +149,14 @@ export function ImageField({
           onClose={() => setOpen(false)}
         />
       ) : null}
-    </div>
+    </>
   );
 }
 
-/** The chosen image's thumbnail, the unavailable mark, or an empty box. */
+/**
+ * The chosen image (it fills MediaField's square, contained), the
+ * unavailable mark on the warning's tint, or the image glyph.
+ */
 function Thumbnail({
   image,
   unavailable,
@@ -166,28 +164,14 @@ function Thumbnail({
   image: PickableImage | null;
   unavailable: boolean;
 }) {
-  if (image)
+  if (image) return <img src={image.url} alt="" width={48} height={48} />;
+  if (unavailable)
     return (
-      <img
-        src={image.url}
-        alt=""
-        width={48}
-        height={48}
-        className="size-12 shrink-0 rounded-small bg-fill object-contain"
-      />
+      <span className="flex size-full items-center justify-center bg-warn-tint text-warn-ink">
+        <Icon name="warning" size={20} />
+      </span>
     );
-  return (
-    <span
-      aria-hidden="true"
-      className={
-        unavailable
-          ? "flex size-12 shrink-0 items-center justify-center rounded-small bg-warn-tint text-warn-ink"
-          : "flex size-12 shrink-0 items-center justify-center rounded-small bg-fill text-ink-muted"
-      }
-    >
-      <Icon name={unavailable ? "warning" : "image"} size={20} />
-    </span>
-  );
+  return <Icon name="image" size={20} />;
 }
 
 /**
@@ -279,9 +263,9 @@ function ChooseImage({
             id={`${ids}drop`}
           />
           {uploading ? (
-            <p role="status" className="m-0 text-[13px] text-ink-muted">
+            <InlineMessage tone="muted" live="status">
               {t("uploading")}
-            </p>
+            </InlineMessage>
           ) : null}
         </div>
         {icons.icons.sources.length > 0 ? (
@@ -310,14 +294,14 @@ function ChooseImage({
               ))}
             </div>
             {icons.busy ? (
-              <p role="status" className="m-0 text-[13px] text-ink-muted">
+              <InlineMessage tone="muted" live="status">
                 {t("fetching")}
-              </p>
+              </InlineMessage>
             ) : null}
             {icons.problem ? (
-              <p role="alert" className="m-0 text-[13px] text-bad">
+              <InlineMessage tone="bad" live="alert">
                 {icons.problem}
-              </p>
+              </InlineMessage>
             ) : null}
           </section>
         ) : null}
@@ -332,9 +316,7 @@ function ChooseImage({
             {t("libraryTitle")}
           </h3>
           {pickable.length === 0 && !option ? (
-            <p className="m-0 text-[13px] text-ink-muted">
-              {t("libraryEmpty")}
-            </p>
+            <InlineMessage tone="muted">{t("libraryEmpty")}</InlineMessage>
           ) : (
             <CardGrid
               label={t("libraryTitle")}
@@ -410,9 +392,9 @@ function ChooseImage({
             </CardGrid>
           )}
           {removal.problem ? (
-            <p role="alert" className="m-0 text-[13px] text-bad">
+            <InlineMessage tone="bad" live="alert">
               {removal.problem}
-            </p>
+            </InlineMessage>
           ) : null}
         </section>
       </div>

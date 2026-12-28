@@ -2,7 +2,7 @@
 
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
-import { Icon } from "@netrics/ui/components/icon";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
 import { NumberField } from "@netrics/ui/components/number-field";
 import { Select } from "@netrics/ui/components/select";
@@ -277,28 +277,17 @@ export function LayoutTab({
         </>
       ) : null}
       {check ? (
-        <p
-          className={
-            check.state === "cut"
-              ? "m-0 flex min-w-0 items-start gap-2 text-[13px] leading-5 text-warn-ink"
-              : "m-0 flex min-w-0 items-start gap-2 text-[13px] leading-5 text-ink-muted"
-          }
-          role={check.state === "fits" ? undefined : "status"}
+        // Each state keeps an icon, so the words do not move as it
+        // changes: a cut is a warning, the others a note (the info icon
+        // in place of the tick); fits is said, not announced.
+        <InlineMessage
+          {...(check.state === "cut"
+            ? { tone: "warn" as const }
+            : { tone: "muted" as const, icon: true })}
+          {...(check.state === "fits" ? {} : { live: "status" as const })}
         >
-          <span className="flex h-5 shrink-0 items-center">
-            <Icon
-              name={
-                check.state === "fits"
-                  ? "check"
-                  : check.state === "cut"
-                    ? "warning"
-                    : "info"
-              }
-              size={16}
-            />
-          </span>
-          <span className="min-w-0 break-words">{check.text}</span>
-        </p>
+          {check.text}
+        </InlineMessage>
       ) : null}
     </>
   );

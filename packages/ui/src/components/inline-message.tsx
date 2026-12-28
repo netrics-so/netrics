@@ -98,7 +98,9 @@ const TONES: Record<
  *   in a paragraph, a label or a list item as well as on its own.
  * - The action is a native button (`type="button"`) in the text link's
  *   look, after the text and in its flow, with a 44 px tap area below
- *   720 px. It is part of the line's reading order, so a screen reader
+ *   720 px. It moves to the next line whole when it does not fit
+ *   after the text, and wraps its own words only where the column is
+ *   narrower than its label. It is part of the line's reading order, so a screen reader
  *   hears the message, then the button.
  * - Empty, it renders its root with its role and nothing inside, taken
  *   out of the layout (`empty:absolute`, as Field's error line): a
@@ -145,7 +147,14 @@ export function InlineMessage({
             data-slot="inline-message-action"
             onClick={action.onAction}
             className={cn(
-              "text-link cursor-pointer whitespace-nowrap",
+              // An inline block: whole after the text where it fits,
+              // its own words wrapped (from its start) only in a column
+              // narrower than its label (an 88 px rail), and a word broken
+              // inside itself only when it alone is wider than the column
+              // (anywhere: it counts for the block's min-content, so the
+              // word never runs past the column where nothing hyphenates
+              // it: a warning, an error, WebKit's German).
+              "text-link cursor-pointer text-start [overflow-wrap:anywhere]",
               TAP_AREA,
             )}
           >

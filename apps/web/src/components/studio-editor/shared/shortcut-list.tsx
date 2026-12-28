@@ -62,7 +62,7 @@ export function ShortcutList({ keys }: { keys: Keys | null }) {
       ]
     : [];
   return (
-    <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 text-[13px] leading-5">
+    <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 text-sm leading-5">
       {rows.map(([label, shortcuts]) => (
         <div key={label} className="contents">
           <dt className="min-w-0 text-ink">{label}</dt>

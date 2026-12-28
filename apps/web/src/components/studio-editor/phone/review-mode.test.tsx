@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { commonEn } from "@/messages/common/en";
+import { studioDe } from "@/messages/studio/de";
 import { studioEn } from "@/messages/studio/en";
 
 import {
@@ -282,5 +283,98 @@ describe("review mode", () => {
     await resize(375, 812);
     expect(note()).not.toBeNull();
     expect(document.activeElement).toBe(document.body);
+  });
+
+  describe("its slide rows", () => {
+    /** The row buttons of the list, in order (not the Edit buttons). */
+    const rows = (list: string) =>
+      allByRole("listitem", undefined, byRole("list", list)).map((item) =>
+        item.querySelector("button")!,
+      );
+    const reviewBoard = () =>
+      testDashboard([
+        { id: ID(5), name: "Sales", widgets: [textWidget(10)] },
+        { id: ID(6), name: "Team", enabled: false, durationSeconds: 30 },
+      ]);
+
+    it("each row is named by the words it shows, in their order, then its place (en)", async () => {
+      stubWindow(375, 812);
+      ({ unmount } = await mountStudio(reviewBoard()));
+      await settle();
+      const [first, second] = rows(t.review.slides);
+      expect(first!.getAttribute("aria-label")).toBe(
+        "1 Sales, 20 s, slide 1 of 2",
+      );
+      expect(second!.getAttribute("aria-label")).toBe(
+        "2 Team, 30 s, Hidden, slide 2 of 2",
+      );
+      // The visible words, in the same order, open the name (WCAG 2.5.3).
+      for (const row of [first!, second!]) {
+        const shown = [...row.querySelectorAll("span")]
+          .filter((span) => span.children.length === 0)
+          .map((span) => span.textContent!.trim())
+          .filter(Boolean)
+          .join(" ");
+        expect(shown).not.toBe("");
+        const name = row.getAttribute("aria-label")!.replaceAll(",", "");
+        expect(name.slice(0, shown.length)).toBe(shown);
+      }
+    });
+
+    it("each row is named by the words it shows, in their order, then its place (de)", async () => {
+      stubWindow(375, 812);
+      ({ unmount } = await mountStudio(reviewBoard(), undefined, "de"));
+      await settle();
+      const [first, second] = rows(studioDe.studio.review.slides);
+      expect(first!.getAttribute("aria-label")).toBe(
+        "1 Sales, 20 s, Folie 1 von 2",
+      );
+      expect(second!.getAttribute("aria-label")).toBe(
+        "2 Team, 30 s, Ausgeblendet, Folie 2 von 2",
+      );
+    });
+
+    it("only the selected slide's row is current, and pressing another row selects it", async () => {
+      stubWindow(375, 812);
+      ({ unmount } = await mountStudio(reviewBoard()));
+      await settle();
+      let [first, second] = rows(t.review.slides);
+      expect(first!.getAttribute("aria-current")).toBe("true");
+      expect(second!.hasAttribute("aria-current")).toBe(false);
+      await click(second!);
+      [first, second] = rows(t.review.slides);
+      expect(second!.getAttribute("aria-current")).toBe("true");
+      expect(first!.hasAttribute("aria-current")).toBe(false);
+    });
+
+    it("a row is a native button (Enter and Space press it), and its Edit button follows it, outside it, in the tab order", async () => {
+      stubWindow(375, 812);
+      ({ unmount } = await mountStudio(reviewBoard()));
+      await settle();
+      const items = allByRole(
+        "listitem",
+        undefined,
+        byRole("list", t.review.slides),
+      );
+      const order = items.flatMap((item) =>
+        [...item.querySelectorAll("button")].map(
+          (button) =>
+            button.getAttribute("aria-label") ?? button.textContent ?? "",
+        ),
+      );
+      expect(order).toEqual([
+        "1 Sales, 20 s, slide 1 of 2",
+        "Edit slide 1",
+        "2 Team, 30 s, Hidden, slide 2 of 2",
+        "Edit slide 2",
+      ]);
+      for (const item of items) {
+        const [row, edit] = [...item.querySelectorAll("button")];
+        expect(row!.getAttribute("type")).toBe("button");
+        expect(row!.tabIndex).toBe(0);
+        expect(row!.contains(edit!)).toBe(false);
+        expect(edit!.tabIndex).toBe(0);
+      }
+    });
   });
 });

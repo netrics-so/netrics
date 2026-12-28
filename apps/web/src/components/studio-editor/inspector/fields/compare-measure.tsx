@@ -3,6 +3,7 @@
 import { Actions } from "@netrics/ui/components/actions";
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { Input } from "@netrics/ui/components/input";
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
 import { Select } from "@netrics/ui/components/select";
@@ -25,12 +26,12 @@ import {
 
 /*
  * "Save as measure" and the measure binding of a compare widget (#508;
- * spec "Per type", the compare row; rebuilt on the package). The author sees what would be created (or why not), creates
- * the generated preparation and a draft model, publishes the model in
- * Data & measures (the existing flow, `data:publish`), and binds the
- * widget to it as a normal widget edit, which can be undone. The views
- * take their state as props; the hooks (`use-compare-measure.ts`)
- * hold it, unchanged.
+ * spec "Per type", the compare row; rebuilt on the package). The author
+ * sees what would be created (or why not), creates the generated
+ * preparation and a draft model, publishes the model in Data & measures
+ * (the existing flow, `data:publish`), and binds the widget to it as a
+ * normal widget edit, which can be undone. The views take their state as
+ * props; the hooks (`use-compare-measure.ts`) hold it, unchanged.
  */
 
 export interface CompareMeasureSaveViewProps {
@@ -56,21 +57,6 @@ export interface CompareMeasureSaveViewProps {
   onStartOver?: () => void;
   onCheckAgain: () => void;
   onBind: () => void;
-}
-
-/** A quiet line of the section (its help, a note). */
-function Note({
-  children,
-  role,
-}: {
-  children: ReactNode;
-  role?: "status" | "note";
-}) {
-  return (
-    <p className="m-0 text-[13px] leading-5 text-ink-muted" role={role}>
-      {children}
-    </p>
-  );
 }
 
 /** A line that names a step's result ("Draft model … created"). */
@@ -137,7 +123,7 @@ export function CompareMeasureSaveView(props: CompareMeasureSaveViewProps) {
           <Headline role="status">
             {t("publishedTitle", { name: props.published.modelName })}
           </Headline>
-          <Note>{t("publishedHelp")}</Note>
+          <InlineMessage tone="muted">{t("publishedHelp")}</InlineMessage>
           <Actions>
             <Button size="small" onClick={props.onBind}>
               {t("bind")}
@@ -150,7 +136,7 @@ export function CompareMeasureSaveView(props: CompareMeasureSaveViewProps) {
               {t("startOver")}
             </Button>
           </Actions>
-          <Note>{t("startOverHelp")}</Note>
+          <InlineMessage tone="muted">{t("startOverHelp")}</InlineMessage>
         </>,
       );
     return section(
@@ -160,7 +146,7 @@ export function CompareMeasureSaveView(props: CompareMeasureSaveViewProps) {
         </Headline>
         {props.canPublish ? (
           <>
-            <Note>{t("draftHelp")}</Note>
+            <InlineMessage tone="muted">{t("draftHelp")}</InlineMessage>
             <Actions>
               <Button size="small" icon="external-link" asChild>
                 <a
@@ -186,15 +172,20 @@ export function CompareMeasureSaveView(props: CompareMeasureSaveViewProps) {
                 {t("startOver")}
               </Button>
             </Actions>
-            <Note>{t("startOverHelp")}</Note>
+            <InlineMessage tone="muted">{t("startOverHelp")}</InlineMessage>
             {flow.stillDraft ? (
-              <Note role="status">{t("stillDraft")}</Note>
+              <InlineMessage tone="muted" live="status">
+                {t("stillDraft")}
+              </InlineMessage>
             ) : null}
           </>
         ) : (
-          <Note role="note">
-            {t("publishBlocked", { name: flow.saved.name })}
-          </Note>
+          // A note on the step, not a live line (role="note").
+          <div role="note">
+            <InlineMessage tone="muted">
+              {t("publishBlocked", { name: flow.saved.name })}
+            </InlineMessage>
+          </div>
         )}
       </>,
     );
@@ -229,9 +220,9 @@ export function CompareMeasureSaveView(props: CompareMeasureSaveViewProps) {
       {flow.step === "refused" ? (
         <Refusal {...props} flow={flow} />
       ) : flow.step === "failed" ? (
-        <p className="m-0 text-[13px] leading-5 text-bad" role="alert">
+        <InlineMessage tone="bad" live="alert">
           {t("refusals.other", { message: flow.message })}
-        </p>
+        </InlineMessage>
       ) : null}
       {flow.step === "refused" && offersPin(flow) ? null : (
         <div>
@@ -274,7 +265,7 @@ function PreviewList(
   return (
     <>
       <Headline>{t("willCreate")}</Headline>
-      <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-[13px] leading-5 text-ink">
+      <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-sm leading-5 text-ink">
         <li>
           {t("preparationLine", {
             name: preview.preparation.name,
@@ -284,9 +275,11 @@ function PreviewList(
         <li>{t("modelLine", { name: preview.model.name })}</li>
         <li>{t("measuresLine", { names })}</li>
       </ul>
-      <Note>{t("allPeriods")}</Note>
+      <InlineMessage tone="muted">{t("allPeriods")}</InlineMessage>
       {preview.currency ? (
-        <Note>{t("pinnedNote", { currency: preview.currency })}</Note>
+        <InlineMessage tone="muted">
+          {t("pinnedNote", { currency: preview.currency })}
+        </InlineMessage>
       ) : null}
       <Actions>
         <Button size="small" loading={creating} onClick={props.onCreate}>
@@ -314,12 +307,10 @@ function Refusal(
   const { code } = props.flow;
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div role="alert" className="flex min-w-0 flex-col gap-1">
-        <Headline>{t("refusedTitle")}</Headline>
-        <p className="m-0 text-[13px] leading-5 text-ink">
-          {t(`refusals.${code}`)}
-        </p>
-      </div>
+      {/* The refusal and its reason, one alert in the error's look. */}
+      <InlineMessage tone="bad" live="alert">
+        {t("refusedTitle")}: {t(`refusals.${code}`)}
+      </InlineMessage>
       {offersPin(props.flow) ? (
         props.currencyError ? (
           // The currencies could not be read: the picker says so, with
@@ -338,9 +329,11 @@ function Refusal(
             />
           </Field>
         ) : props.currencies === null ? (
-          <Note role="status">{t("pinLoading")}</Note>
+          <InlineMessage tone="muted" live="status">
+            {t("pinLoading")}
+          </InlineMessage>
         ) : props.currencies.length === 0 ? (
-          <Note>{t("pinNone")}</Note>
+          <InlineMessage tone="muted">{t("pinNone")}</InlineMessage>
         ) : (
           <>
             <Field label={t("pinLabel")}>
@@ -419,9 +412,9 @@ export function CompareMeasureBoundView(props: CompareMeasureBoundViewProps) {
         </p>
       )}
       {message ? (
-        <p className="m-0 text-[13px] leading-5 text-bad" role="alert">
+        <InlineMessage tone="bad" live="alert">
           {message}
-        </p>
+        </InlineMessage>
       ) : null}
       {bound.kind === "unpublished" ? (
         <p className="m-0 text-sm leading-5">
@@ -430,24 +423,24 @@ export function CompareMeasureBoundView(props: CompareMeasureBoundViewProps) {
           </TextLink>
         </p>
       ) : null}
-      <Note>{t("boundHelp")}</Note>
-      <Note>
+      <InlineMessage tone="muted">{t("boundHelp")}</InlineMessage>
+      <InlineMessage tone="muted">
         {t("keptDefinition", {
           numerator: props.kept.numerator,
           denominator: props.kept.denominator,
         })}
-      </Note>
+      </InlineMessage>
       <div>
         <Button size="small" variant="secondary" onClick={props.onUnbind}>
           {t("unbind")}
         </Button>
       </div>
-      <Note>{t("unbindHelp")}</Note>
+      <InlineMessage tone="muted">{t("unbindHelp")}</InlineMessage>
     </InspectorSection>
   );
 }
 
-/** Reads the bound widget's measures (shared with the canvas) for its errors. */
+/** Reads the bound widget's measures (the canvas's too) for its errors. */
 export function CompareMeasureBound(props: CompareMeasureBoundInput) {
   return <CompareMeasureBoundView {...useCompareMeasureBound(props)} />;
 }

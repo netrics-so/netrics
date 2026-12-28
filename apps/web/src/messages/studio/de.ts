@@ -1121,6 +1121,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       preview: "Vorschau",
       slides: "Folien",
       editSlide: "Folie {number} bearbeiten",
+      rowLabel: "{words}, Folie {number} von {count}",
       sheetTitle: "Folie {number}",
       sheetText: "Änderungen landen in deinem Entwurf. Speichern behält sie.",
       widgetTitles: "Widget-Titel",

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+import { BarTitle } from "@netrics/ui/components/bar-title";
 import { Button } from "@netrics/ui/components/button";
 import { DeviceFrame } from "@netrics/ui/components/device-frame";
 import { Field } from "@netrics/ui/components/field";
@@ -13,11 +14,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@netrics/ui/components/dropdown-menu";
-import { Icon } from "@netrics/ui/components/icon";
-import {
-  IconButton,
-  iconButtonClasses,
-} from "@netrics/ui/components/icon-button";
+import { IconButton } from "@netrics/ui/components/icon-button";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
+import { ListRow } from "@netrics/ui/components/list-row";
 import { Select } from "@netrics/ui/components/select";
 import { SlideThumbnail } from "@netrics/ui/components/slide-thumbnail";
 import { StatusChip } from "@netrics/ui/components/status-chip";
@@ -39,7 +38,7 @@ import type { UnsavedChip } from "../session/use-unsaved-work";
 import { useReviewMode } from "../session/use-review-mode";
 import { DeviceScreen, PreviewScreen } from "../shared/device-screen";
 import { PageStepper, previewPageCount } from "../shared/page-stepper";
-import { SlideRowMarks, useRowLabel } from "../shared/slide-row-content";
+import { SlideRowMarks, useReviewRowLabel } from "../shared/slide-row-content";
 import { useTargetName } from "../shared/use-target-name";
 import { slideTargetId } from "../shared/studio-targets";
 import { SlideSheet, type SlideTabSlot } from "./slide-sheet";
@@ -107,22 +106,12 @@ function ReviewBar({ chip }: { chip: UnsavedChip }) {
       data-testid={review ? "studio-bar" : undefined}
       className="sticky top-0 z-2 flex min-h-14 min-w-0 shrink-0 items-center gap-2 border-b border-line bg-surface px-3"
     >
-      <Tooltip content={t("back")}>
-        <Link
-          href={back}
-          aria-label={t("back")}
-          className={iconButtonClasses("ghost")}
-        >
-          <Icon name="chevron-left" size={18} />
-        </Link>
-      </Tooltip>
-      <h1
-        ref={own}
-        tabIndex={-1}
-        className="m-0 flex min-w-0 flex-1 text-[15px] leading-6 font-semibold tracking-[-0.005em] text-ink outline-none"
-      >
-        <Truncate>{name}</Truncate>
-      </h1>
+      <IconButton asChild variant="ghost" icon="chevron-left" label={t("back")}>
+        <Link href={back} />
+      </IconButton>
+      <BarTitle ref={own} tabIndex={-1} className="flex-1">
+        {name}
+      </BarTitle>
       {/* The state as its dot (or spinner), the words in its name. */}
       <Tooltip content={chipText}>
         <StatusChip
@@ -303,7 +292,7 @@ function ReviewSlides({
   const t = useT("studio.review");
   const locale = useLocale();
   const review = useReviewMode();
-  const label = useRowLabel();
+  const label = useReviewRowLabel();
   const {
     draft,
     slide: selected,
@@ -331,13 +320,12 @@ function ReviewSlides({
         const problems = slidesWithProblems.has(slide.id);
         const cutOff = unreadable.perSlide.get(slide.id) ?? 0;
         return (
-          <li key={slide.id} className="flex min-w-0 items-center gap-1">
-            <button
-              type="button"
+          <li key={slide.id} className="min-w-0">
+            <ListRow
               // A problem's link leads to its slide's row (only once the
               // editor's rail, which has the same id, is gone).
               id={review ? slideTargetId(slide.id) : undefined}
-              aria-current={slide.id === selected?.id ? "true" : undefined}
+              current={slide.id === selected?.id}
               aria-label={label({
                 slide,
                 index,
@@ -346,40 +334,38 @@ function ReviewSlides({
                 problems,
                 cutOff,
               })}
-              onClick={() =>
+              onSelect={() =>
                 dispatch({ type: "selectSlide", slideId: slide.id })
               }
-              className={cn(
-                "flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-small p-1.5 text-start text-ink outline-none",
-                "hover:bg-fill focus-visible:focus-ring aria-[current]:bg-subtle",
-              )}
-            >
-              <span className="w-20 shrink-0">
-                <SlideThumbnail
-                  {...slideDrawing(primaryFormat, colors, slide.widgets)}
-                />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="flex min-w-0 gap-1 text-sm leading-5 font-medium">
-                  <span className="shrink-0 text-ink-muted tabular-nums">
-                    {index + 1}
-                  </span>
-                  <Truncate>{slideTitle(slide, index, locale)}</Truncate>
+              leading={
+                <span className="w-20">
+                  <SlideThumbnail
+                    {...slideDrawing(primaryFormat, colors, slide.widgets)}
+                  />
                 </span>
+              }
+              description={
                 <SlideRowMarks
                   slide={slide}
                   seconds={seconds}
                   problems={problems}
                   cutOff={cutOff}
                 />
+              }
+              trailing={
+                <IconButton
+                  variant="ghost"
+                  icon="pencil"
+                  label={t("editSlide", { number: index + 1 })}
+                  onClick={(event) => onEdit(slide.id, event.currentTarget)}
+                />
+              }
+            >
+              <span className="shrink-0 text-ink-muted tabular-nums">
+                {index + 1}
               </span>
-            </button>
-            <IconButton
-              variant="ghost"
-              icon="pencil"
-              label={t("editSlide", { number: index + 1 })}
-              onClick={(event) => onEdit(slide.id, event.currentTarget)}
-            />
+              <Truncate>{slideTitle(slide, index, locale)}</Truncate>
+            </ListRow>
           </li>
         );
       })}
@@ -419,12 +405,9 @@ export function ReviewMode({
     >
       <ReviewBar chip={chip} />
       <div className="flex min-w-0 flex-col gap-4 px-4 pt-3 pb-6">
-        <p className="m-0 flex min-w-0 items-start gap-2 text-[13px] leading-5 text-ink-muted">
-          <span className="flex h-5 shrink-0 items-center">
-            <Icon name="info" size={16} />
-          </span>
-          <span className="min-w-0">{t("note")}</span>
-        </p>
+        <InlineMessage tone="muted" icon>
+          {t("note")}
+        </InlineMessage>
         {banner}
         {filterBar}
         <FormatChoice />

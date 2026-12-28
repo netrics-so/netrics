@@ -237,6 +237,27 @@ describe("AddWidget", () => {
     await waitFor(() => list() === null);
   });
 
+  it("the compact rail's Add widget is the package's small AddTile and works as the popover's trigger", async () => {
+    await mount();
+    const opener = [...document.querySelectorAll("button")].find(
+      (button) =>
+        button.textContent === "Add widget" &&
+        !button.closest('[role="group"]'),
+    )!;
+    // AddTile's own attribute (the trigger names the slot).
+    expect(opener.getAttribute("data-size")).toBe("small");
+    expect(opener.getAttribute("aria-expanded")).toBe("false");
+    // The trigger's props (its click, its ref) reach the tile's button.
+    await click(opener);
+    await waitFor(
+      () =>
+        document.querySelector(
+          '[data-slot="popover-content"][aria-label="Add a widget"]',
+        ) !== null,
+    );
+    expect(opener.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("the palette shows from xwide, the button below", async () => {
     await mount();
     // Drawn by the rail's own width (88 px or 208 px), not by JS: the

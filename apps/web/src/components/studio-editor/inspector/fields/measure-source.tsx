@@ -2,6 +2,7 @@
 
 import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { TextLink } from "@netrics/ui/components/text-link";
 
 import type {
@@ -321,14 +322,14 @@ export function ModelMeasureDataFields({
   const view = widget.options.view;
   return (
     <>
-      <p className="m-0 text-[13px] leading-5 text-ink-muted">
+      <InlineMessage tone="muted">
         {data("publishedOnly")}{" "}
         <TextLink href={`/workspaces/${props.workspaceId}/data`}>
           {data("editModels")}
         </TextLink>
-      </p>
+      </InlineMessage>
       {required.length ? (
-        <p className="m-0 text-[13px] leading-5 text-ink-muted">
+        <InlineMessage tone="muted">
           {data("requiresScope", {
             dimensions: required
               .map(
@@ -338,7 +339,7 @@ export function ModelMeasureDataFields({
               )
               .join(", "),
           })}
-        </p>
+        </InlineMessage>
       ) : null}
       <MeasuresField
         model={model}

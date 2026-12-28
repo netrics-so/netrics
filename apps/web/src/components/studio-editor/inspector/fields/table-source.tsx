@@ -85,7 +85,7 @@ export function TableSourceSummary({
         ? t("table.kindManual")
         : null;
   return (
-    <p className="m-0 flex min-w-0 items-start gap-2 text-[13px] leading-5 text-ink-muted">
+    <p className="m-0 flex min-w-0 items-start gap-2 text-xs leading-4 text-ink-muted">
       {connection ? (
         <ConnectorMark
           name={connection.connector?.name ?? connection.name}
@@ -162,8 +162,8 @@ export function TableMeasureDataFields({
           }
         />
       ) : null}
-      <p className="m-0 text-[13px] leading-5">
-        <TextLink href={`/workspaces/${props.workspaceId}/data`}>
+      <p className="m-0 flex">
+        <TextLink size="small" href={`/workspaces/${props.workspaceId}/data`}>
           {t("table.editData")}
         </TextLink>
       </p>

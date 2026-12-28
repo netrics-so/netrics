@@ -201,7 +201,7 @@ export function SlideRow(props: SlideRowProps) {
             <SlideThumbnail {...drawing} />
             <span
               aria-hidden="true"
-              className="absolute start-1 top-1 hidden rounded-full bg-surface px-1.5 text-[11px] leading-4 font-semibold text-ink tabular-nums shadow-pill @max-[159px]/stage-rail:block"
+              className="absolute start-1 top-1 hidden rounded-full bg-surface px-1.5 text-2xs leading-4 font-semibold text-ink tabular-nums shadow-pill @max-[159px]/stage-rail:block"
             >
               {index + 1}
             </span>
@@ -213,7 +213,7 @@ export function SlideRow(props: SlideRowProps) {
             ) : null}
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-1 @max-[159px]/stage-rail:hidden">
-            <span className="flex min-w-0 gap-1 text-[13px] leading-5 font-medium">
+            <span className="flex min-w-0 gap-1 text-sm leading-5 font-medium">
               <span className="shrink-0 text-ink-muted tabular-nums">
                 {index + 1}
               </span>
