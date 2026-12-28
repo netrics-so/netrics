@@ -469,12 +469,6 @@ describe("tokens only, outside the dashboard surfaces", () => {
     // rowControl) and the app's useRowFocusAfterRemoval instead.
     const internal =
       /data-slot="data-table-|data-row-action|data-row-key|:not\(\[aria-hidden="true"\]\)/;
-    // Still reading it, to be moved to the ref (the Data area's list
-    // return and item flyout, built in stage 2): nothing may join them.
-    const known = [
-      "components/data/use-list-return.ts",
-      "components/data/model/use-item-flyout.tsx",
-    ];
     const readers = (
       readdirSync("apps/web/src", { recursive: true }) as string[]
     )
@@ -484,7 +478,7 @@ describe("tokens only, outside the dashboard surfaces", () => {
         internal.test(readFileSync(`apps/web/src/${file}`, "utf8")),
       )
       .sort();
-    expect(readers).toEqual([...known].sort());
+    expect(readers).toEqual([]);
   });
 
   it("knows every stylesheet in apps/web: no new page CSS", () => {

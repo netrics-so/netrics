@@ -1,5 +1,7 @@
 "use client";
+import type { DataTableHandle } from "@netrics/ui/components/data-table";
 import {
+  createContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -19,9 +21,9 @@ import { OPENED_HERE, type DataNav } from "./in-page-link";
  */
 
 /**
- * The Data page's own marker on its page frame: the list's row links and
- * tabs are looked up inside it (never by the package's internal
- * attributes, never across the whole document).
+ * The Data page's own marker on its page frame: its tabs and New action
+ * are looked up inside it (never across the whole document). The list's
+ * rows are the table's: asked of its handle (ListTable).
  */
 export const DATA_PAGE = "data-data-page";
 
@@ -40,13 +42,22 @@ function scrollContainer(element: Element | null): Element | null {
 }
 
 /**
+ * The handle of the list's table (the shown section's ListFrame sets it):
+ * its rows' keys and links, never its markup.
+ */
+export const ListTable =
+  createContext<RefObject<DataTableHandle | null> | null>(null);
+
+/**
  * The list's anchor (a hidden span in the page, to find the scroll
- * container), its scroll, and in-page navigation (in-page-link.tsx) that
- * remembers the row an item opens from.
+ * container), its table's handle (given to the list by ListTable), its
+ * scroll, and in-page navigation (in-page-link.tsx) that remembers the row
+ * an item opens from.
  */
 export function useListReturn() {
   // Where the list is scrolled to, for Back from an editor.
   const anchor = useRef<HTMLSpanElement>(null);
+  const table = useRef<DataTableHandle>(null);
   const scrolled = useRef(0);
   useEffect(() => {
     const container = scrollContainer(anchor.current);
@@ -63,7 +74,7 @@ export function useListReturn() {
     () => ({
       open(href, rowId = null) {
         opener.current = {
-          ...neighbours(anchor.current, rowId),
+          ...neighbours(table.current, rowId),
           scroll: scrolled.current,
         };
         // Through the leave guard's writes, as every shallow write of
@@ -76,7 +87,7 @@ export function useListReturn() {
     }),
     [],
   );
-  return { anchor, scrolled, opener, nav };
+  return { anchor, table, scrolled, opener, nav };
 }
 
 /**
@@ -89,11 +100,13 @@ export function useFocusReturn({
   ended,
   clearEnded,
   anchor,
+  table,
 }: {
   session: EditorSession | null;
   ended: EditorSession | null;
   clearEnded: () => void;
   anchor: RefObject<HTMLSpanElement | null>;
+  table: RefObject<DataTableHandle | null>;
 }) {
   // Where the focus goes once the list shows again: the row an item was
   // opened from (or, deleted, the next row, else the previous one), else
@@ -124,28 +137,18 @@ export function useFocusReturn({
   useLayoutEffect(() => {
     if (session || !focusTo) return;
     setFocusTo(null);
-    focusRowOrNew(anchor.current, focusTo);
+    focusRowOrNew(anchor.current, table.current, focusTo);
   }, [session, focusTo]);
 
   return { setFocusTo, setDeletedId, closedByTab };
 }
 
-/** The page's row links in order, without the hidden copies. */
-function rowLinks(anchor: Element | null): HTMLElement[] {
-  const page = dataPageOf(anchor);
-  return [
-    ...page.querySelectorAll<HTMLElement>(
-      'table a[data-row-id]:not([aria-hidden="true"])',
-    ),
-  ];
-}
-
 /** A row and the rows after and before it, as the list shows them now. */
 export function neighbours(
-  anchor: Element | null,
+  table: DataTableHandle | null,
   rowId: string | null,
 ): Omit<Opener, "scroll"> {
-  const ids = rowLinks(anchor).map((link) => link.dataset.rowId ?? "");
+  const ids = table?.rowKeys() ?? [];
   const at = rowId ? ids.indexOf(rowId) : -1;
   return {
     rowId,
@@ -155,10 +158,13 @@ export function neighbours(
 }
 
 /** Focuses the first of `ids` the list shows, else the New action. */
-function focusRowOrNew(anchor: Element | null, ids: (string | null)[]) {
-  const links = rowLinks(anchor);
+function focusRowOrNew(
+  anchor: Element | null,
+  table: DataTableHandle | null,
+  ids: (string | null)[],
+) {
   for (const id of ids) {
-    const link = id ? links.find((row) => row.dataset.rowId === id) : null;
+    const link = id ? table?.rowControl(id) : null;
     if (link) {
       link.focus({ preventScroll: true });
       return;

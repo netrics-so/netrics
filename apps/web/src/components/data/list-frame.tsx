@@ -13,7 +13,13 @@ import type { StatusTone } from "@netrics/ui/components/status-chip";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 import { sortRows } from "@netrics/ui/lib/sort-rows";
 import Link from "next/link";
-import { useCallback, useDeferredValue, useMemo, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useDeferredValue,
+  useMemo,
+  type ReactNode,
+} from "react";
 
 import { PageLink } from "@/components/page/page-link";
 import { useListQuery } from "@/components/page/use-list-query";
@@ -34,6 +40,7 @@ import {
 } from "./data-list-query";
 import type { DataSection } from "./editor-param";
 import { InPageLink } from "./in-page-link";
+import { ListTable } from "./use-list-return";
 
 /*
  * What the three lists of Data & measures share (spec "List page"): a
@@ -156,6 +163,8 @@ export function ListFrame<Row extends { id: string; name: string }>({
   const t = useT("data.list");
   const locale = useLocale();
   const { href } = useUrlState();
+  // The page asks the table for its rows' keys and links (use-list-return).
+  const table = useContext(ListTable);
   const { query, change, typeSearch } = useDataListQuery(section);
   const search = useDeferredValue(query.search);
   const shown = useMemo(() => searchRows(rows, search), [rows, search]);
@@ -196,6 +205,7 @@ export function ListFrame<Row extends { id: string; name: string }>({
         />
       ) : null}
       <DataTable<Row>
+        ref={table ?? undefined}
         label={t(`tabs.${section}`)}
         sortByLabels={{
           label: t("sortBy.label"),

@@ -54,7 +54,12 @@ import { DatasetOriginsContext } from "./fields/dataset-select";
 import { DataNavContext, InPageLink, openedHere } from "./in-page-link";
 import { useKindLabel } from "./list-frame";
 import { useMoveToProject } from "./move-to-project";
-import { neighbours, useFocusReturn, useListReturn } from "./use-list-return";
+import {
+  ListTable,
+  neighbours,
+  useFocusReturn,
+  useListReturn,
+} from "./use-list-return";
 import { UpdateBanners, useDataUpdates } from "./update-banners";
 import { useTabFocus } from "./use-tab-focus";
 import { EditorHost } from "./editor-host";
@@ -217,7 +222,7 @@ function Workspace({
     }
   }, [workspaceId, scope, notify, t]);
 
-  const { anchor, scrolled, opener, nav } = useListReturn();
+  const { anchor, table, scrolled, opener, nav } = useListReturn();
   const { shallow } = useUrlState();
 
   const editor = useDataEditor({
@@ -247,6 +252,7 @@ function Workspace({
     ended,
     clearEnded,
     anchor,
+    table,
   });
   useTabFocus(section, anchor);
 
@@ -438,7 +444,7 @@ function Workspace({
         deleteBlocked={deleteBlocked}
         deleting={deleter.deleting}
         onDelete={(kind, id, name) => {
-          listNeighbours.current = neighbours(anchor.current, id);
+          listNeighbours.current = neighbours(table.current, id);
           void deleter.ask(kind, id, name);
         }}
         updateOf={updateOf}
@@ -560,7 +566,7 @@ function Workspace({
         {tabs}
         {/* Finds the scroll container; takes no room. */}
         <span ref={anchor} hidden />
-        {body}
+        <ListTable.Provider value={table}>{body}</ListTable.Provider>
         {/* Each confirmation keys its dialog by its own question count:
           separate scopes, or two first questions would share a key. */}
         <Fragment key="delete">{deleter.dialog}</Fragment>

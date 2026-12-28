@@ -135,6 +135,7 @@ export function ModelDimensions({ editor }: { editor: ModelEditorController }) {
         <div className="flex justify-end">{newDimension}</div>
       ) : null}
       <DataTable<Row>
+        ref={flyout.table}
         label={t("modelEditor.dimensionsTable")}
         columns={columns}
         rows={rows}
@@ -142,8 +143,11 @@ export function ModelDimensions({ editor }: { editor: ModelEditorController }) {
         locale={locale}
         rowLink={(row, content) => (
           <RowButton
-            onOpen={(link) =>
-              open({ kind: "dimension", id: row.dimension.id }, link)
+            onOpen={() =>
+              open(
+                { kind: "dimension", id: row.dimension.id },
+                flyout.rowLink(row.dimension.id),
+              )
             }
           >
             {content}
