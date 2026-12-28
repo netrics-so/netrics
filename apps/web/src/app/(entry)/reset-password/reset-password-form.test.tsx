@@ -25,8 +25,15 @@ vi.mock("next/navigation", () => ({
 }));
 
 const reset = vi.fn();
+const getSession = vi.fn();
 vi.mock("@/lib/auth", () => ({
   resetPassword: (...args: unknown[]) => reset(...args) as unknown,
+  getSession: () => getSession() as unknown,
+}));
+
+const signOut = vi.fn();
+vi.mock("@/lib/use-sign-out", () => ({
+  useSignOut: () => ({ pending: false, failed: false, signOut }),
 }));
 
 const TOKEN = "token-marker-c0ffee";
@@ -39,6 +46,8 @@ beforeEach(() => {
   push.mockReset();
   replace.mockReset();
   reset.mockReset();
+  getSession.mockReset();
+  signOut.mockReset();
 });
 afterEach(async () => {
   await unmount?.();
@@ -55,21 +64,23 @@ const password = () =>
 const banner = () => document.querySelector('[data-testid="entry-banner"]');
 const h1 = () => document.querySelector("h1")?.textContent;
 
-async function open(locale: Locale = "en") {
-  ({ unmount } = await mountI18n(<ResetPasswordForm token={TOKEN} />, locale));
+async function open(locale: Locale = "en", signedIn: string | null = null) {
+  ({ unmount } = await mountI18n(
+    <ResetPasswordForm token={TOKEN} signedIn={signedIn} />,
+    locale,
+  ));
 }
 
-async function settle() {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  });
-}
-
+/** Submits `value` and waits until the form was answered (busy no more, or gone). */
 async function submit(value = SECRET) {
   password().value = value;
   await act(async () => document.querySelector("form")!.requestSubmit());
-  await settle();
+  await vi.waitFor(() =>
+    expect(document.querySelector('form[aria-busy="true"]')).toBeNull(),
+  );
 }
+
+const OTHER = "bo@example.org";
 
 describe("ResetPasswordForm", () => {
   it("autocomplete is new-password and there is one password field", async () => {
@@ -165,6 +176,48 @@ describe("ResetPasswordForm", () => {
       expect(push).not.toHaveBeenCalled();
     });
   }
+
+  for (const locale of ["en", "de"] as const) {
+    it(`success while signed in as another account: whom as, and the two ways on; nothing goes on by itself (${locale})`, async () => {
+      const t = (locale === "de" ? authDe : authEn).passwordReset;
+      reset.mockResolvedValue({ data: { status: true }, error: null });
+      // The reset signed out the reset account's sessions; this one stays.
+      getSession.mockResolvedValue({
+        data: { user: { email: OTHER } },
+        error: null,
+      });
+      await open(locale, OTHER);
+      await submit();
+      expect(h1()).toBe(t.doneTitle);
+      expect(document.querySelector("h1 + p")?.textContent).toBe(
+        `${t.doneText}${t.signedInHere.replace("{signedIn}", OTHER)}`,
+      );
+      // No plain "Sign in": it would lead to the other account's start.
+      expect(
+        [...document.querySelectorAll("button, a")].map((e) => e.textContent),
+      ).toEqual([t.switchAccount, t.stay]);
+      expect(document.querySelector(`a`)?.getAttribute("href")).toBe("/");
+      expect(replace).not.toHaveBeenCalled();
+      expect(signOut).not.toHaveBeenCalled();
+
+      const switchAccount = document.activeElement as HTMLButtonElement;
+      expect(switchAccount.textContent).toBe(t.switchAccount);
+      signOut.mockResolvedValue("signed-out");
+      await act(async () => switchAccount.click());
+      expect(signOut).toHaveBeenCalledWith({ stay: true });
+      expect(replace).toHaveBeenCalledWith("/login");
+    });
+  }
+
+  it("a session that cannot be read after the reset counts as still signed in", async () => {
+    reset.mockResolvedValue({ data: { status: true }, error: null });
+    getSession.mockRejectedValue(new TypeError("Failed to fetch"));
+    await open("en", OTHER);
+    await submit();
+    expect((document.activeElement as HTMLElement).textContent).toBe(
+      authEn.passwordReset.switchAccount,
+    );
+  });
 
   it("429 is the Banner and empties the password", async () => {
     reset.mockResolvedValue({

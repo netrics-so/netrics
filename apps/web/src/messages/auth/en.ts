@@ -104,6 +104,15 @@ export const authEn = {
     saving: "Saving…",
     doneTitle: "Password changed",
     doneText: "Other sessions were signed out.",
+    /**
+     * The reset finished while this browser stays signed in as another
+     * account: what it is signed in as, and the two ways on.
+     */
+    signedInHere: "This browser is still signed in as {signedIn}.",
+    /** Signs this browser out, then opens sign-in. */
+    switchAccount: "Sign out and sign in",
+    /** Goes on with the account signed in here. */
+    stay: "Continue with this account",
   },
   invite: {
     notFoundTitle: "Invitation not found",
@@ -121,6 +130,10 @@ export const authEn = {
     signedInAs: "You are signed in as {signedIn}.",
     invitationFor: "This invitation is for {invited}.",
     signOutAndContinue: "Sign out and continue",
+    /** Said while signing out (the button keeps its words). */
+    signingOut: "Signing out…",
+    /** A closed invitation seen signed in: on to this account's start. */
+    continue: "Continue",
     accept: "Accept invitation",
     notNow: "Not now",
     joining: "Joining…",
@@ -170,12 +183,16 @@ export const authEn = {
     sendFailed: "The email could not be sent.",
     wrongAddress: "Wrong address?",
     change: "Change address and send",
+    /** Said while the change is sent (the button keeps its words). */
+    changing: "Sending the link…",
     unusable: "This address cannot be used. Try another one.",
     changeLimit:
       "You changed the address three times today. Try again tomorrow, or sign up again.",
     help: "Nothing arrived? Check the spam folder, or send the link again.",
     landingText: "One more press and your address is confirmed.",
     confirm: "Confirm address",
+    /** Said while the press is sent (the button keeps its words). */
+    confirming: "Confirming…",
     doneTitle: "Address confirmed",
     doneSignedOut: "{confirmed} is confirmed. Sign in to go on.",
     doneOther: "{confirmed} is now confirmed.",

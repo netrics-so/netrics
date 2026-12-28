@@ -108,6 +108,9 @@ export function InvitationActions({
   const [closed, setClosed] = useState<
     InvitationClosedStatus | "not-found" | null
   >(null);
+  // The account made on this page: the invitation can close right after
+  // the sign-up, and the closed state is then seen signed in as it.
+  const [created, setCreated] = useState(false);
 
   const router = useRouter();
 
@@ -133,17 +136,23 @@ export function InvitationActions({
   }
 
   if (closed === "not-found") return <InvitationNotFound />;
+  const account =
+    joinedWith !== null || created
+      ? invitation.email
+      : signedOut
+        ? null
+        : signedIn;
+
   if (closed)
     return (
       <InvitationClosed
         workspace={invitation.workspace}
         status={closed}
+        signedIn={account}
         focus
       />
     );
 
-  const account =
-    joinedWith !== null ? invitation.email : signedOut ? null : signedIn;
   const intro = <InvitationIntro invitation={invitation} />;
 
   if (account === null)
@@ -156,7 +165,13 @@ export function InvitationActions({
         terms={terms}
         focusName={signedOut}
         accept={accept}
-        onClosed={setClosed}
+        onClosed={(status) => {
+          // The account was made and is signed in here: the closed state
+          // says so and leads on with it, never to "Sign in".
+          setCreated(true);
+          setClosed(status);
+          router.refresh();
+        }}
         onJoined={(message) => {
           setJoinedWith(message);
           // The footer names the new account.
@@ -397,7 +412,12 @@ function OtherAccountBlock({
           if (!pending) void signOutHere();
         }}
       >
-        <Button type="submit" size="form" loading={pending}>
+        <Button
+          type="submit"
+          size="form"
+          loading={pending}
+          loadingLabel={t("signingOut")}
+        >
           {t("signOutAndContinue")}
         </Button>
       </form>
@@ -406,17 +426,24 @@ function OtherAccountBlock({
 }
 
 /**
- * A used, withdrawn or expired invitation: the workspace's name, the
- * state's sentence and "Sign in". `focus`: it took a block's place after
- * a press, so its way on takes the focus.
+ * A used, withdrawn or expired invitation: the workspace's name (what the
+ * open invitation's page showed already, nothing more), the state's
+ * sentence and "Sign in". Seen signed in (`signedIn`: the account this
+ * browser is signed in as, such as the one just made on the page, when
+ * the invitation closed between the sign-up and the accept), "Sign in"
+ * would only lead to that account's start: it says whom this browser is
+ * signed in as and offers "Continue" there instead. `focus`: it took a
+ * block's place after a press, so its way on takes the focus.
  */
 export function InvitationClosed({
   workspace,
   status,
+  signedIn = null,
   focus = false,
 }: {
   workspace: string;
   status: InvitationClosedStatus;
+  signedIn?: string | null;
   focus?: boolean;
 }) {
   const t = useT("invite");
@@ -429,12 +456,30 @@ export function InvitationClosed({
       kind="no-access"
       headingLevel={1}
       title={workspace}
-      description={t(status)}
+      description={
+        signedIn === null ? (
+          t(status)
+        ) : (
+          <>
+            {t(status)}
+            <br />
+            {t.rich("signedInAs", {
+              signedIn: <Verbatim key="signedIn">{signedIn}</Verbatim>,
+            })}
+          </>
+        )
+      }
       action={
         <Button asChild>
-          <Link ref={action} href={loginHref()}>
-            {t("signIn")}
-          </Link>
+          {signedIn === null ? (
+            <Link ref={action} href={loginHref()}>
+              {t("signIn")}
+            </Link>
+          ) : (
+            <Link ref={action} href={homeHref()}>
+              {t("continue")}
+            </Link>
+          )}
         </Button>
       }
       data-testid="invite-closed"

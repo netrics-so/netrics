@@ -155,6 +155,7 @@ export function ConfirmStep({ email: serverEmail }: { email: string }) {
               variant="secondary"
               size="form"
               loading={form.pending}
+              loadingLabel={t("changing")}
             >
               {t("change")}
             </Button>

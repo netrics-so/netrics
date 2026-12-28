@@ -73,12 +73,19 @@ async function open(
   ));
 }
 
+/** Presses "Confirm address" and waits until the press is answered. */
 async function press() {
   await act(async () => document.querySelector("form")!.requestSubmit());
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  });
+  await vi.waitFor(() =>
+    expect(document.querySelector('form[aria-busy="true"]')).toBeNull(),
+  );
 }
+
+/** What the page said politely last (a busy button's announcement). */
+const announced = () =>
+  [...document.querySelectorAll('[aria-live="polite"]')]
+    .map((region) => region.textContent)
+    .join("");
 
 const text = () => document.body.textContent ?? "";
 const html = () => document.body.innerHTML;
@@ -213,6 +220,23 @@ describe("ConfirmLanding", () => {
     expect(h1()).toBe(t.invalidTitle);
     expect(links()).toEqual([{ name: t.sendNew, href: "/" }]);
     expect(text()).not.toContain("@");
+  });
+
+  it("while the press runs the button keeps its name, is busy and says Confirming…", async () => {
+    let answer!: (value: unknown) => void;
+    confirmEmail.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await open();
+    const button = () =>
+      document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(button().getAttribute("aria-busy")).toBeNull();
+    expect(announced()).toBe("");
+    await act(async () => document.querySelector("form")!.requestSubmit());
+    expect(button().textContent).toBe(t.confirm);
+    expect(button().getAttribute("aria-busy")).toBe("true");
+    expect(announced()).toBe(t.confirming);
+    await act(async () => {
+      answer({ confirmedEmail: CONFIRMED, session: "none" });
+    });
   });
 
   it("a failure without an answer keeps the button and says so", async () => {

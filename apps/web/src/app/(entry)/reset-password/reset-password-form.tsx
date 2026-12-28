@@ -8,18 +8,20 @@ import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { PageState } from "@netrics/ui/components/page-state";
 import { PasswordInput } from "@netrics/ui/components/password-input";
+import { Verbatim } from "@netrics/ui/components/verbatim";
 
 import { authFailure } from "@/components/entry/auth-failure";
 import { EntryBanner, EntryBlock } from "@/components/entry/entry-block";
 import { useEntryForm } from "@/components/entry/use-entry-form";
-import { resetPassword } from "@/lib/auth";
-import { forgotPasswordHref, loginHref } from "@/lib/entry-links";
+import { getSession, resetPassword } from "@/lib/auth";
+import { forgotPasswordHref, homeHref, loginHref } from "@/lib/entry-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import {
   PASSWORD_MIN_LENGTH,
   isInvalidTokenError,
   newPasswordProblem,
 } from "@/lib/password-reset";
+import { useSignOut } from "@/lib/use-sign-out";
 
 /*
  * New password (spec "Forgot password and new password"): "Choose a new
@@ -36,33 +38,74 @@ import {
  *   API deletes every session of the account before it answers), and
  *   "Sign in", which replaces this history entry, so Back does not
  *   return to the used link.
+ * - Success while this browser is signed in as another account (`signedIn`
+ *   from the server's render, and still signed in after the reset: the
+ *   API signed out every session of the reset account, so a session that
+ *   is left belongs to someone else): "Sign in" would only lead to that
+ *   account's start. The state says whom the browser is signed in as
+ *   and offers "Sign out and sign in" (the one sign-out, through the
+ *   leave check, then sign-in in place of this entry) and "Continue with
+ *   this account" (`/`). Nothing goes on with that account by itself.
+ *   When the session cannot be read after the reset, it counts as still
+ *   signed in: the person chooses.
  *
  * The token arrives as a prop (the page's query) and goes into the
  * request's body only: it is never rendered, put in a link, a `next`,
  * storage or a log. `method="post"`: a submit before hydration posts to
  * this page instead of putting the password in the URL.
  */
-export function ResetPasswordForm({ token }: { token: string }) {
-  const [state, setState] = useState<"form" | "done" | "invalid">("form");
+export function ResetPasswordForm({
+  token,
+  signedIn = null,
+}: {
+  token: string;
+  /** The address this browser was signed in as when the page loaded. */
+  signedIn?: string | null;
+}) {
+  const [state, setState] = useState<
+    { kind: "form" | "invalid" } | { kind: "done"; signedIn: string | null }
+  >({ kind: "form" });
 
-  if (state === "done") return <PasswordChanged />;
-  if (state === "invalid") return <ResetLinkUnusable reason="invalid" focus />;
+  if (state.kind === "done")
+    return <PasswordChanged signedIn={state.signedIn} />;
+  if (state.kind === "invalid")
+    return <ResetLinkUnusable reason="invalid" focus />;
   return (
     <NewPasswordForm
       token={token}
-      onDone={() => setState("done")}
-      onInvalid={() => setState("invalid")}
+      signedIn={signedIn}
+      onDone={(still) => setState({ kind: "done", signedIn: still })}
+      onInvalid={() => setState({ kind: "invalid" })}
     />
   );
 }
 
+/**
+ * After a reset, whether this browser is still signed in as `signedIn`:
+ * the address, or null when the session went with the reset (it was that
+ * account) or was never there. A session that cannot be read counts as
+ * still there.
+ */
+async function stillSignedIn(signedIn: string | null): Promise<string | null> {
+  if (signedIn === null) return null;
+  try {
+    const { data, error } = await getSession();
+    if (error) return signedIn;
+    return data?.user.email ?? null;
+  } catch {
+    return signedIn;
+  }
+}
+
 function NewPasswordForm({
   token,
+  signedIn,
   onDone,
   onInvalid,
 }: {
   token: string;
-  onDone: () => void;
+  signedIn: string | null;
+  onDone: (signedIn: string | null) => void;
   onInvalid: () => void;
 }) {
   const locale = useLocale();
@@ -94,7 +137,7 @@ function NewPasswordForm({
         );
         return field === "password" ? { field, message } : { message };
       }
-      onDone();
+      onDone(await stillSignedIn(signedIn));
       return null;
     },
   });
@@ -136,15 +179,62 @@ function NewPasswordForm({
   );
 }
 
-function PasswordChanged() {
+function PasswordChanged({ signedIn }: { signedIn: string | null }) {
   const t = useT("passwordReset");
+  const entry = useT("entryFrame");
   const router = useRouter();
+  const out = useSignOut();
   const signIn = useRef<HTMLButtonElement>(null);
 
   // The state takes the focus on its next step.
   useEffect(() => {
     signIn.current?.focus();
   }, []);
+
+  if (signedIn !== null)
+    return (
+      <PageState
+        kind="success"
+        headingLevel={1}
+        title={t("doneTitle")}
+        description={
+          // Each sentence on its line; the address whole.
+          <>
+            {t("doneText")}
+            <br />
+            {t.rich("signedInHere", {
+              signedIn: <Verbatim key="signedIn">{signedIn}</Verbatim>,
+            })}
+            {out.failed ? (
+              <>
+                <br />
+                <span role="alert">{entry("signOutFailed")}</span>
+              </>
+            ) : null}
+          </>
+        }
+        action={
+          <Button
+            ref={signIn}
+            loading={out.pending}
+            onClick={async () => {
+              if ((await out.signOut({ stay: true })) !== "signed-out") return;
+              // In place of the used link's entry, as below.
+              router.replace(loginHref());
+              router.refresh();
+            }}
+          >
+            {t("switchAccount")}
+          </Button>
+        }
+        secondaryAction={
+          <Button variant="secondary" asChild>
+            <Link href={homeHref()}>{t("stay")}</Link>
+          </Button>
+        }
+        data-testid="reset-password-done"
+      />
+    );
 
   return (
     <PageState

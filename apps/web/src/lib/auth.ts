@@ -17,6 +17,7 @@ export const signOut: typeof authClient.signOut = (...args) => {
 };
 
 export const {
+  getSession,
   signIn,
   signUp,
   changePassword,

@@ -12,6 +12,7 @@ import { renderI18n } from "@/lib/i18n/test-render";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
 }));
+vi.mock("@/lib/current-user", () => ({ getCurrentMe: async () => null }));
 
 const { default: ResetPasswordPage } = await import("./page");
 

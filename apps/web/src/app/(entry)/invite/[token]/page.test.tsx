@@ -91,6 +91,20 @@ describe("InvitePage", () => {
     },
   );
 
+  it("closed, seen signed in: whom this browser is signed in as, and Continue to its start instead of Sign in", async () => {
+    preview.mockResolvedValue(pending({ status: "expired" }));
+    sessionUser.mockResolvedValue({ email: "bo@example.org" });
+    const html = await render();
+    expect(html).toMatch(/<h1[^>]*>Acme<\/h1>/);
+    expect(html).toContain("You are signed in as");
+    expect(html).toContain("bo@example.org");
+    expect(html).toMatch(/<a[^>]*href="\/"[^>]*>(<[^>]*>)*Continue</);
+    expect(html).not.toContain('href="/login"');
+    // The invited address stays unnamed on a closed invitation.
+    expect(html).not.toContain("dana@example.org");
+    expect(html).not.toContain(TOKEN);
+  });
+
   it("pending, signed out on a closed installation: the account form for the invited address, and the role's sentence", async () => {
     preview.mockResolvedValue(pending());
     const html = await render();
