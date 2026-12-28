@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { cleanup, click, mount, press, settle } from "../test/dom";
 
+import { Field } from "./field";
 import { Select } from "./select";
 
 afterEach(cleanup);
@@ -368,5 +369,27 @@ describe("a controlled Select whose list follows its value", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("Select in a Field", () => {
+  it("a click on the label focuses the trigger and leaves the popup shut, as a native select", async () => {
+    await mount(
+      <Field label="Interval">
+        <Select options={OPTIONS} defaultValue="daily" />
+      </Field>,
+    );
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-slot="select-trigger"]',
+    )!;
+    await click(document.querySelector("label")!);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(
+      document.querySelector('[data-slot="select-content"][data-open]'),
+    ).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    // The trigger itself still opens it.
+    await click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
   });
 });

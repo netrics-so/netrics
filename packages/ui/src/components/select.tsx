@@ -1,7 +1,7 @@
 "use client";
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
-import { Fragment, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 
 import { cn } from "#lib/cn";
 import { groupRuns } from "#lib/group-runs";
@@ -19,6 +19,10 @@ import { FIELD_BOX } from "./input";
  * gives the keyboard (Enter, Space and the arrows open; arrows move;
  * typing jumps to a matching option; Escape closes and returns focus) and
  * the listbox roles.
+ *
+ * A click on its label (a Field's <label for>) focuses the trigger and
+ * leaves the popup shut, as a native <select>: the browser's label
+ * activation would click the trigger and open it.
  *
  * The popup lives in a portal, so a flyout or any overflow box cannot
  * clip it. It opens below the trigger (above when there is no room), as
@@ -101,6 +105,24 @@ export function Select({
   // A type-ahead key pressed on the trigger, until the end of its task:
   // the choice it may make is the person's.
   const typing = useRef(false);
+  // A click on a <label> of the trigger only focuses it: the label's
+  // activation (a click on the trigger) is cancelled.
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const element = trigger.current;
+    if (!element) return;
+    const labels = [...(element.labels ?? [])];
+    const focusOnly = (event: MouseEvent) => {
+      // A click on the trigger inside a label that wraps it is its own.
+      if (element.contains(event.target as Node)) return;
+      event.preventDefault();
+      element.focus();
+    };
+    for (const label of labels) label.addEventListener("click", focusOnly);
+    return () => {
+      for (const label of labels) label.removeEventListener("click", focusOnly);
+    };
+  }, [id]);
   const item = (option: SelectOption) => (
     <SelectPrimitive.Item
       key={option.value}
@@ -156,6 +178,7 @@ export function Select({
     >
       <SelectPrimitive.Trigger
         {...native}
+        ref={trigger}
         id={id}
         aria-describedby={
           [describedBy, loadError ? `${errorId}trigger` : undefined]
