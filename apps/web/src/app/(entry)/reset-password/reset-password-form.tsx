@@ -43,7 +43,7 @@ import { useSignOut } from "@/lib/use-sign-out";
  *   API signed out every session of the reset account, so a session that
  *   is left belongs to someone else): "Sign in" would only lead to that
  *   account's start. The state says whom the browser is signed in as
- *   and offers "Sign out and sign in" (the one sign-out, through the
+ *   and offers "Switch account" (the one sign-out, through the
  *   leave check, then sign-in in place of this entry) and "Continue with
  *   this account" (`/`). Nothing goes on with that account by itself.
  *   When the session cannot be read after the reset, it counts as still
@@ -228,8 +228,14 @@ function PasswordChanged({ signedIn }: { signedIn: string | null }) {
           </Button>
         }
         secondaryAction={
-          <Button variant="secondary" asChild>
-            <Link href={homeHref()}>{t("stay")}</Link>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              // In place of the used link's entry, as the ways to sign in.
+              router.replace(homeHref());
+            }}
+          >
+            {t("stay")}
           </Button>
         }
         data-testid="reset-password-done"

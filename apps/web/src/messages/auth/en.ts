@@ -110,7 +110,7 @@ export const authEn = {
      */
     signedInHere: "This browser is still signed in as {signedIn}.",
     /** Signs this browser out, then opens sign-in. */
-    switchAccount: "Sign out and sign in",
+    switchAccount: "Switch account",
     /** Goes on with the account signed in here. */
     stay: "Continue with this account",
   },

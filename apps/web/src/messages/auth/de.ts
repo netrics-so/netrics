@@ -102,7 +102,7 @@ export const authDe: Catalog<typeof authEn> = {
     doneTitle: "Passwort geändert",
     doneText: "Andere Sitzungen wurden abgemeldet.",
     signedInHere: "Dieser Browser ist noch als {signedIn} angemeldet.",
-    switchAccount: "Abmelden und anmelden",
+    switchAccount: "Konto wechseln",
     stay: "Mit diesem Konto weitermachen",
   },
   invite: {

@@ -196,7 +196,6 @@ describe("ResetPasswordForm", () => {
       expect(
         [...document.querySelectorAll("button, a")].map((e) => e.textContent),
       ).toEqual([t.switchAccount, t.stay]);
-      expect(document.querySelector(`a`)?.getAttribute("href")).toBe("/");
       expect(replace).not.toHaveBeenCalled();
       expect(signOut).not.toHaveBeenCalled();
 
@@ -208,6 +207,23 @@ describe("ResetPasswordForm", () => {
       expect(replace).toHaveBeenCalledWith("/login");
     });
   }
+
+  it("Continue with this account replaces the used link's history entry, as Sign in does", async () => {
+    reset.mockResolvedValue({ data: { status: true }, error: null });
+    getSession.mockResolvedValue({
+      data: { user: { email: OTHER } },
+      error: null,
+    });
+    await open("en", OTHER);
+    await submit();
+    const stay = [...document.querySelectorAll<HTMLElement>("button, a")].find(
+      (element) => element.textContent === authEn.passwordReset.stay,
+    )!;
+    await act(async () => stay.click());
+    expect(replace).toHaveBeenCalledWith("/");
+    expect(push).not.toHaveBeenCalled();
+    expect(signOut).not.toHaveBeenCalled();
+  });
 
   it("a session that cannot be read after the reset counts as still signed in", async () => {
     reset.mockResolvedValue({ data: { status: true }, error: null });

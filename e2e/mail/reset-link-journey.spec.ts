@@ -142,7 +142,7 @@ test("the mailed link opens /reset-password with a token; a new password is set;
   expect((await page.request.get("/v1/me")).status()).toBe(200);
 });
 
-test("a reset finished while this browser is signed in as another account says whom as; Sign out and sign in leads to sign-in signed out", async ({
+test("a reset finished while this browser is signed in as another account says whom as; Switch account leads to sign-in signed out", async ({
   page,
   browser,
 }, testInfo) => {
