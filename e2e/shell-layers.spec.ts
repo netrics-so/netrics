@@ -8,6 +8,7 @@ import {
   focusIn,
   opened,
   openGallery,
+  still,
   text,
 } from "./support/layers.ts";
 
@@ -531,23 +532,32 @@ test.describe("layers in the gallery", () => {
     );
   });
 
-  for (const [width, height] of [
-    [320, 568],
-    [375, 760],
+  // Measured once the popup has stopped moving: it grows from 94 % as it
+  // opens, and a row measured during that motion came out below 44 px
+  // on a busy machine (#1392). The third case slows the motion to 2 s.
+  for (const [width, height, slow] of [
+    [320, 568, false],
+    [375, 760, false],
+    [320, 568, true],
   ] as const)
-    test(`the open async combobox fits a ${width} × ${height} phone: popup, "Show 100 more" and the retry, rows 44 px`, async ({
+    test(`the open async combobox fits a ${width} × ${height} phone: popup, "Show 100 more" and the retry, rows 44 px${slow ? " (its opening motion slowed)" : ""}`, async ({
       page,
     }, testInfo) => {
       const locale = testInfo.project.name as Locale;
       const t = (locale === "de" ? galleryDe : galleryEn).gallery.form.remote;
       await page.setViewportSize({ width, height });
       await openGallery(page, locale);
+      if (slow)
+        await page.addStyleTag({
+          content:
+            '[data-slot="combobox-content"] { transition-duration: 2s !important; }',
+        });
       const section = page.getByTestId("gallery-combobox-async-open");
       const trigger = section.getByRole("combobox", { name: t.stores });
       await trigger.scrollIntoViewIfNeeded();
       await trigger.click();
       const popup = page.locator('[data-slot="combobox-content"][data-open]');
-      await expect(popup).toBeVisible();
+      await still(popup);
       const status = popup.getByRole("status");
       await expect(status).toHaveText(/^100 (of|von) /);
       const inside = async (locator: typeof popup) => {
