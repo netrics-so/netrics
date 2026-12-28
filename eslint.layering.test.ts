@@ -469,22 +469,33 @@ describe("tokens only, outside the dashboard surfaces", () => {
     // rowControl) and the app's useRowFocusAfterRemoval instead.
     const internal =
       /data-slot="data-table-|data-row-action|data-row-key|:not\(\[aria-hidden="true"\]\)/;
-    // Still reading it, to be moved to the ref (the Data area's list
-    // return and item flyout, built in stage 2): nothing may join them.
-    const known = [
-      "components/data/use-list-return.ts",
-      "components/data/model/use-item-flyout.tsx",
-    ];
-    const readers = (
+    const scanned = (
       readdirSync("apps/web/src", { recursive: true }) as string[]
     )
       .map((file) => file.split(sep).join("/"))
-      .filter((file) => /\.(ts|tsx)$/.test(file) && !/\.test\.tsx?$/.test(file))
+      .filter(
+        (file) => /\.(ts|tsx)$/.test(file) && !/\.test\.tsx?$/.test(file),
+      );
+    // It sees what it guards: the files that ask the table's ref, and the
+    // markup the old readers used.
+    expect(scanned).toEqual(
+      expect.arrayContaining([
+        "components/data/use-list-return.ts",
+        "components/data/model/use-item-flyout.tsx",
+      ]),
+    );
+    expect(scanned.length).toBeGreaterThan(500);
+    expect(
+      internal.test(
+        `row.querySelector('[data-slot="data-table-link"]:not([aria-hidden="true"])')`,
+      ),
+    ).toBe(true);
+    const readers = scanned
       .filter((file) =>
         internal.test(readFileSync(`apps/web/src/${file}`, "utf8")),
       )
       .sort();
-    expect(readers).toEqual([...known].sort());
+    expect(readers).toEqual([]);
   });
 
   it("knows every stylesheet in apps/web: no new page CSS", () => {

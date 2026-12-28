@@ -181,6 +181,7 @@ export function ModelMeasures({ editor }: { editor: ModelEditorController }) {
         <div className="flex justify-end">{newMeasure}</div>
       ) : null}
       <DataTable<Row>
+        ref={flyout.table}
         label={t("modelEditor.measuresTable")}
         columns={columns}
         rows={rows}
@@ -188,8 +189,11 @@ export function ModelMeasures({ editor }: { editor: ModelEditorController }) {
         locale={locale}
         rowLink={(row, content) => (
           <RowButton
-            onOpen={(link) =>
-              open({ kind: "measure", id: row.measure.id }, link)
+            onOpen={() =>
+              open(
+                { kind: "measure", id: row.measure.id },
+                flyout.rowLink(row.measure.id),
+              )
             }
           >
             {content}

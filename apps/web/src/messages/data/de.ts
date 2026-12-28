@@ -537,6 +537,11 @@ export const dataDe: Catalog<typeof dataEn> = {
       "Der Schritt ist noch nicht vollständig. Die Vorschau zeigt die letzte vollständige Fassung.",
     sampleRows: "{count, plural, one {# Zeile} other {# Zeilen}}",
     sampleRowsAtLeast: "Mehr als {count} Zeilen",
+    rejectedRows:
+      "{count, plural, one {# Zeile konnte nicht gelesen werden} other {# Zeilen konnten nicht gelesen werden}}",
+    rejectedRowsHint:
+      "Diese Zeilen bekommen einen leeren Wert. Beispiele für Texte, die nicht gelesen werden konnten:",
+    rejectedExamples: "Beispiele für Texte, die nicht gelesen werden konnten",
     stepAffected:
       "Nicht geprüft: Dieser Schritt verwendet das Ergebnis eines fehlgeschlagenen Schritts. Frühere Schritte kannst du weiter ansehen.",
     editStep: "Schritt bearbeiten",

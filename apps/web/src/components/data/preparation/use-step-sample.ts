@@ -100,7 +100,7 @@ export function useStepSample({
           );
       if (sequence !== request.current) return;
       const table = result.outputs[output]!;
-      setPreview({ ...table, warnings: result.warnings });
+      setPreview({ ...table, warnings: result.warnings, step: output });
       setSelected(output);
       setPreviewState(canonicalJson(next));
       setPreviewStale(false);
@@ -125,6 +125,7 @@ export function useStepSample({
               setPreview({
                 ...result.outputs[output]!,
                 warnings: result.warnings,
+                step: output,
               });
               setSelected(output);
               setPreviewState(canonicalJson(next));

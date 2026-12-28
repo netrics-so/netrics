@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { PreparationNode } from "@netrics/domain";
 import { apps, expected, salesEu, salesUs } from "./fixtures/journey.ts";
+import { formatMessage } from "../packages/domain/src/i18n/message-format.ts";
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import {
@@ -625,6 +626,24 @@ test("the step form opens in the steps' pane, not below a wide sample", async ({
   await expect(adding).toHaveCount(0);
   await expect(failed).toHaveCount(0);
   await expect(page.getByRole("button", { name: t.addStep })).toBeFocused();
+
+  // The cast step says how many rows it could not read (#1182): no value of
+  // Column 1 is a number, so all 120; up to 5 of the texts behind it.
+  const rejected = formatMessage(locale, t.rejectedRows, { count: 120 });
+  // In the preview pane: a disclosure whose summary is the line itself.
+  const previewPane = page.getByRole("group", {
+    name: t.preparationEditor.preview,
+    exact: true,
+  });
+  const examples = previewPane.getByRole("list", { name: t.rejectedExamples });
+  await expect(examples).toBeHidden();
+  await previewPane.getByText(rejected, { exact: true }).click();
+  await expect(examples.getByRole("listitem")).toHaveCount(5);
+  await expect(examples.getByRole("listitem").first()).toHaveText(
+    /^a fairly long value \d+-1$/,
+  );
+  await previewPane.getByText(rejected, { exact: true }).click();
+  await expect(examples).toBeHidden();
 
   // The edit form opens in the same place; a failing change keeps it open.
   await steps.nth(1).getByRole("button").first().click();

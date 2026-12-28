@@ -66,7 +66,6 @@ export function InPageLink({
       prefetch={false}
       scroll={false}
       {...props}
-      {...(rowId ? { "data-row-id": rowId } : {})}
       // A plain click only (Next.js leaves the others to the browser).
       onNavigate={(event) => {
         event.preventDefault();

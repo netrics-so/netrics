@@ -7,11 +7,20 @@ import { useT } from "@/lib/i18n/client";
 /**
  * One page of a preparation step's sample (#950): its rows, where they
  * start, and how many rows the step's full result has (null while a source
- * waits for its first report; missing from an older server).
+ * waits for its first report; missing from an older server). A cast step's
+ * sample also has the rows that step could not read, with up to 5 of the
+ * texts (#1182; missing from an older server and for other steps).
  */
 export type SamplePage = DataPreview & {
   rowCount?: number | null;
   offset?: number;
+  rejectedRows?: number;
+  rejectedExamples?: string[];
+  /**
+   * The step this sample is of, when the editor's selection can move on
+   * before its sample arrives (the selected step's own sample).
+   */
+  step?: string;
 };
 
 /** Rows per sample page; the API's preview maximum. */
