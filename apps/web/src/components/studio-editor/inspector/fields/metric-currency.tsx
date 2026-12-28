@@ -3,6 +3,7 @@
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { Select, type SelectOption } from "@netrics/ui/components/select";
+import { useId } from "react";
 
 import { RESOURCE_DIMENSION } from "@netrics/domain";
 
@@ -18,7 +19,7 @@ import {
 } from "@/lib/tile-currency";
 
 import { useDegradableCatalog } from "../../context/studio-context";
-import { useListWords } from "../../shared/use-option-list";
+import { useFocusAfterRetry, useListWords } from "../../shared/use-option-list";
 import type { MetricBindingProps } from "./metric-binding";
 import { useSidePlace } from "./metric-side";
 import { useCurrencies } from "./use-metric-choices";
@@ -65,6 +66,12 @@ export function CurrencyField({
   const catalog = useDegradableCatalog("currency");
   const failure = catalog?.loadError ? catalog : null;
   const currenciesFailed = currencies.list.status === "failed";
+  // Try again goes once it is pressed: the focus to the field then.
+  const selectId = useId();
+  const pressedRetry = useFocusAfterRetry(
+    failure !== null || currenciesFailed,
+    () => document.getElementById(selectId),
+  );
   if (!perCurrency) return null;
   const conversion = currency ?? { displayCurrency: null, convertible: [] };
   const conversionUnknown = failure !== null;
@@ -149,7 +156,8 @@ export function CurrencyField({
               <Button
                 size="small"
                 variant="ghost"
-                onClick={() => {
+                onClick={(event) => {
+                  pressedRetry(event.currentTarget);
                   failure?.retry();
                   if (currenciesFailed) currencies.list.retry();
                 }}
@@ -167,6 +175,7 @@ export function CurrencyField({
         : {})}
     >
       <Select
+        id={selectId}
         options={options}
         value={choice.kind === "workspace" ? WORKSPACE : choiceValue(choice)}
         onValueChange={(value) => {

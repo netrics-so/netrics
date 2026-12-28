@@ -353,3 +353,30 @@ export function useListLoadError(
     },
   };
 }
+
+/**
+ * A retry that sits beside its field (a Field's action): pressed with the
+ * focus on it, it goes as the read starts again, and the focus would fall
+ * to the page. `pressed` (its click handler's first call) notes that the
+ * focus was on it; once nothing fails any more, the focus goes to
+ * `target` (the field the retry belongs to), if it is still nowhere.
+ */
+export function useFocusAfterRetry(
+  failing: boolean,
+  target: () => HTMLElement | null,
+): (button: HTMLElement) => void {
+  const pressed = useRef(false);
+  const latest = useRef(target);
+  useEffect(() => {
+    latest.current = target;
+  });
+  useEffect(() => {
+    if (failing || !pressed.current) return;
+    pressed.current = false;
+    const active = document.activeElement;
+    if (!active || active === document.body) latest.current()?.focus();
+  }, [failing]);
+  return useCallback((button: HTMLElement) => {
+    pressed.current = document.activeElement === button;
+  }, []);
+}

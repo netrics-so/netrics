@@ -60,7 +60,7 @@ import { columnName, followEditedColumn, RowsColumns } from "./rows-columns";
 import { TableFilterMappings } from "./table-mappings";
 import { TableSourceSummary } from "./table-source";
 import { TableVersionField } from "./table-version";
-import { PinStatus } from "./table/pin-status";
+import { PinStatus, useHeldFieldIds } from "./table/pin-status";
 import { useBoundTable } from "./table/use-bound-table";
 import {
   usePersonalConfirmation,
@@ -164,6 +164,14 @@ export function RowsFields({
     },
   }));
   const sourceRef = useRef<HTMLDivElement>(null);
+  const versionRef = useRef<HTMLDivElement>(null);
+  // A held text's link to a column's field, while the columns wait for
+  // the pinned version's fields, leads to the status.
+  const heldHere = useHeldFieldIds(widget.id, "data");
+  const versionControl = () =>
+    versionRef.current?.querySelector<HTMLElement>('[role="combobox"]') ??
+    focusables(versionRef.current)[0] ??
+    null;
   const fromSource = () => {
     asker.current = () => focusables(sourceRef.current)[0] ?? null;
   };
@@ -364,16 +372,22 @@ export function RowsFields({
             : t("sourceHelpTable")}
       </InlineMessage>
       {tableRef && preparationId !== undefined ? (
-        <TableVersionField
-          latest={listed?.schemaVersion}
-          output={output}
-          pinned={tableRef.version}
-          versions={versions}
-          failed={loaded.failed}
-          hasMore={!givenVersions && loaded.hasMore}
-          onLoadMore={loaded.loadMore}
-          onChange={(version) => void switchVersion(version)}
-        />
+        <div ref={versionRef} className="contents">
+          <TableVersionField
+            latest={listed?.schemaVersion}
+            output={output}
+            pinned={tableRef.version}
+            versions={versions}
+            failed={loaded.failed}
+            hasMore={!givenVersions && loaded.hasMore}
+            onLoadMore={loaded.loadMore}
+            onChange={(version) => {
+              // Version asks now: its question gives the focus back here.
+              asker.current = () => versionControl();
+              void switchVersion(version);
+            }}
+          />
+        </div>
       ) : null}
       {tableRef ? (
         <p className="m-0 flex">
@@ -387,6 +401,7 @@ export function RowsFields({
           pin={pin}
           version={tableRef?.version}
           onRetry={loaded.retry}
+          standsFor={heldHere}
         />
       ) : (
         <>

@@ -105,11 +105,27 @@ export function CompareMeasureSaveView(props: CompareMeasureSaveViewProps) {
           focusedWithin.current = true;
         }}
         onBlur={(event) => {
-          if (
-            event.relatedTarget &&
-            !body.current?.contains(event.relatedTarget as Node)
-          )
-            focusedWithin.current = false;
+          const next = event.relatedTarget as Node | null;
+          if (next) {
+            if (!body.current?.contains(next)) focusedWithin.current = false;
+            return;
+          }
+          // To no element: the person pressed on the page outside any
+          // control (the control is still there, the window has the focus
+          // and nothing took it), so a later step leaves the focus alone.
+          // A control the step replaced (Chrome blurs it as it goes), or
+          // the window losing the focus, keeps it. Read once the removal
+          // is done.
+          const left = event.target;
+          queueMicrotask(() => {
+            const active = document.activeElement;
+            if (
+              left.isConnected &&
+              document.hasFocus() &&
+              (!active || active === document.body)
+            )
+              focusedWithin.current = false;
+          });
         }}
       >
         {children}

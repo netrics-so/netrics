@@ -17,9 +17,10 @@ import {
 } from "@/lib/studio-inspector";
 import { resourceFieldLabel } from "@/lib/tile-resource";
 
+import { useWidgetKey } from "../../context/studio-context";
 import { heldNumber, useHeld } from "../../session/use-held";
 import { MetricBinding, type MetricBindingProps } from "./metric-binding";
-import { MetricFilters } from "./metric-filters";
+import { MetricFilters, StoredFilters } from "./metric-filters";
 import { useResources } from "./use-metric-choices";
 import type { FamilyContext } from "../families/types";
 
@@ -34,12 +35,14 @@ import type { FamilyContext } from "../families/types";
 /** The binding and its filters (the group "binding"). */
 export function MetricDataFields(props: MetricBindingProps) {
   const { widget, metric, workspaceId, dispatch, side, removed } = props;
+  // Kept across the save that gives a new widget its id.
+  const key = useWidgetKey(widget.id);
   return (
     <>
       <MetricBinding {...props} />
       {metric ? (
         <MetricFilters
-          key={`${widget.id}:${side ?? ""}:${widget.metricKey}`}
+          key={`${key}:${side ?? ""}:${widget.metricKey}`}
           workspaceId={workspaceId}
           widget={widget}
           metric={metric}
@@ -48,7 +51,15 @@ export function MetricDataFields(props: MetricBindingProps) {
           }
           removed={removed}
         />
-      ) : null}
+      ) : (
+        <StoredFilters
+          widget={widget}
+          update={(patch: WidgetPatch) =>
+            dispatch({ type: "updateWidget", widgetId: widget.id, patch })
+          }
+          removed={removed}
+        />
+      )}
     </>
   );
 }

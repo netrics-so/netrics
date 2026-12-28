@@ -688,6 +688,8 @@ export const studioDe: Catalog<typeof studioEn> = {
       increase: "Erhöhen",
       decrease: "Verringern",
       overlap: "Dort ist schon ein Widget.",
+      layoutTextsDropped:
+        "{count, plural, one {Eine unfertige Layout-Zahl} other {# unfertige Layout-Zahlen}} des verlassenen Formats {count, plural, one {wurde} other {wurden}} verworfen.",
       outside: "Das liegt außerhalb des Rasters.",
       tooSmall: "Mindestens {w} × {h} für diesen Typ.",
       page: "Seite",
@@ -861,6 +863,9 @@ export const studioDe: Catalog<typeof studioEn> = {
         filtersHelp:
           "Zähle nur, was diese Werte hat: je einen der größten Werte.",
         addFilter: "Filter hinzufügen",
+        filtersKept:
+          "Die Metrik ist nicht verfügbar: Das Widget behält diese Filter. Entferne die, die es nicht mehr braucht.",
+        storedFilter: "{dimension}: {value}",
         everyDimension: "Jede Dimension dieser Metrik hat schon einen Filter.",
         filterDimension: "Filter {number}: Dimension",
         filterValue: "Filter {number}: Wert",
@@ -981,7 +986,7 @@ export const studioDe: Catalog<typeof studioEn> = {
         itemSearch: "Eintrag suchen oder eingeben",
         itemEmpty: "Kein Eintrag der Vorschau passt.",
         useItem: "„{label}“ verwenden",
-        limitRange: "Höchstens {max}.",
+        limitRange: "1 bis {max}.",
         itemOnData: "Den Eintrag wählst du im Tab Daten.",
         changedOnData:
           "Um die Änderungszeit zu zeigen, wähle im Tab Daten ihr Feld unter „Geändert“.",

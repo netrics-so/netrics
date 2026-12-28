@@ -29,7 +29,12 @@ import {
   type,
   undoAll,
 } from "../test-studio";
-import { currencyBoxId, MeasureFormats } from "./measure-formats";
+import {
+  currencyBoxId,
+  identityOf,
+  MeasureFormats,
+  valueIndex,
+} from "./measure-formats";
 import { widgetFilterId } from "./widget-filter";
 
 /*
@@ -55,7 +60,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-// Number formats are offered for numeric results only (review of #1019): a
+// Number formats are offered for numeric results only (#1019): a
 // table value by its aggregation's result type, a model measure by the
 // model's type probe.
 const fields: DataField[] = [
@@ -63,6 +68,17 @@ const fields: DataField[] = [
   { id: "amount", name: "Amount", type: "decimal", nullable: false },
   { id: "day", name: "Day", type: "date", nullable: false },
 ];
+
+describe("a table value's identity", () => {
+  it("is its object's; no value (a place past the values) has none, and reading it throws nothing", () => {
+    const value = { op: "count" };
+    expect(identityOf(value)).toBe(identityOf(value));
+    expect(identityOf({ op: "count" })).not.toBe(identityOf(value));
+    expect(identityOf(undefined)).toBe("");
+    expect(identityOf(null)).toBe("");
+    expect(valueIndex([value], "")).toBe(-1);
+  });
+});
 
 describe("number formats for numbers only", () => {
   it("types a table value by its aggregation", () => {
@@ -496,6 +512,22 @@ describe("a held code of a table's value follows its value", () => {
     expect(document.activeElement).toBe(boxOf("v2"));
   });
 
+  it("equal values with their own formats: removing the earlier keeps each format with its value, also through Undo and Redo", async () => {
+    await open([{ op: "count" }, { op: "count" }]);
+    await type(boxOf("v2")!, "eur");
+    expect(boxOf("v1")!.value).toBe("USD");
+    expect(boxOf("v2")!.value).toBe("EUR");
+    await click(byRole("tab", /^Data/, inspector()));
+    await click(byRole("button", "Remove value 1", inspector()));
+    await click(byRole("tab", /^Style/, inspector()));
+    expect(boxOf("v1")!.value).toBe("EUR");
+    await click(byRole("button", /^Undo/, bar()));
+    expect(boxOf("v1")!.value).toBe("USD");
+    expect(boxOf("v2")!.value).toBe("EUR");
+    await click(byRole("button", /^Redo/, bar()));
+    expect(boxOf("v1")!.value).toBe("EUR");
+  });
+
   it("two equal values are two: a code held on the second stays there and blocks Save", async () => {
     await open([{ op: "count" }, { op: "count" }]);
     await type(boxOf("v2")!, "eu");
@@ -578,7 +610,7 @@ describe("a held code of a table's value follows its value", () => {
     expect(boxOf("v2")!.value).toBe("EU");
   });
 
-  it("the issue's label follows an edited value (Cost to Fee), and Undo makes the code dormant, Redo brings it back", async () => {
+  it("the issue's label follows an edited value (Cost to Fee); Undo brings Cost back with the code typed for it, Redo Fee with it", async () => {
     await open([
       { op: "sum", fieldId: "amount" },
       { op: "sum", fieldId: "cost" },
@@ -593,16 +625,22 @@ describe("a held code of a table's value follows its value", () => {
     expect(heldLinks().map((link) => link.textContent)).toEqual([
       "Finish or clear “Fee: currency code”.",
     ]);
-    // Undo: Cost is back, without the code typed after the edit's value
-    // took over: shown nowhere, holding nothing up.
+    // Undo: Cost is back with the code typed for it before the edit, which
+    // holds Save up under Cost's name again.
     await click(byRole("button", /^Undo/, bar()));
     expect(boxOf("v1")!.value).toBe("USD");
-    expect(boxOf("v2")!.value).toBe("USD");
+    expect(boxOf("v2")!.value).toBe("EU");
     await save();
-    expect(heldLinks()).toHaveLength(0);
+    expect(heldLinks().map((link) => link.textContent)).toEqual([
+      "Finish or clear “Cost: currency code”.",
+    ]);
     // Redo: Fee again, with its code.
     await click(byRole("button", /^Redo/, bar()));
     expect(boxOf("v2")!.value).toBe("EU");
+    await save();
+    expect(heldLinks().map((link) => link.textContent)).toEqual([
+      "Finish or clear “Fee: currency code”.",
+    ]);
   });
 });
 

@@ -1,11 +1,9 @@
 import type { FieldFormat } from "@netrics/domain";
 
 /*
- * The pure helpers of a number format's list and currency box (#959,
- * review of #1019), moved unchanged from the legacy FormatEditor
- * (components/data/format-editor.tsx) when it was deleted (web UI
- * redesign, stage 5, Task 16). `FormatField` and the Studio's format
- * fields read them from here.
+ * The pure helpers of a number format's list and its currency box (#959):
+ * `FormatField` (the Data area's fields and the Studio's format fields)
+ * reads them from here.
  */
 
 /** The choices of the format list; percent is split by its base. */
@@ -27,8 +25,8 @@ export function formatChoice(format: FieldFormat | null | undefined): Choice {
 }
 
 /**
- * What the currency box shows (review of #1019): the text typed, and the
- * code it last gave the format (none while it is no whole ISO code).
+ * What the currency box shows: the text typed, and the code it last gave
+ * the format (none while it is no whole ISO code).
  */
 export interface CurrencyDraft {
   text: string;

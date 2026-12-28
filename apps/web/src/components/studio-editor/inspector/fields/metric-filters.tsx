@@ -9,6 +9,7 @@ import { Select } from "@netrics/ui/components/select";
 import { useState } from "react";
 
 import type { WorkspaceMetric } from "@netrics/contracts";
+import { CURRENCY_DIMENSION, RESOURCE_DIMENSION } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
 import type { WidgetPatch } from "@/lib/studio-document";
@@ -94,20 +95,27 @@ export function MetricFilters({
   return (
     <FieldGroup label={t("filters")} description={t("filtersHelp")}>
       <div className="flex min-w-0 flex-col gap-3">
-        {rows.map((row, index) => (
-          <div key={row.id} ref={filterRows.rowRef(row.id)}>
-            <FilterRow
-              workspaceId={workspaceId}
-              widget={widget}
-              row={row}
-              number={index + 1}
-              dimensions={[row.dimension, ...free]}
-              nameOf={nameOf}
-              onChange={(nextRow) => setRow(row, nextRow)}
-              onRemove={() => removeRow(row)}
-            />
-          </div>
-        ))}
+        {/* A list, so a screen reader says how many filters there are and
+            which one it is in (`role` keeps that in Safari, which drops
+            it for a list without markers). */}
+        {rows.length > 0 ? (
+          <ul role="list" className="m-0 flex min-w-0 flex-col gap-3 p-0">
+            {rows.map((row, index) => (
+              <li key={row.id} ref={filterRows.rowRef(row.id)}>
+                <FilterRow
+                  workspaceId={workspaceId}
+                  widget={widget}
+                  row={row}
+                  number={index + 1}
+                  dimensions={[row.dimension, ...free]}
+                  nameOf={nameOf}
+                  onChange={(nextRow) => setRow(row, nextRow)}
+                  onRemove={() => removeRow(row)}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <div ref={filterRows.addRef}>
           <Button
             variant="secondary"
@@ -123,6 +131,61 @@ export function MetricFilters({
           </Button>
         </div>
       </div>
+    </FieldGroup>
+  );
+}
+
+/**
+ * The filters stored on a widget whose metric is gone (removed from its
+ * source, or the source removed): listed as they are, each with Remove,
+ * so the person sees what the widget still counts by. Nothing to add or
+ * change until a metric is chosen; the canvas keeps them as before.
+ */
+export function StoredFilters({
+  widget,
+  update,
+  removed,
+}: {
+  widget: DataWidget;
+  update: (patch: WidgetPatch) => void;
+  removed?: ((input: { text: string }) => void) | undefined;
+}) {
+  const t = useT("studio.fields.metric");
+  const stored = Object.entries(widget.dimensions).filter(
+    ([dimension]) =>
+      dimension !== RESOURCE_DIMENSION && dimension !== CURRENCY_DIMENSION,
+  );
+  if (stored.length === 0) return null;
+  return (
+    <FieldGroup label={t("filters")} description={t("filtersKept")}>
+      <ul role="list" className="m-0 flex min-w-0 flex-col gap-2 p-0">
+        {stored.map(([dimension, value], index) => (
+          <li
+            key={dimension}
+            className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
+          >
+            <span className="min-w-0 text-sm break-words text-ink">
+              {t("storedFilter", {
+                dimension: dimensionLabel(dimension),
+                value,
+              })}
+            </span>
+            <IconButton
+              icon="close"
+              variant="ghost"
+              label={t("removeFilter", { number: index + 1 })}
+              onClick={() => {
+                update(dimensionPatch(widget, dimension, null));
+                removed?.({
+                  text: t("filterRemoved", {
+                    dimension: dimensionLabel(dimension),
+                  }),
+                });
+              }}
+            />
+          </li>
+        ))}
+      </ul>
     </FieldGroup>
   );
 }

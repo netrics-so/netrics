@@ -33,9 +33,13 @@ export type ValueIdentity = string;
 const identities = new WeakMap<object, string>();
 let lastIdentity = 0;
 
-/** The identity of a table value (the same object, the same identity). */
+/**
+ * The identity of a table value (the same object, the same identity).
+ * Anything that is not an object (no value at that place) has none: "".
+ */
 export function identityOf(value: unknown): ValueIdentity {
-  const key = value as object;
+  if (typeof value !== "object" || value === null) return "";
+  const key = value;
   let identity = identities.get(key);
   if (identity === undefined) {
     lastIdentity += 1;
@@ -119,11 +123,13 @@ export function valueCurrencyBox(
 
 /**
  * The held code of the value at `index` after that value was edited
- * (another field or aggregation; the edit is a new value object): it goes
- * with the box when the edited value still takes a currency, under the
- * new value's identity and name, else it is dropped with its issue. An
- * Undo brings the old value back without the code (dormant), a Redo the
- * new one with it; no other value's code moves.
+ * (another field or aggregation; the edit is a new value object): the
+ * box keeps it under the new value's identity and name while the edited
+ * value still takes a currency. The old value's entry stays, dormant
+ * while that value is not in the draft: an Undo brings the old value
+ * back with the code typed for it, a Redo the new one with its own; no
+ * other value's code moves. A save ends the history, and with it every
+ * dormant entry (`use-studio-save.ts`).
  */
 export function followEditedValue(
   registry: UnfinishedTexts | null,
@@ -144,7 +150,6 @@ export function followEditedValue(
   const from = formatTextKey(widgetId, "", identityOf(before));
   const entry = registry.items.find((item) => item.key === from);
   if (!entry) return;
-  registry.clear(from);
   const edited = after as TableMeasureValue;
   const field = table?.fields.find((entry) => entry.id === edited.fieldId);
   const type = tableValueType(edited.op, field?.type);
@@ -163,7 +168,7 @@ export function followEditedValue(
 
 /**
  * A measure widget's own number formats (#959, ADR 0032 §8; spec "Per type",
- * the measure rows; web UI redesign, stage 5): per measure it shows, a
+ * the measure rows): per measure it shows, a
  * `FormatField` over the one its measure or column has (the choice "As its
  * measure or column"). Model- and table-bound widgets alike. A partial currency
  * code is the Studio's unfinished text: Save refuses while it is held, its
@@ -197,7 +202,7 @@ export function MeasureFormats({
   const t = useT("data.dashboard"),
     fields = useT("studio.fields.measure"),
     data = useT("data");
-  // A format is for numbers (review of #1019): a measure whose result is
+  // A format is for numbers: a measure whose result is
   // a day, a text or unknown is offered none, unless it has one to remove.
   const numeric = measures.filter(
     (measure) =>
@@ -227,10 +232,11 @@ export function MeasureFormats({
       description={t("numberFormatsHelp")}
     >
       {numeric.map((measure) => {
-        // A table value's code is kept by the value itself.
-        const identity = values
-          ? identityOf(values[tableMeasureIds(values).indexOf(measure.id)])
-          : undefined;
+        // A table value's code is kept by the value itself; a measure no
+        // value stands for (a list read before the values changed) by
+        // its id.
+        const at = values ? tableMeasureIds(values).indexOf(measure.id) : -1;
+        const identity = values && at >= 0 ? identityOf(values[at]) : undefined;
         const key = formatTextKey(widgetId, measure.id, identity);
         return (
           <HeldFormatField

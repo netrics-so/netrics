@@ -29,6 +29,7 @@ import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { formatRatio } from "@/lib/studio-formats";
 import {
+  widgetKey,
   widgetTypeName,
   type StudioSlide,
   type WidgetPatch,
@@ -360,7 +361,7 @@ export function WidgetInspector({
         <TabsContent value="layout" keepMounted>
           <div className="flex flex-col gap-4">
             <LayoutTab
-              key={widget.id}
+              key={widgetKey(model.state, widget.id)}
               widget={widget}
               slide={slide}
               primaryFormat={model.primaryFormat}
