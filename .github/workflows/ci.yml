@@ -146,8 +146,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      # Temporary: a failing build, to show that e2e and visual fail.
-      - run: exit 1
       - name: Pack the build
         env:
           ARCHIVE: ${{ runner.temp }}/build-${{ github.sha }}.tar.gz
