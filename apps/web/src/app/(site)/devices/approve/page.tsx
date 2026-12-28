@@ -14,7 +14,7 @@ import { approveQuery } from "@/lib/device-platform";
 import { getT } from "@/lib/i18n/server";
 import { pickableDashboards } from "@/lib/project-pickers";
 import { projectScope } from "@/lib/project-scope";
-import { getSessionUser } from "@/lib/session";
+import { readSession } from "@/lib/session";
 
 import { ApprovePairing, type PairableWorkspace } from "./approve-pairing";
 
@@ -63,8 +63,14 @@ export default async function ApproveDevicePage({
   } = approveQuery(await searchParams);
 
   const forwarded = forwardedHeaders(await headers());
-  const user = await getSessionUser(forwarded);
-  if (!user) {
+  // Only a real "no session" leads to sign in; an API that cannot be
+  // asked fails the page on this address, code and cookie kept (#1500).
+  const session = await readSession(forwarded);
+  if (session.state === "unknown")
+    throw new Error(
+      "The session could not be checked: the API cannot be reached.",
+    );
+  if (session.state === "signed-out") {
     redirect(`/login?next=${encodeURIComponent(here)}`);
   }
 

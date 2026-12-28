@@ -101,6 +101,16 @@ describe("requireSession", () => {
     expect((failing as Error).message).not.toMatch(/^REDIRECT/);
   });
 
+  it("a refusal that is not about the session (429, 403) is no sign-out either", async () => {
+    for (const status of [429, 403]) {
+      fetchMock.mockResolvedValue(jsonResponse(status, { code: "x" }));
+      const failure = await requireSession().catch((error: Error) => error);
+      expect((failure as Error).message, `status ${status}`).not.toMatch(
+        /^REDIRECT/,
+      );
+    }
+  });
+
   it("redirects to /login when the session is expired or revoked", async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, null));
     await expect(requireSession()).rejects.toThrow("REDIRECT:/login");

@@ -29,8 +29,9 @@ export interface SessionUser {
  * - `signed-in`, with the user;
  * - `signed-out`: the API answered and there is no valid session (401,
  *   or no session in its answer, or one it could not have meant);
- * - `unknown`: the API could not be asked (no connection, a timeout) or
- *   failed (5xx): nobody can tell, and it never counts as signed out.
+ * - `unknown`: the API could not be asked (no connection, a timeout),
+ *   failed (5xx) or refused for another reason (429, 403): nobody can
+ *   tell, and it never counts as signed out.
  */
 export async function readSession(
   forwarded: Headers,
@@ -47,8 +48,8 @@ export async function readSession(
   } catch {
     return { state: "unknown", user: null };
   }
-  if (response.status >= 500) return { state: "unknown", user: null };
-  if (!response.ok) return { state: "signed-out", user: null };
+  if (response.status === 401) return { state: "signed-out", user: null };
+  if (!response.ok) return { state: "unknown", user: null };
   const parsed = getSessionResponseSchema.safeParse(
     await response.json().catch(() => null),
   );
