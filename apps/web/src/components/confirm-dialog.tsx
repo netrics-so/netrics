@@ -66,6 +66,33 @@ export function typedNameMatches(typed: string, expected: string): boolean {
   return name.length > 0 && typed.trim() === name;
 }
 
+/*
+ * The control last pressed, for every confirmation: Safari and Firefox on
+ * macOS do not focus a pressed button, so a question asked by one has no
+ * opener to give the focus back to. Read when a question is asked, and
+ * only while nothing holds the focus. It may be an older press than the
+ * one that asked (a question asked from the keyboard with the focus on
+ * the page): the control pressed last is then where the focus goes back,
+ * which is still nearer the person than the page. One listener for the
+ * page, kept while any confirmation is mounted.
+ */
+let lastPressed: HTMLElement | null = null;
+let watchers = 0;
+function notePress(event: PointerEvent) {
+  const target = event.target instanceof Element ? event.target : null;
+  lastPressed = target?.closest<HTMLElement>(FOCUSABLE) ?? null;
+}
+function watchPresses(): () => void {
+  if (watchers++ === 0)
+    document.addEventListener("pointerdown", notePress, true);
+  return () => {
+    if (--watchers === 0) {
+      document.removeEventListener("pointerdown", notePress, true);
+      lastPressed = null;
+    }
+  };
+}
+
 /**
  * A confirmation in the app's own dialog instead of `window.confirm`
  * (#798): `ask(question)` opens it and settles true on confirm, false on
@@ -83,19 +110,7 @@ export function useConfirmation() {
   // Gone with a question open (another slide, another widget): it is
   // answered "no", so whoever waits for it goes on (#1022).
   useEffect(() => () => slot.cancel(), [slot]);
-  // The control last pressed: Safari and Firefox on macOS do not focus a
-  // pressed button, so a question asked by one has no opener to give the
-  // focus back to. Read when the question is asked, only while nothing
-  // holds the focus.
-  const pressed = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const press = (event: PointerEvent) => {
-      const target = event.target instanceof Element ? event.target : null;
-      pressed.current = target?.closest<HTMLElement>(FOCUSABLE) ?? null;
-    };
-    document.addEventListener("pointerdown", press, true);
-    return () => document.removeEventListener("pointerdown", press, true);
-  }, []);
+  useEffect(watchPresses, []);
   const ask = useCallback(
     (question: Question) =>
       new Promise<boolean>((resolve) => {
@@ -104,8 +119,8 @@ export function useConfirmation() {
         const opener =
           question.returnFocusTo === undefined &&
           (!active || active === document.body) &&
-          pressed.current?.isConnected
-            ? { current: pressed.current }
+          lastPressed?.isConnected
+            ? { current: lastPressed }
             : null;
         setShown({
           question: opener ? { ...question, returnFocusTo: opener } : question,

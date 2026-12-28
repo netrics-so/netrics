@@ -25,8 +25,10 @@ import { pageVariants, type Variant } from "./variants.ts";
  * of the `studio` suite pictures: of the sixteen families, rows, the
  * table-bound measure, compare and countdown have one; these seven are
  * taken (the metric, and the six editors of the gauge, review, status,
- * text, clock and image), the other five that qualify (line, bar, table,
- * latest items, state) share the metric's editor or a picture's parts.
+ * text, clock and image) within the stage's allowance. Of the other five
+ * that qualify, line, bar and table share the metric's editor; latest
+ * items and state have editors of their own and stay without a picture
+ * of their first tab (latest items' Style tab is pictured).
  * At laptop in both themes, `laptop-en-light` also in WebKit and Firefox.
  * Region states: the inspector as its region shows it.
  *

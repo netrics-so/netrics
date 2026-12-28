@@ -689,7 +689,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       decrease: "Verringern",
       overlap: "Dort ist schon ein Widget.",
       layoutTextsDropped:
-        "{count, plural, one {Eine unfertige Layout-Zahl} other {# unfertige Layout-Zahlen}} des verlassenen Formats {count, plural, one {wurde} other {wurden}} verworfen.",
+        "{count, plural, one {Eine unfertige Layout-Zahl wurde verworfen} other {# unfertige Layout-Zahlen wurden verworfen}}, weil du das Format verlassen hast.",
       outside: "Das liegt außerhalb des Rasters.",
       tooSmall: "Mindestens {w} × {h} für diesen Typ.",
       page: "Seite",

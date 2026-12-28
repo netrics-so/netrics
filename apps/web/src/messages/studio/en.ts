@@ -662,7 +662,7 @@ export const studioEn = {
       decrease: "Decrease",
       overlap: "Another widget is there.",
       layoutTextsDropped:
-        "{count, plural, one {An unfinished Layout number} other {# unfinished Layout numbers}} of the format you left went with it.",
+        "{count, plural, one {An unfinished Layout number was dropped} other {# unfinished Layout numbers were dropped}} when you left that format.",
       outside: "That leaves the grid.",
       tooSmall: "At least {w} × {h} for this type.",
       page: "Page",
