@@ -376,39 +376,58 @@ async function readTheme(page: Page, workspaceId: string, themeId: string) {
   ).theme;
 }
 
-test("a changed colour, then a link in the menu: the leave question; Stay keeps the colour", async ({
-  page,
-}, testInfo) => {
-  const locale = testInfo.project.name as Locale;
-  const c = common(locale);
-  const seed = await seedBuildWorkspace(page, { locale, theme: true });
-  await openEditor(page, locale, seed.workspaceId, seed.themeId!);
-  const $ = editor$(page, locale);
-  const questions = page.getByRole("alertdialog");
+// After Save, the saved colour is read once the save has answered: Save
+// is disabled while it sends as well as once it is clean, so its state
+// alone let the read come first (#1497, run 52162124495: the read
+// answered before the save did). The second case answers the save 1 s
+// late.
+for (const slow of [false, true])
+  test(`a changed colour, then a link in the menu: the leave question; Stay keeps the colour${slow ? " (a slow save)" : ""}`, async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const c = common(locale);
+    const seed = await seedBuildWorkspace(page, { locale, theme: true });
+    const themeUrl = `**/v1/workspaces/${seed.workspaceId}/themes/${seed.themeId!}`;
+    if (slow)
+      await page.route(themeUrl, async (route) => {
+        if (route.request().method() === "PUT")
+          await new Promise((resolve) => setTimeout(resolve, 1_000));
+        await route.continue();
+      });
+    await openEditor(page, locale, seed.workspaceId, seed.themeId!);
+    const $ = editor$(page, locale);
+    const questions = page.getByRole("alertdialog");
 
-  await $.colour("accent").fill("#ff5a1f");
-  await page.getByTestId("nav-dashboards").click();
-  await expect(questions).toHaveCount(1);
-  await expect(questions).toContainText(c.leaveUnsaved);
-  await questions.getByRole("button", { name: c.stay }).click();
-  await expect(questions).toHaveCount(0);
-  await expect(page).toHaveURL(
-    `${ORIGIN}${editorPath(seed.workspaceId, seed.themeId!)}`,
-  );
-  await expect($.colour("accent")).toHaveValue("#ff5a1f");
+    await $.colour("accent").fill("#ff5a1f");
+    await page.getByTestId("nav-dashboards").click();
+    await expect(questions).toHaveCount(1);
+    await expect(questions).toContainText(c.leaveUnsaved);
+    await questions.getByRole("button", { name: c.stay }).click();
+    await expect(questions).toHaveCount(0);
+    await expect(page).toHaveURL(
+      `${ORIGIN}${editorPath(seed.workspaceId, seed.themeId!)}`,
+    );
+    await expect($.colour("accent")).toHaveValue("#ff5a1f");
 
-  // Saved, the same link leaves without a question.
-  await $.save.click();
-  await expect($.save).toHaveAttribute("aria-disabled", "true");
-  expect(
-    (await readTheme(page, seed.workspaceId, seed.themeId!)).tokens.accent,
-  ).toBe("#ff5a1f");
-  await page.getByTestId("nav-dashboards").click();
-  await expect(page).toHaveURL(
-    `${ORIGIN}/workspaces/${seed.workspaceId}/dashboards`,
-  );
-  await expect(questions).toHaveCount(0);
-});
+    // Saved, the same link leaves without a question.
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PUT" &&
+        response.url().endsWith(`/themes/${seed.themeId!}`),
+    );
+    await $.save.click();
+    expect((await saved).status()).toBe(200);
+    await expect($.save).toHaveAttribute("aria-disabled", "true");
+    expect(
+      (await readTheme(page, seed.workspaceId, seed.themeId!)).tokens.accent,
+    ).toBe("#ff5a1f");
+    await page.getByTestId("nav-dashboards").click();
+    await expect(page).toHaveURL(
+      `${ORIGIN}/workspaces/${seed.workspaceId}/dashboards`,
+    );
+    await expect(questions).toHaveCount(0);
+  });
 
 test("a save while a newer version exists shows the save conflict banner; Load theirs shows the other person's colours (#1207)", async ({
   page,
