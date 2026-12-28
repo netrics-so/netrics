@@ -47,14 +47,12 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
   const role = membership.role;
   const canEdit = can(role, "workspace:rename");
   const conversionRead = getCurrencyConversion(forwarded, workspaceId);
-  const [found, conversion, roles] = await Promise.all([
+  const [found, conversion] = await Promise.all([
     getWorkspace(forwarded, workspaceId),
     // Every role: the read-only view says what dashboards do with amounts.
     // The form needs it to offer the currencies; the view, which only
     // reads, does without it (null) when it cannot be read.
     canEdit ? conversionRead : conversionRead.catch(() => null),
-    // A role as a name of its own, as in Team's header line.
-    getT("workspace.team.roleNames"),
   ]);
   if (!found) notFound();
   const { workspace } = found;
@@ -72,7 +70,7 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
       {canEdit && conversion ? (
         <SettingsForm
           workspace={workspace}
-          roleName={roles(role)}
+          role={role}
           automaticLanguage={automaticLanguage}
           conversion={conversion}
           deletion={
@@ -84,7 +82,7 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
       ) : (
         <SettingsView
           workspace={workspace}
-          roleName={roles(role)}
+          role={role}
           automaticLanguage={automaticLanguage}
           ratesEnabled={conversion?.enabled ?? null}
         />

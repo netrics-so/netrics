@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { ResetPasswordForm, ResetLinkUnusable } from "./reset-password-form";
+import { getCurrentMe } from "@/lib/current-user";
 import { getT } from "@/lib/i18n/server";
 import { readResetLink } from "@/lib/password-reset";
 
@@ -16,7 +17,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * the emailed link: the API checks the token and redirects here with
  * `?token=…`, or with `?error=INVALID_TOKEN` for an unknown, used or
  * expired one. Without either it says the page needs the link. Reachable
- * signed out.
+ * signed out; opened signed in, the form knows the address this browser
+ * is signed in as, for its finished state.
  *
  * The URL holds a single-use token: next.config.ts serves this route with
  * `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. The token
@@ -32,6 +34,14 @@ export default async function ResetPasswordPage({
   }>;
 }) {
   const link = readResetLink(await searchParams);
-  if (link.kind === "ready") return <ResetPasswordForm token={link.token} />;
+  if (link.kind === "ready") {
+    const me = await getCurrentMe();
+    return (
+      <ResetPasswordForm
+        token={link.token}
+        signedIn={me ? me.user.email : null}
+      />
+    );
+  }
   return <ResetLinkUnusable reason={link.kind} />;
 }

@@ -101,6 +101,9 @@ export const authDe: Catalog<typeof authEn> = {
     saving: "Wird gespeichert…",
     doneTitle: "Passwort geändert",
     doneText: "Andere Sitzungen wurden abgemeldet.",
+    signedInHere: "Dieser Browser ist noch als {signedIn} angemeldet.",
+    switchAccount: "Konto wechseln",
+    stay: "Mit diesem Konto weitermachen",
   },
   invite: {
     notFoundTitle: "Einladung nicht gefunden",
@@ -118,6 +121,8 @@ export const authDe: Catalog<typeof authEn> = {
     signedInAs: "Du bist als {signedIn} angemeldet.",
     invitationFor: "Diese Einladung gilt für {invited}.",
     signOutAndContinue: "Abmelden und fortfahren",
+    signingOut: "Wird abgemeldet…",
+    continue: "Weiter",
     accept: "Einladung annehmen",
     notNow: "Nicht jetzt",
     joining: "Wird beigetreten…",
@@ -168,12 +173,14 @@ export const authDe: Catalog<typeof authEn> = {
     sendFailed: "Die Mail konnte nicht gesendet werden.",
     wrongAddress: "Falsche Adresse?",
     change: "Adresse ändern und senden",
+    changing: "Link wird gesendet…",
     unusable: "Diese Adresse kann nicht verwendet werden. Versuch eine andere.",
     changeLimit:
       "Du hast die Adresse heute dreimal geändert. Versuch es morgen noch einmal oder registriere dich neu.",
     help: "Nichts angekommen? Sieh im Spam-Ordner nach oder sende den Link noch einmal.",
     landingText: "Noch ein Klick und deine Adresse ist bestätigt.",
     confirm: "Adresse bestätigen",
+    confirming: "Wird bestätigt…",
     doneTitle: "Adresse bestätigt",
     doneSignedOut:
       "{confirmed} ist bestätigt. Melde dich an, um weiterzumachen.",

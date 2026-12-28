@@ -373,6 +373,45 @@ test('"Send the link again" brings a second mail and the button waits 60 seconds
   expect(await mailCount(account.email)).toBe(2);
 });
 
+test("a session that ends on / and is read again by a client navigation lands on sign-in without the session's notice", async ({
+  page,
+}, testInfo) => {
+  const locale = localeOf(testInfo);
+  const t = confirmText(locale);
+  const account = newAccount(locale);
+  await signUpToStep(page, locale, account);
+  await confirmationMail(account.email, locale);
+  await stepButton(page, locale, "resend").click();
+  const notice = page.getByTestId("notice-title");
+  await expect(notice).toHaveText(
+    t.resent.replace("{email}", account.email.toLowerCase()),
+  );
+  // Held under the pointer, the notice does not run out by itself: only
+  // the end of the session takes it away.
+  // (Forced: the bar keeps easing in, so it is never "stable".)
+  await page.getByTestId("notice").hover({ force: true });
+  // The session ends elsewhere; this document stays loaded.
+  await page.evaluate(() => {
+    (window as unknown as { stillHere: boolean }).stillHere = true;
+  });
+  const out = await page.request.post("/api/auth/sign-out", {
+    headers: { origin: ORIGIN },
+  });
+  expect(out.status()).toBe(200);
+  await expect(notice).toBeVisible();
+  // Back from the mail: the step reads the page again (a router refresh)
+  // and the server sends it to sign in.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page).toHaveURL(/\/login$/);
+  // A client navigation within the entry layout, not a new document.
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { stillHere?: boolean }).stillHere,
+    ),
+  ).toBe(true);
+  await expect(notice).toHaveCount(0);
+});
+
 test('the sixth send says "Too many mails for now"', async ({
   page,
 }, testInfo) => {

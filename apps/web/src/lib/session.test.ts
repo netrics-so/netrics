@@ -2,8 +2,9 @@
  * Focused tests for the web-side session guard. The milestone requires that
  * expired/revoked sessions fail consistently in web and API clients; the API
  * side is covered by the server suites, and getSessionUser is the web side's
- * single decision point (any non-ok/unparseable/empty answer from
- * /api/auth/get-session means "logged out"). next/headers and next/navigation
+ * single decision point: an answer without a valid session means "signed
+ * out"; no answer or a failing server (5xx) means "unknown", which
+ * requireSession never treats as signed out (#1500). next/headers and next/navigation
  * are mocked so this runs as a plain node test.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -87,6 +88,27 @@ describe("requireSession", () => {
     expect(
       Object.fromEntries(new Headers(fetchMock.mock.calls[0]![1]?.headers)),
     ).toEqual({ cookie: "better-auth.session_token=abc" });
+  });
+
+  it("an API that cannot be reached is no reason to sign in: it throws, it does not redirect (#1500)", async () => {
+    fetchMock.mockRejectedValue(new TypeError("fetch failed: ECONNREFUSED"));
+    const failure = await requireSession().catch((error: Error) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).not.toMatch(/^REDIRECT/);
+
+    fetchMock.mockResolvedValue(jsonResponse(502, { error: "bad_gateway" }));
+    const failing = await requireSession().catch((error: Error) => error);
+    expect((failing as Error).message).not.toMatch(/^REDIRECT/);
+  });
+
+  it("a refusal that is not about the session (429, 403) is no sign-out either", async () => {
+    for (const status of [429, 403]) {
+      fetchMock.mockResolvedValue(jsonResponse(status, { code: "x" }));
+      const failure = await requireSession().catch((error: Error) => error);
+      expect((failure as Error).message, `status ${status}`).not.toMatch(
+        /^REDIRECT/,
+      );
+    }
   });
 
   it("redirects to /login when the session is expired or revoked", async () => {

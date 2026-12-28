@@ -14,6 +14,7 @@ import { confirmEmailHref } from "@/lib/entry-links";
 import { useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 
+import { sessionEnded } from "./session-ended";
 import type { EntryFailure } from "./use-entry-form";
 
 /*
@@ -88,8 +89,11 @@ function code(cause: unknown): string | null {
  *   mail not sent the form's. The step's form takes its lifecycle from
  *   useEntryForm, as every entry form does.
  * - A 403 that says the step is over (confirmed meanwhile, or the
- *   installation stopped sending mail) and a 401 refresh the page, which
- *   then shows what is true.
+ *   installation stopped sending mail) refreshes the page, which then
+ *   shows what is true. A 401 (the session ended meanwhile) is the
+ *   Banner's "Your session has expired — sign in again.", the one way an
+ *   entry form says so (sessionEnded): the typed address stays, nothing
+ *   is sent again by itself.
  */
 export function useAddressConfirmation(input: {
   email: string;
@@ -164,12 +168,15 @@ export function useAddressConfirmation(input: {
     const failure = code(cause);
     if (failure === "email_send_limit") return t("tooMany");
     if (failure === "email_delivery_failed") return t("sendFailed");
+    // The session ended meanwhile: said in the Banner, as on every entry
+    // and account form, so the typed address stays and nothing is sent
+    // again by itself (sessionEnded).
+    if (sessionEnded(cause)) return errors("sessionExpired");
     if (
       failure === "email_already_confirmed" ||
-      failure === "email_confirmation_off" ||
-      (cause instanceof ApiError && cause.status === 401)
+      failure === "email_confirmation_off"
     ) {
-      // The step is over (or the session): the page tells what is true.
+      // The step is over: the page tells what is true.
       router.refresh();
       return "leaving";
     }
@@ -255,20 +262,20 @@ export function useAddressConfirmation(input: {
   };
 }
 
-export type ConfirmLinkState =
-  "ready" | "confirming" | "same" | "none" | "other" | "invalid";
+export type ConfirmLinkState = "ready" | "same" | "none" | "other" | "invalid";
 
 export type ConfirmLink = {
   state: ConfirmLinkState;
   /** The address the token proved; only after a successful press. */
   confirmedEmail: string | null;
-  /** Presses "Confirm address": one request, however often it is called. */
-  confirm(): void;
   /**
-   * The press could not be answered (the network, the server failing):
-   * the link may still work, so the page stays ready and says so.
+   * Presses "Confirm address" (the form's `submit`, useEntryForm, which
+   * sends one at a time): null once it was answered and the page shows
+   * the answer's state, or the failure to show when the press could not
+   * be answered (the network, the server failing): the link may still
+   * work, so the page stays ready and says so in the form's Banner.
    */
-  error: string | null;
+  confirm(): Promise<EntryFailure<never> | null>;
 };
 
 /**
@@ -295,52 +302,41 @@ export function useConfirmLink(token: string | null): ConfirmLink {
     token ? "ready" : "invalid",
   );
   const [confirmedEmail, setConfirmedEmail] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const running = useRef(false);
 
   /** The entry without the token, written anew by the router. */
   function forgetToken() {
     router.replace(confirmEmailHref());
   }
 
-  async function press(sent: string) {
-    setState("confirming");
-    setError(null);
-    try {
-      const answer = await confirmEmail(sent);
-      // `same`: the page replaces the entry by `/` itself.
-      if (answer.session !== "same") forgetToken();
-      setConfirmedEmail(answer.confirmedEmail);
-      setState(answer.session);
-    } catch (cause) {
-      if (
-        code(cause) === "confirmation_link_invalid" ||
-        // A token the contract refuses (too long) is no token.
-        cause instanceof ZodError
-      ) {
-        forgetToken();
-        setState("invalid");
-      } else {
-        setState("ready");
-        setError(
-          cause instanceof ApiError && code(cause) !== "api_unreachable"
-            ? errors("generic")
-            : errors("network"),
-        );
-      }
-    } finally {
-      running.current = false;
-    }
-  }
-
   return {
     state,
     confirmedEmail,
-    confirm() {
-      if (running.current || !token || state !== "ready") return;
-      running.current = true;
-      void press(token);
+    async confirm() {
+      if (!token || state !== "ready") return null;
+      try {
+        const answer = await confirmEmail(token);
+        // `same`: the page replaces the entry by `/` itself.
+        if (answer.session !== "same") forgetToken();
+        setConfirmedEmail(answer.confirmedEmail);
+        setState(answer.session);
+        return null;
+      } catch (cause) {
+        if (
+          code(cause) === "confirmation_link_invalid" ||
+          // A token the contract refuses (too long) is no token.
+          cause instanceof ZodError
+        ) {
+          forgetToken();
+          setState("invalid");
+          return null;
+        }
+        return {
+          message:
+            cause instanceof ApiError && code(cause) !== "api_unreachable"
+              ? errors("generic")
+              : errors("network"),
+        };
+      }
     },
-    error,
   };
 }

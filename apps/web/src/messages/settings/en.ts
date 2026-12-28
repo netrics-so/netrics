@@ -11,8 +11,6 @@ export const settingsEn = {
   workspaceSettings: {
     title: "Settings",
     metaTitle: "Settings · netrics",
-    /** The header's line: the workspace and the reader's role. */
-    description: "{workspace}. Your role: {role}.",
     save: "Save changes",
     saving: "Saving…",
     saved: "Settings saved.",
@@ -69,7 +67,7 @@ export const settingsEn = {
   projectsPage: {
     title: "Projects",
     metaTitle: "Projects · netrics",
-    /** The header's line: "3 active, 1 archived". */
+    /** The header line's subject: "3 active, 1 archived" (then the role). */
     description:
       "{active, plural, =0 {No active projects} other {# active}}{archived, plural, =0 {} other {, # archived}}",
     newProject: "New project",

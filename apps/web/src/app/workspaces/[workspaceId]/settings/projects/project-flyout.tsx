@@ -25,6 +25,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { PROJECT_NAME_MAX, projectName } from "@/lib/projects";
 import { randomUuid } from "@/lib/uuid";
+import { refusedAction } from "@/lib/refused-action";
 
 /*
  * The project flyout of the Projects page (spec "Projects",
@@ -139,15 +140,16 @@ function ProjectPanel({
       refreshRoute();
       done();
     } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 404 && project) {
-        notify({
-          kind: "error",
-          title: t("failed.gone", { name: project.name }),
-        });
-        refreshRoute();
-        done();
-      } else if (cause instanceof ApiError && cause.status === 403) {
-        notify({ kind: "error", title: t("failed.forbidden") });
+      // 404: the project (a rename) or the workspace (a create) is gone.
+      const refused = refusedAction(cause, (kind) =>
+        kind === "forbidden"
+          ? t("failed.forbidden")
+          : project
+            ? t("failed.gone", { name: project.name })
+            : common("refused.workspaceGone"),
+      );
+      if (refused) {
+        notify({ kind: "error", title: refused });
         refreshRoute();
         done();
       } else {

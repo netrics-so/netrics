@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * - Unknown (the API knows no such token, or the path is no token at
  *   all): "Invitation not found", nothing else.
  * - Used, withdrawn or expired: the workspace's name, the state's
- *   sentence and "Sign in".
+ *   sentence and "Sign in" (signed in: whom as, and "Continue").
  * - Pending: InvitationActions, with the preview (the workspace's name,
  *   the invited address, the role: what the API's public preview shows,
  *   nothing more), this browser's address and the installation's terms
@@ -53,17 +53,18 @@ export default async function InvitePage({
     return <EntryUnavailable retryHref={inviteHref(token)} />;
   }
   if (!preview) return <InvitationNotFound />;
+  const forwarded = forwardedHeaders(await headers());
   if (preview.status !== "pending")
     return (
       <InvitationClosed
         workspace={preview.workspaceName}
         status={preview.status}
+        signedIn={(await getSessionUser(forwarded))?.email ?? null}
       />
     );
 
   // The terms are read signed in too: "Sign out and continue" shows the
   // account form in place, before the refreshed render arrives.
-  const forwarded = forwardedHeaders(await headers());
   const [user, setup] = await Promise.all([
     getSessionUser(forwarded),
     getSetupStatus().catch(() => null),

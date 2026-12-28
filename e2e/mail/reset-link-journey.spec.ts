@@ -142,6 +142,65 @@ test("the mailed link opens /reset-password with a token; a new password is set;
   expect((await page.request.get("/v1/me")).status()).toBe(200);
 });
 
+test("a reset finished while this browser is signed in as another account says whom as; Switch account leads to sign-in signed out", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const locale = localeOf(testInfo);
+  const t = authText(locale);
+  const signedIn = newAccount(locale);
+  const resetFor = newAccount(locale);
+  await createAccount(page, locale, signedIn);
+  await createAccount(page, locale, resetFor);
+  await signInThroughPage(page, locale, signedIn);
+
+  // The link is asked for elsewhere; it is opened in this signed-in browser.
+  const other = await newContext(browser, locale);
+  try {
+    await requestLink(await other.newPage(), locale, resetFor.email);
+  } finally {
+    await other.close();
+  }
+  const mail = await waitForMail(resetFor.email, {
+    subject: mailSubject(locale, "passwordReset"),
+  });
+  await page.goto(mail.link);
+  await expect(page).toHaveURL(/\/reset-password\?token=[^&]+/);
+  const submit = page.getByRole("button", {
+    name: t.passwordReset.submit,
+    exact: true,
+  });
+  await hydrated(submit);
+  await page
+    .getByLabel(t.passwordReset.newPassword, { exact: true })
+    .fill(`${resetFor.password}-new`);
+  await submit.click();
+
+  // Never a plain "Sign in", which would open the other account's start.
+  const done = page.getByRole("main").getByRole("status");
+  await expect(done).toContainText(
+    t.passwordReset.signedInHere.replace("{signedIn}", signedIn.email),
+  );
+  await expect(
+    page.getByRole("button", { name: t.passwordReset.signIn, exact: true }),
+  ).toHaveCount(0);
+  // The other way on: a button that replaces the used link's entry.
+  await expect(
+    page.getByRole("button", { name: t.passwordReset.stay, exact: true }),
+  ).toBeVisible();
+  // Still signed in as that account: nothing went on by itself.
+  expect((await page.request.get("/v1/me")).status()).toBe(200);
+
+  await page
+    .getByRole("button", { name: t.passwordReset.switchAccount, exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/login$/);
+  expect((await page.request.get("/v1/me")).status()).toBe(401);
+  // In place of the used link: Back does not return to it.
+  await page.goBack();
+  await expect(page).not.toHaveURL(/\/reset-password/);
+});
+
 test("GET and POST /reset-password, /setup, /invite/x, /confirm-email and /login (with an invitation in next) answer with Referrer-Policy: no-referrer and Cache-Control: no-store", async ({
   page,
 }) => {

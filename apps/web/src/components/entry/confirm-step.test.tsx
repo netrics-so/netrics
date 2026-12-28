@@ -61,10 +61,26 @@ async function open(locale: Locale = "en") {
 const button = (name: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent === name)!;
 const text = () => document.body.textContent ?? "";
+/** Waits until the change form and the resend button are no longer busy. */
 const settle = () =>
-  act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  });
+  vi.waitFor(() =>
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull(),
+  );
+/** What the page said politely last (a busy button's announcement). */
+const announced = () =>
+  [...document.querySelectorAll('[aria-live="polite"]')]
+    .map((region) => region.textContent)
+    .join("");
+
+/** Opens "Wrong address?" and returns its address field. */
+async function openChange() {
+  await act(async () => document.querySelector("summary")!.click());
+  const input = document.querySelector<HTMLInputElement>(
+    'input[name="email"]',
+  )!;
+  await vi.waitFor(() => expect(document.activeElement).toBe(input));
+  return input;
+}
 
 describe("ConfirmStep", () => {
   it("names the address and offers the two buttons, the disclosure and the help line", async () => {
@@ -175,6 +191,53 @@ describe("ConfirmStep", () => {
     expect(text()).toContain("We sent a link to new@example.org.");
     expect(text()).not.toContain(t.unusable);
     expect(document.querySelector("details")?.open).toBe(false);
+  });
+
+  it("a session that ended meanwhile is the Banner: the typed address stays, the page is not read again", async () => {
+    await open();
+    const input = await openChange();
+    changeUnconfirmedEmail.mockRejectedValueOnce(
+      new ApiError(401, "unauthorized"),
+    );
+    input.value = "typed@example.org";
+    await act(async () => input.closest("form")!.requestSubmit());
+    await settle();
+    const banner = document.querySelector('[data-testid="entry-banner"]');
+    expect(banner?.textContent).toBe(authEn.authErrors.sessionExpired);
+    expect(document.activeElement).toBe(banner);
+    expect(input.value).toBe("typed@example.org");
+    expect(refresh).not.toHaveBeenCalled();
+    expect(changeUnconfirmedEmail).toHaveBeenCalledOnce();
+  });
+
+  it("a resend refused because the session ended is the Banner; the page is not read again", async () => {
+    await open();
+    expect(document.querySelector('[data-testid="entry-banner"]')).toBeNull();
+    resendConfirmation.mockRejectedValueOnce(new ApiError(401, "unauthorized"));
+    await act(async () => button(authEn.confirmAddress.resend).click());
+    await settle();
+    expect(resendConfirmation).toHaveBeenCalledOnce();
+    const banner = document.querySelector('[data-testid="entry-banner"]');
+    expect(banner?.textContent).toBe(authEn.authErrors.sessionExpired);
+    expect(document.activeElement).toBe(banner);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("while a change is sent its button keeps its name, is busy and says Sending the link…", async () => {
+    await open();
+    const input = await openChange();
+    let answer!: (value: unknown) => void;
+    changeUnconfirmedEmail.mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    const change = () => button(authEn.confirmAddress.change);
+    expect(change().getAttribute("aria-busy")).toBeNull();
+    expect(announced()).toBe("");
+    input.value = "new@example.org";
+    await act(async () => input.closest("form")!.requestSubmit());
+    expect(change().getAttribute("aria-busy")).toBe("true");
+    expect(announced()).toBe(authEn.confirmAddress.changing);
+    await act(async () => answer(null));
   });
 
   it("in German", async () => {

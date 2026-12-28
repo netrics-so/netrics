@@ -30,6 +30,12 @@ export const commonDe: Catalog<typeof commonEn> = {
     done: "Fertig",
     loading: "Wird geladen…",
     retry: "Erneut versuchen",
+    headerLine: "{subject}. Deine Rolle: {role}.",
+    refused: {
+      roleChanged: "Deine Rolle erlaubt das nicht mehr.",
+      workspaceGone:
+        "Dieser Workspace ist für dich nicht mehr verfügbar. Wechsle in einen anderen Workspace.",
+    },
     optional: "optional",
     none: "Keine",
     showSecret: "{label} anzeigen",

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, type FormEvent } from "react";
+import { useEffect, useRef } from "react";
 
 import { Button } from "@netrics/ui/components/button";
 import { PageState } from "@netrics/ui/components/page-state";
@@ -14,6 +14,7 @@ import { useSignOut } from "@/lib/use-sign-out";
 
 import { EntryBanner, EntryBlock } from "./entry-block";
 import { useConfirmLink } from "./use-address-confirmation";
+import { useEntryForm } from "./use-entry-form";
 
 /*
  * The mailed link's page (`/confirm-email?token=…`, spec "Confirm your
@@ -36,6 +37,10 @@ import { useConfirmLink } from "./use-address-confirmation";
  *   one page that names nobody, "Sign in" (signed in: "Send a new link",
  *   to the step).
  *
+ * The press is the entry form's (useEntryForm), as every entry form's:
+ * one at a time, the button busy with "Confirming…", a press that could
+ * not be answered in the one Banner, which takes the focus.
+ *
  * `signedIn`: the address this browser is signed in as (the server's
  * render), or null. `method="post"`: a press before the script loads
  * posts to this page (served no-store, no-referrer) and confirms nothing.
@@ -50,18 +55,17 @@ export function ConfirmLanding({
   const t = useT("confirmAddress");
   const link = useConfirmLink(token);
   const router = useRouter();
-  const banner = useRef<HTMLDivElement>(null);
+  // The entry form's lifecycle (useEntryForm): one press at a time, the
+  // failure in the one Banner, which takes the focus.
+  const form = useEntryForm<never>({ submit: () => link.confirm() });
 
-  const { state, error } = link;
+  const { state } = link;
   useEffect(() => {
     if (state !== "same") return;
     // In place of the link's entry: Back does not return to it.
     router.replace(homeHref());
     router.refresh();
   }, [state, router]);
-  useEffect(() => {
-    if (error !== null) banner.current?.focus();
-  }, [error]);
 
   if (state === "invalid")
     // With a token, it replaced the form after the press: focus its way on.
@@ -75,26 +79,23 @@ export function ConfirmLanding({
       />
     );
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    link.confirm();
-  }
-
-  const pending = state === "confirming";
   return (
     <EntryBlock
       title={t("title")}
       description={t("landingText")}
-      banner={error ? <EntryBanner message={error} bannerRef={banner} /> : null}
+      banner={
+        form.formError ? (
+          <EntryBanner message={form.formError} bannerRef={form.bannerRef} />
+        ) : null
+      }
     >
-      <form
-        method="post"
-        noValidate
-        aria-busy={pending}
-        onSubmit={submit}
-        data-testid="confirm-landing"
-      >
-        <Button type="submit" size="form" loading={pending}>
+      <form {...form.formProps} method="post" data-testid="confirm-landing">
+        <Button
+          type="submit"
+          size="form"
+          loading={form.pending}
+          loadingLabel={t("confirming")}
+        >
           {t("confirm")}
         </Button>
       </form>

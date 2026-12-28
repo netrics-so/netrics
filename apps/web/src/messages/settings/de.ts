@@ -7,7 +7,6 @@ export const settingsDe: Catalog<typeof settingsEn> = {
   workspaceSettings: {
     title: "Einstellungen",
     metaTitle: "Einstellungen · netrics",
-    description: "{workspace}. Deine Rolle: {role}.",
     save: "Änderungen speichern",
     saving: "Wird gespeichert…",
     saved: "Einstellungen gespeichert.",

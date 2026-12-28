@@ -95,6 +95,16 @@ const errorOf = (element: HTMLElement) =>
     .map((id) => document.getElementById(id)?.textContent ?? "")
     .join(" ");
 const text = () => document.body.textContent ?? "";
+const links = () =>
+  [...document.querySelectorAll("a")].map((a) => ({
+    name: a.textContent,
+    href: a.getAttribute("href"),
+  }));
+/** What the page said politely last (a busy button's announcement). */
+const announced = () =>
+  [...document.querySelectorAll('[aria-live="polite"]')]
+    .map((region) => region.textContent)
+    .join("");
 
 async function open(
   signedIn: string | null,
@@ -111,15 +121,17 @@ async function open(
   ));
 }
 
-async function settle() {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  });
-}
-
+/**
+ * Sends the block's form and waits until it was answered: no form of the
+ * page busy any more, or on the way to the workspace (the form stays busy
+ * while the page goes).
+ */
 async function send() {
   await act(async () => document.querySelector("form")!.requestSubmit());
-  await settle();
+  await vi.waitFor(() => {
+    if (replace.mock.calls.length > 0) return;
+    expect(document.querySelector('form[aria-busy="true"]')).toBeNull();
+  });
 }
 
 function fill() {
@@ -310,26 +322,18 @@ describe("InvitationActions", () => {
     );
   });
 
-  it("410 on accept switches to the used state; 404 to not found", async () => {
+  it("410 on accept switches to the used state, seen signed in: whom as, and Continue to the start; 404 to not found", async () => {
     await open("dana@example.org");
     accept.mockRejectedValue(new ApiError(410, "invitation_used"));
     await send();
     expect(document.querySelector("h1")?.textContent).toBe("Acme");
-    expect(text()).toContain(authEn.invite.accepted);
+    expect(document.querySelector("h1 + p")?.textContent).toBe(
+      `${authEn.invite.accepted}You are signed in as dana@example.org.`,
+    );
     expect(button("Accept invitation")).toBeUndefined();
-    const signIn = [...document.querySelectorAll("a")].find(
-      (a) => a.textContent === "Sign in",
-    )!;
-    expect(signIn.getAttribute("href")).toBe("/login");
-    expect(document.activeElement).toBe(signIn);
-    await close();
-
-    await open(null);
-    fill();
-    signUpEmail.mockResolvedValue({ error: null });
-    accept.mockRejectedValue(new ApiError(410, "invitation_revoked"));
-    await send();
-    expect(text()).toContain(authEn.invite.revoked);
+    // "Sign in" would lead this account to its own start: never offered.
+    expect(links()).toEqual([{ name: authEn.invite.continue, href: "/" }]);
+    expect(document.activeElement).toBe(document.querySelector("a"));
     await close();
 
     await open("dana@example.org");
@@ -338,6 +342,35 @@ describe("InvitationActions", () => {
     expect(document.querySelector("h1")?.textContent).toBe(
       "Invitation not found",
     );
+  });
+
+  it("an invitation that closes right after the sign-up: signed in as the new account, Continue to its start", async () => {
+    await open(null);
+    fill();
+    signUpEmail.mockResolvedValue({ error: null });
+    accept.mockRejectedValue(new ApiError(410, "invitation_revoked"));
+    await send();
+    expect(document.querySelector("h1")?.textContent).toBe("Acme");
+    expect(document.querySelector("h1 + p")?.textContent).toBe(
+      `${authEn.invite.revoked}You are signed in as dana@example.org.`,
+    );
+    expect(links()).toEqual([{ name: authEn.invite.continue, href: "/" }]);
+    // The footer names the new account.
+    expect(refresh).toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("while signing out the button keeps its name, is busy and says Signing out…", async () => {
+    await open("bo@example.org");
+    let answer!: (value: unknown) => void;
+    signOut.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const signOutButton = () => button(authEn.invite.signOutAndContinue)!;
+    expect(signOutButton().getAttribute("aria-busy")).toBeNull();
+    expect(announced()).toBe("");
+    await act(async () => document.querySelector("form")!.requestSubmit());
+    expect(signOutButton().getAttribute("aria-busy")).toBe("true");
+    expect(announced()).toBe(authEn.invite.signingOut);
+    await act(async () => answer({ data: { success: true } }));
   });
 
   it("the token is in no text, notice or storage; the sign-in link's next is the invitation's own path", async () => {

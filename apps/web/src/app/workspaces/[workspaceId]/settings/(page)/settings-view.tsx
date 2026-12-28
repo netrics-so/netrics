@@ -1,11 +1,12 @@
 "use client";
 
 import type { Workspace } from "@netrics/contracts";
-import { LOCALE_NAMES } from "@netrics/domain";
+import { LOCALE_NAMES, type WorkspaceRole } from "@netrics/domain";
 import { Card } from "@netrics/ui/components/card";
 import { KeyValueList } from "@netrics/ui/components/key-value-list";
 import { PageHeader } from "@netrics/ui/components/page-header";
 
+import { useHeaderLine } from "@/components/page/header-line";
 import { useT } from "@/lib/i18n/client";
 
 /*
@@ -16,13 +17,13 @@ import { useT } from "@/lib/i18n/client";
  */
 export function SettingsView({
   workspace,
-  roleName,
+  role,
   automaticLanguage,
   ratesEnabled,
 }: {
   workspace: Workspace;
-  /** The reader's role, in their language ("Viewer"). */
-  roleName: string;
+  /** The reader's role (the header line names it). */
+  role: WorkspaceRole;
   /** The installation's default language's name: what "Automatic" means. */
   automaticLanguage: string;
   /**
@@ -33,15 +34,10 @@ export function SettingsView({
   ratesEnabled: boolean | null;
 }) {
   const t = useT("workspaceSettings");
+  const headerLine = useHeaderLine(workspace.name, role);
   return (
     <>
-      <PageHeader
-        title={t("title")}
-        description={t("description", {
-          workspace: workspace.name,
-          role: roleName,
-        })}
-      />
+      <PageHeader title={t("title")} description={headerLine} />
       {/* Page caps its children at its own width; the column is narrower. */}
       <div className="min-w-0">
         <div className="flex max-w-180 min-w-0 flex-col gap-6">

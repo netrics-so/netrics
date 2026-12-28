@@ -1,6 +1,7 @@
 "use client";
 
 import type { Project } from "@netrics/contracts";
+import type { WorkspaceRole } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
 import {
   DataTable,
@@ -28,6 +29,7 @@ import {
   RELATIVE_TIME_LEAST_WIDTH,
   RelativeTime,
 } from "@/components/page/relative-time";
+import { useHeaderLine } from "@/components/page/header-line";
 import { ShallowLink } from "@/components/page/shallow-link";
 import {
   useCloseWhenGone,
@@ -154,6 +156,7 @@ export function ProjectsList({
   dashboards,
   connections,
   activeProjectId,
+  role,
   can,
 }: {
   workspaceId: string;
@@ -164,6 +167,8 @@ export function ProjectsList({
   connections: readonly { projectId: string | null }[] | null;
   /** The member's active project (null: All projects). */
   activeProjectId: string | null;
+  /** The reader's role (the header line names it). */
+  role: WorkspaceRole;
   can: ProjectPermissions;
 }) {
   const t = useT("projectsPage");
@@ -187,6 +192,10 @@ export function ProjectsList({
   const archived = useMemo(
     () => projects.filter((project) => project.archivedAt !== null),
     [projects],
+  );
+  const headerLine = useHeaderLine(
+    t("description", { active: active.length, archived: archived.length }),
+    role,
   );
   // Archived only while one exists; else the default.
   const show: ProjectsShow =
@@ -325,10 +334,7 @@ export function ProjectsList({
     <>
       <PageHeader
         title={t("title")}
-        description={t("description", {
-          active: active.length,
-          archived: archived.length,
-        })}
+        description={headerLine}
         primaryAction={newProject}
       />
       {projects.length === 0 ? (

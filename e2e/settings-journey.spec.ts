@@ -1,8 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { THEME_COOKIE } from "../apps/web/src/lib/preference-cookies.ts";
-import { apiErrorsDe } from "../apps/web/src/messages/api-errors/de.ts";
-import { apiErrorsEn } from "../apps/web/src/messages/api-errors/en.ts";
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { settingsDe } from "../apps/web/src/messages/settings/de.ts";
@@ -104,8 +102,8 @@ test("two changed fields are saved by one PATCH and the shell shows the new name
   await expect(workspaceSwitcher(page)).toContainText("Renamed " + locale);
   await expect(
     page.getByText(
-      fill(t.description, {
-        workspace: "Renamed " + locale,
+      fill(common(locale).headerLine, {
+        subject: "Renamed " + locale,
         role: roleNames(locale).owner,
       }),
     ),
@@ -207,8 +205,8 @@ for (const role of ["editor", "viewer"] as const)
     // The values as text: the name, the stored zone, the defaults.
     await expect(
       content.getByText(
-        fill(t.description, {
-          workspace: "Journey " + locale,
+        fill(common(locale).headerLine, {
+          subject: "Journey " + locale,
           role: roleNames(locale)[role],
         }),
       ),
@@ -288,9 +286,7 @@ test("a failed save is told at the top with the focus, and the typed values stay
   await name.fill("Not mine");
   await save(page, locale).click();
   const failure = page.getByTestId("form-failure");
-  const forbidden = (locale === "de" ? apiErrorsDe : apiErrorsEn).apiErrors
-    .forbidden;
-  await expect(failure).toContainText(forbidden);
+  await expect(failure).toContainText(common(locale).refused.roleChanged);
   await expect(failure).toBeFocused();
   await expect(name).toHaveValue("Not mine");
   await expect(save(page, locale)).not.toHaveAttribute("aria-disabled", "true");

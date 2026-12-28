@@ -193,6 +193,23 @@ describe("ProjectFlyout", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("a create in a workspace gone meanwhile (404) is a notice in the shared words and closes the flyout", async () => {
+    createProject.mockRejectedValue(new ApiError(404, "workspace_not_found"));
+    await open("new");
+    await typeInto(field(), "Mobile apps");
+    await act(async () =>
+      flyout().querySelector<HTMLFormElement>("form")!.requestSubmit(),
+    );
+    await vi.waitFor(() =>
+      expect(notify).toHaveBeenCalledWith({
+        kind: "error",
+        title: commonEn.common.refused.workspaceGone,
+      }),
+    );
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it("speaks German", async () => {
     await open(apps, "de");
     const de = settingsDe.projectsPage;

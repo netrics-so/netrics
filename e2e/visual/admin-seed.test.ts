@@ -47,4 +47,16 @@ describe("adminAddresses", () => {
       invited: "jo.3fa9c1d2@example.org",
     });
   });
+
+  it("with longAddress the owner's address is the long one, the others as before", () => {
+    const long = adminAddresses("3fa9c1d2", { longAddress: true });
+    expect(long.owner).toBe(
+      "alexandra-katharina.schneider-hohenzollern.3fa9c1d2@example.org",
+    );
+    expect(long.owner.length).toBeGreaterThan(60);
+    expect({ ...long, owner: "" }).toEqual({
+      ...adminAddresses("3fa9c1d2"),
+      owner: "",
+    });
+  });
 });

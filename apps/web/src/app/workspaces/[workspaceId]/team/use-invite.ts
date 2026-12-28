@@ -13,6 +13,7 @@ import { useConfirmation } from "@/components/confirm-dialog";
 import { ApiError, apiErrorMessage, createInvitation } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
+import { refusedAction } from "@/lib/refused-action";
 
 /*
  * The invite flyout's form (spec "Team", "Invite flyout"): an address and
@@ -196,8 +197,11 @@ export function useInvite(
           onChanged();
           return null;
         }
-        if (cause.status === 403) {
-          fail(t("forbidden"));
+        const refused = refusedAction(cause, (kind) =>
+          kind === "gone" ? common("refused.workspaceGone") : t("forbidden"),
+        );
+        if (refused) {
+          fail(refused);
           onChanged();
           return null;
         }

@@ -17,6 +17,7 @@ import { homeHref } from "@/lib/entry-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { roleChangeKind } from "@/lib/team";
+import { refusedAction } from "@/lib/refused-action";
 
 /*
  * What the Team page does to a membership (spec "Team", "Actions and
@@ -118,27 +119,26 @@ export function useMemberActions({
     }
   }
 
-  /** A refusal: 403 and 404 told here (and the list read again). */
+  /** A refusal: 403 and 404 told here (refusedAction, the list read again). */
   function refused(cause: unknown, member: Member): RoleChangeOutcome {
-    if (cause instanceof ApiError) {
-      if (cause.status === 409 && cause.code === "last_owner")
-        return { kind: "failed", message: t("failed.lastOwner") };
-      if (cause.status === 404) {
-        onGone(member.userId);
-        notify({
-          kind: "error",
-          title: t("failed.gone", { name: member.displayName }),
-        });
-        refreshRoute();
-        return { kind: "stale" };
-      }
-      if (cause.status === 403) {
-        notify({ kind: "error", title: t("failed.forbidden") });
-        refreshRoute();
-        return { kind: "stale" };
-      }
-    }
-    return { kind: "failed", message: apiErrorMessage(cause, locale) };
+    if (
+      cause instanceof ApiError &&
+      cause.status === 409 &&
+      cause.code === "last_owner"
+    )
+      return { kind: "failed", message: t("failed.lastOwner") };
+    const message = refusedAction(cause, (kind) =>
+      kind === "gone"
+        ? t("failed.gone", { name: member.displayName })
+        : t("failed.forbidden"),
+    );
+    if (message === null)
+      return { kind: "failed", message: apiErrorMessage(cause, locale) };
+    if (cause instanceof ApiError && cause.status === 404)
+      onGone(member.userId);
+    notify({ kind: "error", title: message });
+    refreshRoute();
+    return { kind: "stale" };
   }
 
   /** Asks, then changes `member`'s role to `to`. */

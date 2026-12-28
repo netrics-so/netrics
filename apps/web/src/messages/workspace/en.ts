@@ -227,11 +227,9 @@ export const workspaceEn = {
     team: {
       title: "Team",
       metaTitle: "Team · netrics",
-      /** The header's line; invitations only for a role that may invite. */
-      description:
-        "{members, plural, one {# member} other {# members}}, {invitations, plural, =0 {no invitations open} one {# invitation open} other {# invitations open}}. Your role: {role}.",
-      descriptionNoInvitations:
-        "{members, plural, one {# member} other {# members}}. Your role: {role}.",
+      /** The header line's subject; invitations only for a role that may invite. */
+      headerCount:
+        "{members, plural, one {# member} other {# members}}, {invitations, plural, =0 {no invitations open} one {# invitation open} other {# invitations open}}",
       /** A role as a name of its own (a cell, the header's line). */
       roleNames: {
         owner: "Owner",

@@ -88,7 +88,7 @@ async function mount(
   ({ unmount } = await mountI18n(
     <Harness
       workspace={workspace}
-      roleName="Owner"
+      role="owner"
       automaticLanguage="English"
       conversion={options.conversion ?? RATES}
       deletion={
@@ -232,8 +232,37 @@ describe("SettingsForm", () => {
   });
 
   it.each([
-    [new ApiError(403, "forbidden"), "Your role does not allow this action."],
-    [new ApiError(404, "workspace_not_found"), "That record no longer exists."],
+    [new ApiError(403, "forbidden"), commonEn.common.refused.roleChanged],
+    [
+      new ApiError(404, "workspace_not_found"),
+      commonEn.common.refused.workspaceGone,
+    ],
+  ])(
+    "a save refused because the page is older than the server says why at the top; the typed values stay: %s",
+    async (cause, message) => {
+      updateWorkspace.mockRejectedValue(cause);
+      await mount();
+      await typeInto(byLabel(t.general.name), "Renamed");
+      await click(save());
+      await vi.waitFor(() =>
+        expect(
+          document.querySelector('[data-testid="form-failure"]')?.textContent,
+        ).toContain(message),
+      );
+      const failure = document.querySelector<HTMLElement>(
+        '[data-testid="form-failure"]',
+      )!;
+      expect(failure.getAttribute("role")).toBe("alert");
+      expect(document.activeElement).toBe(failure);
+      expect((byLabel(t.general.name) as HTMLInputElement).value).toBe(
+        "Renamed",
+      );
+      // Not read again under the person's hands.
+      expect(refresh).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
     [new ApiError(429, "too_many_requests"), t.tooMany],
     [new TypeError("Failed to fetch"), t.offline],
   ])(
@@ -457,6 +486,26 @@ describe("the delete question", () => {
   });
 
   it.each([
+    [new ApiError(403, "forbidden"), commonEn.common.refused.roleChanged],
+    [
+      new ApiError(404, "workspace_not_found"),
+      commonEn.common.refused.workspaceGone,
+    ],
+  ])(
+    "a delete refused because the page is older than the server says why and reads the page again: %s",
+    async (cause, message) => {
+      deleteWorkspace.mockRejectedValue(cause);
+      await ask();
+      await typeInto(typeName(), "Acme");
+      await click(confirm());
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      const line = dangerCard().querySelector('[role="alert"]')!;
+      expect(line.textContent).toBe(message);
+      expect(notify).toHaveBeenCalledWith({ kind: "error", title: message });
+    },
+  );
+
+  it.each([
     [new ApiError(409, "workspace_busy"), false],
     [new ApiError(409, "workspace_last"), true],
     [new ApiError(403, "forbidden"), true],
@@ -509,6 +558,6 @@ describe("in German", () => {
     expect(byLabel(de.currency.label)).toBeTruthy();
     expect(allByRole("button", de.save).length).toBeGreaterThan(0);
     expect(dangerCard()).toBeTruthy();
-    expect(hasText("Acme. Deine Rolle: Owner.")).toBe(true);
+    expect(hasText("Acme. Deine Rolle: Inhaber.")).toBe(true);
   });
 });
