@@ -369,6 +369,30 @@ describe("PairingForm: the name suggestion and the person's typing", () => {
       expect(name.value).toBe("Lobby TV");
     });
 
+    // The answer is handled before the field takes the focus, but React
+    // renders it only after: the decision must hold at that render, not
+    // only when the answer came (a click into the field, or a fill that
+    // focuses and selects, between the two).
+    it(`${locale}: an answer handled just before the Name takes the focus, rendered after it, stays out of the field`, async () => {
+      const lookup = held<unknown>();
+      lookupPairing.mockReturnValueOnce(lookup.promise);
+      ({ unmount } = await mountI18n(<Form initialCode="ACDE-FGHJ" />, locale));
+      await settle();
+      const name = field(t.name) as HTMLInputElement;
+      // Outside act: the answer's handler runs, its render waits.
+      lookup.resolve(answer);
+      for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+      expect(name.value).toBe("");
+      name.focus();
+      // Now the render.
+      await act(async () => {});
+      await settle();
+      expect.soft(name.value).toBe("");
+      expect.soft(name.placeholder).toBe(suggestion);
+      await typeInto(name, "Lobby TV");
+      expect(name.value).toBe("Lobby TV");
+    });
+
     it(`${locale}: an untouched, empty Name without the focus gets the suggestion`, async () => {
       ({ unmount } = await mountI18n(<Form initialCode="ACDE-FGHJ" />, locale));
       await settle();

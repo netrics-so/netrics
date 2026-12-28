@@ -225,8 +225,12 @@ export function PairingForm({
             ? { placeholder: pairing.suggestedName }
             : {})}
           disabled={submitting}
-          onFocus={() => pairing.setNameFocused(true)}
-          onBlur={() => pairing.setNameFocused(false)}
+          onFocus={(event) =>
+            pairing.setNameFocused(true, event.currentTarget.value)
+          }
+          onBlur={(event) =>
+            pairing.setNameFocused(false, event.currentTarget.value)
+          }
           onChange={(event) => pairing.setName(event.target.value)}
         />
       </Field>
