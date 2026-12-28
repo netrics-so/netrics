@@ -132,7 +132,7 @@ export async function stopAllGroups(graceMs = STOP_GRACE_MS): Promise<void> {
 }
 
 /** SIGKILL to every group at once (synchronous: safe in `exit`). */
-function killAllGroups() {
+export function killAllGroups() {
   if (groups.size === 0) return;
   signalGroups(groupsToKill(), "SIGKILL");
   groups.clear();
@@ -140,7 +140,14 @@ function killAllGroups() {
 
 let installed = false;
 let signals = 0;
-function installHandlers() {
+/** The stop signal received, if any: no group starts after it. */
+let stopping: NodeJS.Signals | null = null;
+/**
+ * The handlers above, installed once. `spawnGroup` installs them with
+ * the first group; a runner that must answer a signal before it starts
+ * one (with no group, the handler only exits) calls this first.
+ */
+export function installHandlers() {
   if (installed) return;
   installed = true;
   // SIGHUP: the terminal was closed.
@@ -148,6 +155,7 @@ function installHandlers() {
     // `on`, not `once`: a second signal must find a handler too.
     process.on(signal, () => {
       signals += 1;
+      stopping ??= signal;
       const code = { SIGINT: 130, SIGHUP: 129, SIGTERM: 143 }[signal];
       if (signals > 1) {
         console.error(`${signal} again: killing every process group now.`);
@@ -197,6 +205,7 @@ export function spawnGroup(
   },
 ): Group {
   installHandlers();
+  if (stopping) throw new Error(`${label} not started: stopping (${stopping})`);
   const child = spawn(command, args, {
     cwd: options.cwd,
     env: options.env ?? process.env,

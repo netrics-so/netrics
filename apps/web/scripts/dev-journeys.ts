@@ -36,11 +36,13 @@
  * the run, or when next dev logged a server error (`⨯`). It always says
  * how often next dev recompiled while the journeys ran and whether
  * next dev rewrote apps/web/next-env.d.ts or tsconfig.json, and when;
- * on a failure it lists those lines. In GitHub Actions a failure is also
- * a warning annotation naming the failed journeys. It prints
- * `dev-journeys: start` first and, on every way out (a signal and a crash
- * included), one last line `dev-journeys: result=clean|failed|aborted …`
- * for the trial's count (#1260).
+ * on a failure it lists those lines. It prints `dev-journeys: start`
+ * first and, on every way out (a signal, a crash and its own deadline of
+ * 5 minutes included), one last line
+ * `dev-journeys: result=clean|failed|aborted …` for the trial's count
+ * (#1260); in GitHub Actions a run that is not clean is also a warning
+ * annotation, naming the failed journeys where there are any
+ * (scripts/trial.ts).
  *
  * Every process runs in a process group of its own, printed at start and
  * killed at the end, on failure, on SIGINT, SIGTERM or SIGHUP (a second
@@ -56,7 +58,6 @@
 import { createHash } from "node:crypto";
 import {
   existsSync,
-  writeSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -83,8 +84,13 @@ import {
   snapshot,
   type Change,
 } from "./tree-snapshot.ts";
+import { startTrial } from "./trial.ts";
 import { warmUp } from "./warm-up.ts";
 
+// First: from here on a signal ends the run, and every way out prints
+// the result line.
+const trial = startTrial();
+const { outcome } = trial;
 const started = Date.now();
 const seconds = () => `${Math.round((Date.now() - started) / 1000)} s`;
 console.log(`dev journeys: runner pid ${process.pid}`);
@@ -344,45 +350,6 @@ function diagnose(input: {
   return { summary, detail, full };
 }
 
-/*
- * One result line on every way out, so the trial (#1260) is counted by a
- * search of the logs: `dev-journeys: result=clean|failed|aborted …`.
- * Only result=clean is a clean run. `aborted`: the script was stopped (a
- * signal: the step's timeout, a cancel) or crashed before it decided.
- */
-const outcome = {
-  stage: "setup" as "setup" | "journeys" | "done",
-  recompiles: (): number | null => null,
-  failedJourneys: null as number | null,
-  documents: null as number | null,
-  outsideWrites: null as number | null,
-  printed: false,
-};
-function resultLine(result: "clean" | "failed" | "aborted"): string {
-  const value = (n: number | null) => (n === null ? "unknown" : String(n));
-  return `dev-journeys: result=${result} stage=${outcome.stage} recompiles=${value(outcome.recompiles())} failed_journeys=${value(outcome.failedJourneys)} document_loads=${value(outcome.documents)} writes_outside_next=${value(outcome.outsideWrites)}`;
-}
-let signalled: string | null = null;
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
-  // Beside dev-server's own handler, which stops the groups and exits.
-  process.on(signal, () => (signalled ??= signal));
-function printResult(wanted: "clean" | "failed" | "aborted") {
-  if (outcome.printed) return;
-  outcome.printed = true;
-  // Stopped from outside: whatever the journeys did after that is no run.
-  const result = signalled ? "aborted" : wanted;
-  if (signalled) outcome.failedJourneys = null; // Killed, not judged.
-  // Synchronous: also from the exit handler.
-  writeSync(
-    1,
-    `${resultLine(result)}${signalled ? ` signal=${signalled}` : ""}\n`,
-  );
-}
-// Registered after dev-server's own handlers would be too late for an
-// early crash; `exit` runs on every way out, signals included (their
-// handlers end with process.exit).
-process.on("exit", () => printResult("aborted"));
-
 const failures: string[] = [];
 let diagnosis: { summary: string[]; detail: string; full: string } | null =
   null;
@@ -400,7 +367,7 @@ try {
   throwawayOwnerUrl();
 } catch (error) {
   console.error(`next dev journeys failed:\n${String(error)}`);
-  printResult("failed");
+  trial.finish("failed", String(error));
   process.exit(1);
 }
 const base = process.env.NETRICS_DEV_JOURNEYS_OUTPUT ?? tmpdir();
@@ -517,6 +484,8 @@ try {
 } catch (error) {
   failures.push(String(error));
 }
+if (trial.expired())
+  failures.unshift("the run stopped at its own deadline (scripts/trial.ts)");
 
 if (ran)
   console.log(
@@ -526,12 +495,6 @@ for (const line of rewrites) console.log(line);
 for (const line of diagnosis?.summary ?? []) console.log(line);
 
 if (failures.length > 0) {
-  if (process.env.GITHUB_ACTIONS)
-    console.log(
-      `::warning title=Dev-mode journeys failed (trial, #1260)::${
-        journeys.length ? `Failed: ${journeys.join("; ")}.` : failures[0]
-      }${ran ? ` Recompiles during the journeys: ${recompiles.length}.` : ""} Report: the dev-journeys-report artifact.`,
-    );
   if (diagnosis)
     writeFileSync(path.join(runDir, "diagnostics.txt"), diagnosis.full);
   console.error(
@@ -540,11 +503,16 @@ if (failures.length > 0) {
       (diagnosis ? `${diagnosis.detail}\n\n` : "") +
       `--- next dev output ---\n${devOutput}\n\nOutput kept in ${runDir}`,
   );
-  if (outcome.stage === "journeys" && !signalled) outcome.stage = "done";
-  printResult("failed");
+  if (outcome.stage === "journeys") outcome.stage = "done";
+  trial.finish(
+    "failed",
+    `${journeys.length ? `Failed: ${journeys.join("; ")}.` : failures[0]}${
+      ran ? ` Recompiles during the journeys: ${recompiles.length}.` : ""
+    } Report: the dev-journeys-report artifact.`,
+  );
   process.exit(1);
 }
 rmSync(runDir, { recursive: true, force: true });
 console.log(`next dev renders every area's journey (${seconds()}).`);
 outcome.stage = "done";
-printResult("clean");
+trial.finish("clean");
