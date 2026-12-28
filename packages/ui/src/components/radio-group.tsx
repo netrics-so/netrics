@@ -27,9 +27,11 @@ import { FIELD_LABEL, useFieldMessages } from "./field-message";
  *
  * An option `disabled` with `disabledReason` (README "Prop contracts"),
  * as Checkbox: the reason is its last line, after a lock glyph, and
- * describes the radio, which the arrow keys still reach (`aria-disabled`,
- * so its reason is heard) but which is never chosen, by a press, a click
- * or the focus. Only its circle dims and its label turns muted.
+ * describes the radio, which is `aria-disabled` and never chosen, by a
+ * press, a click on it or on its label. The arrow keys and Tab skip it,
+ * as every disabled option of a radiogroup; its reason is heard as its
+ * description and read in the reading order. Only its circle dims and
+ * its label turns muted.
  */
 
 export type RadioOption = {

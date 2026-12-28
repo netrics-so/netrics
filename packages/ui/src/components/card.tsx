@@ -458,8 +458,8 @@ export type CardOptionProps = {
  * One card of a CardOptionGroup: a radio named by its title, or by a
  * caller's `aria-label` when one is given. `disabled` with
  * `disabledReason`, as a RadioGroup option: the reason is the card's last
- * line (a lock glyph) and describes it; the arrow keys still reach it
- * (`aria-disabled`), nothing chooses it.
+ * line (a lock glyph) and describes it; it is `aria-disabled`, the arrow
+ * keys and Tab skip it, and nothing chooses it.
  */
 export function CardOption({
   value,

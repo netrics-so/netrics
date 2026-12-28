@@ -31,13 +31,16 @@ export function ReasonLine({
 }
 
 /**
- * Props for a Base UI radio that is disabled with a reason: it stays
- * enabled for the group's keyboard (the arrow keys reach it, so its
- * reason is heard), `aria-disabled`, and a press, a click or the focus
- * the arrow keys give it never chooses it.
+ * Props for a Base UI radio that is disabled with a reason: not natively
+ * disabled (so it is not faded as a whole and its reason stays legible)
+ * but `aria-disabled`, which Base UI's radiogroup treats as disabled for
+ * the keyboard: the arrow keys and Tab skip it, as every disabled option
+ * of a radiogroup. Its reason is its description and a line in the
+ * reading order. A press or a click on it never chooses it (the click's
+ * default, which Base UI turns into a choice, is prevented here; a click
+ * on its label reaches its hidden input, which the group refuses).
  */
 export const HELD_RADIO = {
   "aria-disabled": true,
   onClick: (event: { preventDefault(): void }) => event.preventDefault(),
-  onFocus: (event: { preventDefault(): void }) => event.preventDefault(),
 } as const;
