@@ -5,6 +5,7 @@ import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { Modal } from "@netrics/ui/components/modal";
 import { isComposing } from "@netrics/ui/lib/composing";
+import { FOCUSABLE } from "@netrics/ui/lib/focusable";
 import {
   useCallback,
   useEffect,
@@ -82,11 +83,35 @@ export function useConfirmation() {
   // Gone with a question open (another slide, another widget): it is
   // answered "no", so whoever waits for it goes on (#1022).
   useEffect(() => () => slot.cancel(), [slot]);
+  // The control last pressed: Safari and Firefox on macOS do not focus a
+  // pressed button, so a question asked by one has no opener to give the
+  // focus back to. Read when the question is asked, only while nothing
+  // holds the focus.
+  const pressed = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const press = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      pressed.current = target?.closest<HTMLElement>(FOCUSABLE) ?? null;
+    };
+    document.addEventListener("pointerdown", press, true);
+    return () => document.removeEventListener("pointerdown", press, true);
+  }, []);
   const ask = useCallback(
     (question: Question) =>
       new Promise<boolean>((resolve) => {
         const token = slot.open(resolve);
-        setShown({ question, token, open: true });
+        const active = document.activeElement;
+        const opener =
+          question.returnFocusTo === undefined &&
+          (!active || active === document.body) &&
+          pressed.current?.isConnected
+            ? { current: pressed.current }
+            : null;
+        setShown({
+          question: opener ? { ...question, returnFocusTo: opener } : question,
+          token,
+          open: true,
+        });
       }),
     [slot],
   );

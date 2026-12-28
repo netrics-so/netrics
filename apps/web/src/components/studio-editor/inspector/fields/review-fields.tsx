@@ -192,32 +192,31 @@ export function HideReview({
         .widgets[0] as ReviewWidget)
     : widget;
   const { data, loading } = useLatestReviewData(workspaceId, shown);
-  const [hiding, setHiding] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  // The review's source as the canvas reads it: an outcome belongs to it.
+  // The review's source as the canvas reads it: a Hide and its outcome
+  // belong to it.
   const source = `${shown.connectionId} ${shown.dimensions[RESOURCE_DIMENSION] ?? ""}`;
-  // The outcome of the last Hide: hidden, or the request's error; it
-  // stays until the next Hide, a change of the source (another connection
-  // or app shows another review) or another widget remounts the
-  // group. A change of the source drops it for good, so going back to
-  // the first source does not bring it back; an answer that arrives
-  // after the source changed is not shown.
+  // Each change of the source starts a new visit; a Hide belongs to the
+  // visit it was asked in. Its outcome (hidden, or the request's error)
+  // stays until the next Hide or the next change of the source, also
+  // when the widget comes back to the first source later; an answer that
+  // arrives after the visit ended is not shown, and the button is busy
+  // only during its own visit.
+  const [visit, setVisit] = useState({ source, number: 0 });
+  if (visit.source !== source) setVisit({ source, number: visit.number + 1 });
+  const currentVisit = useRef(visit.number);
+  useEffect(() => {
+    currentVisit.current = visit.number;
+  }, [visit.number]);
+  const [hidingIn, setHidingIn] = useState<number | null>(null);
+  const hiding = hidingIn === visit.number;
   const [last, setOutcome] = useState<
-    | ({ source: string } & (
+    | ({ visit: number } & (
         { kind: "hidden" } | { kind: "error"; text: string }
       ))
     | null
   >(null);
-  const [outcomeSource, setOutcomeSource] = useState(source);
-  if (outcomeSource !== source) {
-    setOutcomeSource(source);
-    setOutcome(null);
-  }
-  const current = useRef(source);
-  useEffect(() => {
-    current.current = source;
-  }, [source]);
-  const outcome = last?.source === source ? last : null;
+  const outcome = last?.visit === visit.number ? last : null;
   const reviewId = data?.review?.id ?? null;
   const waiting = data === null && loading;
   // The reload that brings the next review does not withdraw it.
@@ -235,21 +234,23 @@ export function HideReview({
       destructive: true,
     });
     if (!confirmed) return;
-    setHiding(true);
+    const asked = visit.number;
+    setHidingIn(asked);
     setOutcome(null);
     try {
       await hideReview(workspaceId, widget.connectionId, reviewId);
-      if (current.current === source) setOutcome({ kind: "hidden", source });
+      if (currentVisit.current === asked)
+        setOutcome({ kind: "hidden", visit: asked });
       reloadReviews();
     } catch (cause) {
-      if (current.current === source)
+      if (currentVisit.current === asked)
         setOutcome({
           kind: "error",
           text: apiErrorMessage(cause, locale),
-          source,
+          visit: asked,
         });
     } finally {
-      setHiding(false);
+      setHidingIn((running) => (running === asked ? null : running));
       // The question gives the focus back to the button, which is busy
       // (natively disabled) while the request runs: if it fell to the
       // page meanwhile, the button takes it back.
