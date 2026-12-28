@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 import { hydrated } from "./hydrated.ts";
 import { fill, type labels } from "./labels.ts";
+import { still } from "./layers.ts";
 
 /*
  * The Data & measures page (stage 2, Task 24) by role: its list tabs,
@@ -116,7 +117,9 @@ export const stepRows = (page: Page, t: Labels) =>
 /** Opens a new step of `kind` (its name, such as t.filter). */
 export async function addStep(page: Page, t: Labels, kind: string) {
   await page.getByRole("button", { name: t.addStep }).click();
-  await page.getByRole("menuitem", { name: kind, exact: true }).click();
+  const menu = page.getByRole("menu", { name: t.addStep });
+  await still(menu);
+  await menu.getByRole("menuitem", { name: kind, exact: true }).click();
 }
 
 /** Runs `item` (such as t.moveStepUp) from the menu of the step `name`. */

@@ -236,3 +236,43 @@ test("the preview follows a step as it is edited, with row count and paging", as
   ).toHaveAttribute("aria-checked", "false");
   await again.close();
 });
+
+// The step form sometimes never opened in CI (#1324, and
+// step-error-journey's first step on #1497): the Add a step menu was
+// left open, "Change column type" highlighted. The menu grows and moves
+// as it opens, its upper items by more than half their height; the
+// item was clicked before that motion and the motion ran between the
+// press and the release, so the click reached no item. Forced here: the
+// motion waits a second, then jumps to its end at the press.
+test("a step chosen from Add a step opens its form when the menu moves between the press and the release", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await seedReferenceTable(page, workspaceId, manySales);
+  await page.goto(`/workspaces/${workspaceId}/data`);
+  await prepareTable(page, t, manySales.name);
+  await expect(page.getByRole("table").getByRole("row")).toHaveCount(101);
+  await page.addStyleTag({
+    content:
+      '[data-slot="dropdown-menu-content"] { transition-delay: 1s !important; }',
+  });
+  await page.evaluate(() =>
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        const menu =
+          event.target instanceof Element
+            ? event.target.closest('[data-slot="dropdown-menu-content"]')
+            : null;
+        if (menu instanceof HTMLElement) menu.style.transition = "none";
+      },
+      true,
+    ),
+  );
+  await addStep(page, t, t.cast);
+  await expect(
+    page.getByRole("combobox", { name: t.field, exact: true }),
+  ).toBeVisible();
+});

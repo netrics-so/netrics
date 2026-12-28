@@ -44,3 +44,19 @@ export async function opened(layer: Locator) {
   await expect(layer).toBeVisible();
   await expect(layer).not.toHaveAttribute("data-starting-style");
 }
+
+/**
+ * Opened and still: its opening motion over. A menu grows from its
+ * trigger's corner and moves a few pixels as it opens (DropdownMenu),
+ * items far from that corner by more than half their height. Playwright
+ * finds an item still before that motion starts; when the motion runs
+ * between the press and the release of its click, the two land on
+ * different items and the click reaches neither (#1324). Wait for this
+ * before clicking inside a layer that has just opened.
+ */
+export async function still(layer: Locator) {
+  await opened(layer);
+  await expect
+    .poll(() => layer.evaluate((element) => element.getAnimations().length))
+    .toBe(0);
+}
