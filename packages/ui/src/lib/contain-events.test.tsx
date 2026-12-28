@@ -29,12 +29,7 @@ describe("a layer's keys", () => {
         <html lang="en">
           <body>
             <main>The page</main>
-            <Modal
-              open
-              onOpenChange={() => {}}
-              title="Rename"
-              closeLabel="Close"
-            >
+            <Modal open onOpenChange={() => {}} title="Rename" footer={null}>
               <input aria-label="Name" />
             </Modal>
           </body>

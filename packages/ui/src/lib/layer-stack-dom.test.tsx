@@ -41,7 +41,7 @@ describe("layers opened in one render (defaultOpen)", () => {
         open
         onOpenChange={onOpenChange("modal")}
         title="Share"
-        closeLabel="Close"
+        footer={null}
       >
         <Popover defaultOpen onOpenChange={onOpenChange("popover")}>
           <PopoverTrigger>Details</PopoverTrigger>
