@@ -397,6 +397,42 @@ test("an overflow link item navigates", async ({ page }, testInfo) => {
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
+// The case above failed once in CI (run 50919464717, before the wait
+// for the focus was added): Home was pressed before Base UI had moved
+// the focus into the menu, which it does a frame after the menu opens,
+// so the key went to the page. Forced here: every animation frame comes
+// late, so the focus arrives well after the menu shows.
+test("an overflow link item is reached by Home also when the menu takes the focus late", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const container = await openDemo(page, locale, "&header=detail");
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) =>
+      frame((time) => setTimeout(() => callback(time), 200));
+  });
+  await container
+    .locator('[data-slot="page-header"]')
+    .getByRole("button", { name: t.moreActions })
+    .click();
+  const link = page
+    .getByRole("menu")
+    .getByRole("menuitem", { name: t.openGallery });
+  await expect(link).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.activeElement?.closest('[role="menu"]') !== null,
+      ),
+    )
+    .toBe(true);
+  await page.keyboard.press("Home");
+  await expect(link).toBeFocused();
+});
+
 test("a 200-character title wraps in the header and is cut in the bar at 320 px", async ({
   page,
 }, testInfo) => {
