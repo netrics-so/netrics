@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useReducer } from "react";
+import { act, useReducer } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { Dashboard, DashboardWidget } from "@netrics/contracts";
@@ -12,6 +12,7 @@ import {
   initialStudioState,
   insertionIndex,
   reorderTarget,
+  type StudioAction,
   type StudioSlide,
   type StudioState,
 } from "@/lib/studio-document";
@@ -30,10 +31,9 @@ import {
   waitFor,
 } from "./test-dom";
 
-// The slides rail (web UI redesign, stage 5, Task 10; spec "The slides
-// rail"): its head, the rows on the Studio's reducer, the keys (Alt+Arrow
-// moves, Delete deletes with a notice and Undo, no question), and the
-// rail's logic (Task 3's cases).
+// The slides rail (spec "The slides rail"): its head, the rows on the
+// Studio's reducer, the keys (Alt+Arrow moves, Delete deletes with a
+// notice and Undo, no question), and the rail's logic.
 
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -104,8 +104,9 @@ const notify = (notice: Notice) => {
   return { update: () => {}, dismiss: () => {} };
 };
 
-/** The latest state the rail's editor holds. */
+/** The latest state the rail's editor holds, and its dispatch. */
 let latest: StudioState | null = null;
+let send: ((action: StudioAction) => void) | null = null;
 
 /** The rail on the Studio's reducer, deleting as RailRegion does. */
 function Editor({
@@ -121,6 +122,7 @@ function Editor({
     initialStudioState(dashboard(initial), "en"),
   );
   latest = state;
+  send = dispatch;
   const removed = useRemovalNoticeFor(state, dispatch, notify);
   return (
     <SlideRail
@@ -275,6 +277,29 @@ describe("the slides rail", () => {
     expect(rows()[1]).toBe("2 of 3: B, 20 seconds");
   });
 
+  it("a deletion the reducer refused (a save running) leaves no focus behind for a later change", async () => {
+    await mount({
+      slides: [slide(2, { name: "A" }), slide(3, { name: "B" }), slide(4)],
+    });
+    await act(async () => send!({ type: "freeze", frozen: true }));
+    const second = buttonNamed("2 of 3: B, 20 seconds")!;
+    second.focus();
+    await press("Delete", {}, second);
+    expect(rows()).toHaveLength(3);
+    await act(async () => send!({ type: "freeze", frozen: false }));
+    // The person works elsewhere; a slide goes another way (Undo of its
+    // addition, say).
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    await act(async () =>
+      send!({ type: "deleteSlide", slideId: latest!.draft.slides[2]!.id }),
+    );
+    await settle(20);
+    expect(rows()).toHaveLength(2);
+    expect(document.activeElement).toBe(field);
+  });
+
   it("Backspace on the last row deletes it and the focus goes to the row now last", async () => {
     await mount({ slides: [slide(2, { name: "A" }), slide(3, { name: "B" })] });
     const last = buttonNamed("2 of 2: B, 20 seconds")!;
@@ -294,7 +319,7 @@ describe("the slides rail", () => {
   });
 });
 
-describe("the rail's logic (web UI redesign, stage 5, Task 3)", () => {
+describe("the rail's logic", () => {
   it("drops a slide in the gap under the pointer, counted before it is taken out", () => {
     const midpoints = [20, 60, 100];
     expect(insertionIndex(midpoints, 10)).toBe(0);

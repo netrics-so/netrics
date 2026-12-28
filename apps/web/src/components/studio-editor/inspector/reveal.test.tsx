@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardWidget } from "@netrics/contracts";
 
+import { autoAsCustom, toSlideLayout } from "@/lib/studio-layouts";
 import { studioEn } from "@/messages/studio/en";
 
 import { slideTargetId, widgetTargetId } from "../shared/studio-targets";
@@ -119,6 +120,48 @@ describe("a problem's link shows its target", () => {
     expect(region("stage-frame-rail").dataset.collapsed).toBe("true");
     await save();
     await click(link("Slide 1: the duration"));
+    await settle(50);
+    expect(region("stage-frame-rail").dataset.collapsed).toBeUndefined();
+    expect(document.activeElement).toBe(
+      document.getElementById(slideTargetId(ID(2))),
+    );
+  });
+
+  it("Make primary's blocker with the rail collapsed: the rail shows, the slide's row focused", async () => {
+    const widgets = [textWidget(11), textWidget(12, { x: 6 })];
+    // A custom 9:16 layout, so its canvas can be edited.
+    ({ unmount } = await mountStudio(
+      testDashboard([
+        {
+          id: ID(2),
+          widgets,
+          layouts: [
+            toSlideLayout("9x16", autoAsCustom({ widgets }, "16x9", "9x16")),
+          ],
+        },
+        { id: ID(3) },
+      ]),
+    ));
+    const portrait = allByRole("tab").find((entry) =>
+      entry.textContent?.includes("9:16"),
+    )!;
+    await click(portrait);
+    // Hidden in 9:16: the slide keeps 9:16 from being the primary format.
+    const widget = document.getElementById(widgetTargetId(ID(11)))!;
+    widget.focus();
+    await act(async () => {
+      widget.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Backspace",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    await settle(20);
+    await click(byRole("button", t.bar.hideSlides, bar()));
+    expect(region("stage-frame-rail").dataset.collapsed).toBe("true");
+    await click(link("Slide 1 hides widgets"));
     await settle(50);
     expect(region("stage-frame-rail").dataset.collapsed).toBeUndefined();
     expect(document.activeElement).toBe(

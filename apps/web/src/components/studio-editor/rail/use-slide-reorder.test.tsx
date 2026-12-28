@@ -8,7 +8,7 @@ import type { StudioAction, StudioSlide } from "@/lib/studio-document";
 import { renderHook } from "../test-hook";
 import { useSlideReorder } from "./use-slide-reorder";
 
-// The rail's reorder (web UI redesign, stage 5, Task 3): Alt+Arrow keys and
+// The rail's reorder: Alt+Arrow keys and
 // the drag handle move a slide to the gap it is dropped in, and the moved
 // slide keeps focus; Delete asks before deleting.
 
@@ -114,6 +114,34 @@ describe("useSlideReorder", () => {
       input([{ ...slides[0]!, name: "A" }, ...slides.slice(1)]),
     );
     expect(document.activeElement).toBe(field);
+  });
+
+  it("a refused move leaves no focus behind also when the next change shifts that slide (a slide added before it)", async () => {
+    const view = await mount();
+    await view.run(() => view.current().onItemKeyDown(key("ArrowUp", true), 0));
+    await view.rerender(input(slides));
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    // Add slide puts a new one first: slide 1 is now second, which a move
+    // down would have made it too.
+    const added = slide(9);
+    const button = document.createElement("button");
+    document.body.append(button);
+    view.current().buttons.current.set(added.id, button);
+    await view.rerender(input([added, ...slides]));
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("a move the reducer took after a refused one still keeps the moved slide focused", async () => {
+    const view = await mount();
+    await view.run(() => view.current().onItemKeyDown(key("ArrowUp", true), 0));
+    await view.rerender(input(slides));
+    await view.run(() =>
+      view.current().onItemKeyDown(key("ArrowDown", true), 0),
+    );
+    await view.rerender(input([slides[1]!, slides[0]!, slides[2]!]));
+    expect(document.activeElement).toBe(buttonOf(view, 1));
   });
 
   it("Arrows, Home and End move the focus only", async () => {

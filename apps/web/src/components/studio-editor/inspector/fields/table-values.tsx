@@ -1,5 +1,6 @@
 "use client";
 
+import { focusables } from "@netrics/ui/lib/focusable";
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { Select } from "@netrics/ui/components/select";
@@ -28,7 +29,7 @@ import {
 
 /*
  * A table-bound measure widget's values and own period (spec "Per type",
- * the measure rows; #947, ADR 0032; web UI redesign, stage 5, Task 15).
+ * the measure rows; #947, ADR 0032).
  */
 
 /** The rows (a count of them) as a Select value (never ""). */
@@ -182,56 +183,66 @@ export function TableValuesField({
   const t = useT("data.dashboard");
   // After a Remove its button goes (and with one value left, every Remove
   // does): the focus to the Remove now in its place, else the one before,
-  // else Add value (final review B-I4), as the filter rows do it.
+  // else Add value, as the filter rows do it.
   const removeButtons = useRef(new Map<number, HTMLButtonElement>());
   const addButton = useRef<HTMLButtonElement>(null);
-  const focusAfter = useRef<number | null>(null);
+  const group = useRef<HTMLDivElement>(null);
+  // The removal asked for, kept for the next change of the count only,
+  // and acted on only if that change is the removal: one the reducer
+  // refused (a save running) changes nothing, and a later Add must not
+  // take the focus.
+  const focusAfter = useRef<{ index: number; count: number } | null>(null);
   const count = values.length;
   useEffect(() => {
-    const at = focusAfter.current;
-    if (at === null) return;
+    const pending = focusAfter.current;
+    if (pending === null) return;
     focusAfter.current = null;
+    if (count !== pending.count) return;
+    // One value left has no Remove: Add value, or outside the table view
+    // (no Add) the value's own first field, not the page.
     const target =
       count > 1
-        ? removeButtons.current.get(Math.min(at, count - 1))
-        : addButton.current;
+        ? removeButtons.current.get(Math.min(pending.index, count - 1))
+        : (addButton.current ?? focusables(group.current)[0]);
     target?.focus();
   }, [count]);
   return (
-    <FieldGroup label={t("table.values")} description={t("table.valuesHelp")}>
-      {values.map((value, index) => (
-        <TableValue
-          key={index}
-          index={index}
-          value={value}
-          table={table}
-          removable={values.length > 1}
-          onChange={(next) => onValue(index, next)}
-          onRemove={() => {
-            focusAfter.current = index;
-            onRemove(index);
-          }}
-          removeRef={(element) => {
-            if (element) removeButtons.current.set(index, element);
-            else removeButtons.current.delete(index);
-          }}
-        />
-      ))}
-      {view === "table" ? (
-        <div>
-          <Button
-            ref={addButton}
-            size="small"
-            variant="secondary"
-            icon="plus"
-            disabled={!table || values.length >= TABLE_MEASURE_VALUES_MAX}
-            onClick={onAdd}
-          >
-            {t("table.addValue")}
-          </Button>
-        </div>
-      ) : null}
-    </FieldGroup>
+    <div ref={group} className="contents">
+      <FieldGroup label={t("table.values")} description={t("table.valuesHelp")}>
+        {values.map((value, index) => (
+          <TableValue
+            key={index}
+            index={index}
+            value={value}
+            table={table}
+            removable={values.length > 1}
+            onChange={(next) => onValue(index, next)}
+            onRemove={() => {
+              focusAfter.current = { index, count: values.length - 1 };
+              onRemove(index);
+            }}
+            removeRef={(element) => {
+              if (element) removeButtons.current.set(index, element);
+              else removeButtons.current.delete(index);
+            }}
+          />
+        ))}
+        {view === "table" ? (
+          <div>
+            <Button
+              ref={addButton}
+              size="small"
+              variant="secondary"
+              icon="plus"
+              disabled={!table || values.length >= TABLE_MEASURE_VALUES_MAX}
+              onClick={onAdd}
+            >
+              {t("table.addValue")}
+            </Button>
+          </div>
+        ) : null}
+      </FieldGroup>
+    </div>
   );
 }
 

@@ -24,8 +24,7 @@ import {
 } from "./measure-fixtures";
 import { TableValuesField } from "./table-values";
 
-// Moved from table-measure-fields.test.tsx (web UI redesign, stage 5,
-// Task 15): a table's values, grouping and own period, read by role.
+// A table's values, grouping and own period, read by role.
 
 let mounted: { unmount(): Promise<void> } | null = null;
 afterEach(async () => {
@@ -111,7 +110,7 @@ describe("a table's values (#947)", () => {
     expect(queryByRole("button", "Remove value 1")).toBeNull();
   });
 
-  it("after Remove value the focus goes to the Remove in its place, else Add value (final review B-I4)", async () => {
+  it("after Remove value the focus goes to the Remove in its place, else Add value", async () => {
     function Values() {
       const [values, setValues] = useState<TableMeasureValue[]>([
         { op: "sum", fieldId: "amount" },
@@ -139,6 +138,94 @@ describe("a table's values (#947)", () => {
     await click(byRole("button", "Remove value 1"));
     expect(queryByRole("button", "Remove value 1")).toBeNull();
     expect(document.activeElement).toBe(byRole("button", "Add value"));
+  });
+
+  /**
+   * The table-bound measure's Data tab with its draft held here: each
+   * `updateWidget` is applied, except while `refusing` (the reducer
+   * refuses edits while a save runs).
+   */
+  function Editor({
+    start,
+    refusing,
+  }: {
+    start: ReturnType<typeof widget>;
+    refusing: { current: boolean };
+  }) {
+    const [shown, setShown] = useState(start);
+    return tableFieldsUi(shown, {
+      dispatch: (action) => {
+        if (refusing.current || action.type !== "updateWidget") return;
+        setShown(
+          (before) =>
+            ({ ...before, ...action.patch }) as ReturnType<typeof widget>,
+        );
+      },
+    });
+  }
+
+  it("in the editor: after Remove value the focus goes to the Remove in its place, else Add value", async () => {
+    mounted = await mountI18n(
+      <Editor
+        start={widget(
+          {
+            values: [
+              { op: "sum", fieldId: "amount" },
+              { op: "count" },
+              { op: "max", fieldId: "amount" },
+            ],
+          },
+          "table",
+        )}
+        refusing={{ current: false }}
+      />,
+    );
+    await click(byRole("button", "Remove value 3"));
+    expect(document.activeElement).toBe(byRole("button", "Remove value 2"));
+    await click(byRole("button", "Remove value 1"));
+    expect(queryByRole("button", "Remove value 1")).toBeNull();
+    expect(document.activeElement).toBe(byRole("button", "Add value"));
+  });
+
+  it("a refused Remove value leaves no focus behind for a later Add", async () => {
+    const refusing = { current: true };
+    mounted = await mountI18n(
+      <Editor
+        start={widget(
+          { values: [{ op: "sum", fieldId: "amount" }, { op: "count" }] },
+          "table",
+        )}
+        refusing={refusing}
+      />,
+    );
+    await click(byRole("button", "Remove value 2"));
+    // Refused: both values stay. The person goes on with Add value.
+    expect(queryByRole("button", "Remove value 2")).not.toBeNull();
+    refusing.current = false;
+    const add = byRole("button", "Add value");
+    add.focus();
+    await click(add);
+    expect(queryByRole("button", "Remove value 3")).not.toBeNull();
+    expect(document.activeElement).toBe(add);
+  });
+
+  it("outside the table view the last Remove value leaves the focus on the value left, not the page", async () => {
+    mounted = await mountI18n(
+      <Editor
+        start={widget(
+          { values: [{ op: "sum", fieldId: "amount" }, { op: "count" }] },
+          "line",
+        )}
+        refusing={{ current: false }}
+      />,
+    );
+    expect(queryByRole("button", "Add value")).toBeNull();
+    await click(byRole("button", "Remove value 2"));
+    expect(queryByRole("button", "Remove value 1")).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(byRole("group", "Value 1").contains(document.activeElement)).toBe(
+      true,
+    );
   });
 
   it("groups by fields with a time grain on dates", async () => {
@@ -185,7 +272,7 @@ describe("a table's values (#947)", () => {
   });
 });
 
-describe("review of #1014", () => {
+describe("a pinned version's fields (#1014)", () => {
   it("offers a pinned version's own fields, not the latest output's", async () => {
     mounted = await mountI18n(
       tableFieldsUi(
