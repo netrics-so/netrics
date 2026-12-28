@@ -146,6 +146,12 @@ test("a failing step is named, marked and fixable", async ({
     const keepWhen = page.getByRole("combobox", { name: t.builder.keepWhen });
     // A typed 0 reads as 0, not DECIMAL("0") (#630).
     await expect(keepWhen).toHaveValue("GT([Revenue], 0)");
+    // The complete condition previews by itself (the preview follows a
+    // step as it is edited): the sample drops the row with no revenue.
+    // Rewritten before that answer, the formula's failure kept the
+    // earlier sample; after it, this one: either could happen (#1497).
+    // Waited for, the last sample that worked is always this one.
+    await expect(preview.getByRole("row")).toHaveCount(rows - 1);
     await keepWhen.fill(formula);
     await applyStep.click();
   };
@@ -162,7 +168,8 @@ test("a failing step is named, marked and fixable", async ({
   await expect(
     page.getByRole("alert").filter({ hasText: t.errors.numeric }),
   ).toHaveCount(1);
-  await expect(preview.getByRole("row")).toHaveCount(rows);
+  // The last sample that worked: the complete condition's.
+  await expect(preview.getByRole("row")).toHaveCount(rows - 1);
   await cancel.click();
   await expect(steps).toHaveCount(3);
   await expect(addStep).toBeEnabled();
