@@ -81,7 +81,7 @@ function settingsHtml(locale: Locale) {
     <>
       <SettingsForm
         workspace={workspace}
-        roleName={locale === "de" ? "Inhaber" : "Owner"}
+        role="owner"
         automaticLanguage="English"
         conversion={{
           enabled: true,
@@ -93,7 +93,7 @@ function settingsHtml(locale: Locale) {
       />
       <SettingsView
         workspace={workspace}
-        roleName={locale === "de" ? "Betrachter" : "Viewer"}
+        role="viewer"
         automaticLanguage="English"
         ratesEnabled
       />

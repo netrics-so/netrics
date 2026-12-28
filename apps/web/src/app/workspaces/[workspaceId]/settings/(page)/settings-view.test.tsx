@@ -36,7 +36,7 @@ describe("SettingsView", () => {
     ({ unmount } = await mountI18n(
       <SettingsView
         workspace={workspace}
-        roleName="Viewer"
+        role="viewer"
         automaticLanguage="English"
         ratesEnabled
       />,
@@ -73,7 +73,7 @@ describe("SettingsView", () => {
     ({ unmount } = await mountI18n(
       <SettingsView
         workspace={{ ...workspace, screenLocale: "de", displayCurrency: null }}
-        roleName="Bearbeiter"
+        role="editor"
         automaticLanguage="English"
         ratesEnabled
       />,
@@ -91,7 +91,7 @@ describe("SettingsView", () => {
     ({ unmount } = await mountI18n(
       <SettingsView
         workspace={workspace}
-        roleName="Viewer"
+        role="viewer"
         automaticLanguage="English"
         ratesEnabled={false}
       />,
@@ -108,7 +108,7 @@ describe("SettingsView", () => {
     ({ unmount } = await mountI18n(
       <SettingsView
         workspace={workspace}
-        roleName="Viewer"
+        role="viewer"
         automaticLanguage="English"
         ratesEnabled={null}
       />,

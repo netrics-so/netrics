@@ -7,7 +7,12 @@ import type {
   CurrencyConversionOptionsResponse,
   Workspace,
 } from "@netrics/contracts";
-import { LOCALE_NAMES, SUPPORTED_LOCALES, isLocale } from "@netrics/domain";
+import {
+  LOCALE_NAMES,
+  SUPPORTED_LOCALES,
+  isLocale,
+  type WorkspaceRole,
+} from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
 import { Card } from "@netrics/ui/components/card";
 import { Combobox } from "@netrics/ui/components/combobox";
@@ -21,6 +26,7 @@ import { FormFailure, useUnchangedReason } from "@/components/form-flyout";
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { ApiError, apiErrorMessage, updateWorkspace } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useHeaderLine } from "@/components/page/header-line";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { refusedAction } from "@/lib/refused-action";
@@ -63,14 +69,14 @@ type FieldErrors = Partial<Record<keyof SettingsDraft, string>>;
  */
 export function SettingsForm({
   workspace,
-  roleName,
+  role,
   automaticLanguage,
   conversion,
   deletion,
 }: {
   workspace: Workspace;
-  /** The reader's role, in their language ("Admin"). */
-  roleName: string;
+  /** The reader's role (the header line names it). */
+  role: WorkspaceRole;
   /** The installation's default language's name: what "Automatic" means. */
   automaticLanguage: string;
   conversion: CurrencyConversionOptionsResponse;
@@ -87,6 +93,8 @@ export function SettingsForm({
 
   const [stored, setStored] = useState(() => settingsDraft(workspace));
   const [draft, setDraft] = useState(stored);
+  // The stored name: a name being typed is not the header's yet.
+  const headerLine = useHeaderLine(stored.name, role);
   // The server's values after a refresh (a save here, someone else's
   // rename read again after a refusal): the new baseline. Each field the
   // person left as it was takes the new value; one they changed keeps
@@ -225,10 +233,7 @@ export function SettingsForm({
       {leaveDialog}
       <PageHeader
         title={t("title")}
-        description={t("description", {
-          workspace: stored.name,
-          role: roleName,
-        })}
+        description={headerLine}
         primaryAction={
           <Button
             icon="check"

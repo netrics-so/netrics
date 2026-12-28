@@ -3,7 +3,7 @@ import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Project } from "@netrics/contracts";
-import type { Locale } from "@netrics/domain";
+import type { Locale, WorkspaceRole } from "@netrics/domain";
 
 import { ShellProjectSwitch } from "@/components/shell/use-project-switch";
 import { ApiError } from "@/lib/api";
@@ -80,6 +80,7 @@ async function mount(
   options: {
     projects?: Project[];
     can?: ProjectPermissions;
+    role?: WorkspaceRole;
     active?: string | null;
     dashboards?: { projectId: string | null }[] | null;
     connections?: { projectId: string | null }[] | null;
@@ -111,6 +112,7 @@ async function mount(
           : options.connections
       }
       activeProjectId={options.active ?? null}
+      role={options.role ?? (options.can === VIEWER ? "viewer" : "owner")}
       can={options.can ?? OWNER}
     />,
     options.locale ?? "en",
@@ -170,6 +172,19 @@ describe("ProjectsList", () => {
       "Mobile apps",
       "Website",
     ]);
+  });
+
+  it("the header line is the Admin pages' one: the counts, then the reader's role", async () => {
+    await mount({ can: VIEWER });
+    expect(document.body.textContent).toContain(
+      "2 active, 1 archived. Your role: Viewer.",
+    );
+    await unmount?.();
+    unmount = null;
+    await mount({ locale: "de" });
+    expect(document.body.textContent).toContain(
+      "2 aktiv, 1 archiviert. Deine Rolle: Inhaber.",
+    );
   });
 
   it("the Archived tile only with an archived project", async () => {
@@ -402,6 +417,7 @@ describe("ProjectsList", () => {
           dashboards={[]}
           connections={[]}
           activeProjectId={null}
+          role="owner"
           can={OWNER}
         />
       </ShellProjectSwitch>,

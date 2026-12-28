@@ -220,10 +220,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
     team: {
       title: "Team",
       metaTitle: "Team · netrics",
-      description:
-        "{members, plural, one {# Mitglied} other {# Mitglieder}}, {invitations, plural, =0 {keine offene Einladung} one {# offene Einladung} other {# offene Einladungen}}. Deine Rolle: {role}.",
-      descriptionNoInvitations:
-        "{members, plural, one {# Mitglied} other {# Mitglieder}}. Deine Rolle: {role}.",
+      headerCount:
+        "{members, plural, one {# Mitglied} other {# Mitglieder}}, {invitations, plural, =0 {keine offene Einladung} one {# offene Einladung} other {# offene Einladungen}}",
       roleNames: {
         owner: "Inhaber",
         admin: "Admin",

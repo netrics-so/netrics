@@ -24,6 +24,7 @@ import {
   RELATIVE_TIME_LEAST_WIDTH,
   RelativeTime,
 } from "@/components/page/relative-time";
+import { useHeaderLine } from "@/components/page/header-line";
 import { ShallowLink } from "@/components/page/shallow-link";
 import {
   useCloseWhenGone,
@@ -130,10 +131,12 @@ function useDescription(
   role: WorkspaceRole,
 ): string {
   const t = useT("workspace.team");
-  const roleName = t(`roleNames.${role}`);
-  return invitations === null
-    ? t("descriptionNoInvitations", { members, role: roleName })
-    : t("description", { members, invitations, role: roleName });
+  return useHeaderLine(
+    invitations === null
+      ? t("count", { count: members })
+      : t("headerCount", { members, invitations }),
+    role,
+  );
 }
 
 /** "Invite member": the invite flyout's link, or disabled with why. */

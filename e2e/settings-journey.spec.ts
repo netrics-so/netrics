@@ -104,8 +104,8 @@ test("two changed fields are saved by one PATCH and the shell shows the new name
   await expect(workspaceSwitcher(page)).toContainText("Renamed " + locale);
   await expect(
     page.getByText(
-      fill(t.description, {
-        workspace: "Renamed " + locale,
+      fill(common(locale).headerLine, {
+        subject: "Renamed " + locale,
         role: roleNames(locale).owner,
       }),
     ),
@@ -207,8 +207,8 @@ for (const role of ["editor", "viewer"] as const)
     // The values as text: the name, the stored zone, the defaults.
     await expect(
       content.getByText(
-        fill(t.description, {
-          workspace: "Journey " + locale,
+        fill(common(locale).headerLine, {
+          subject: "Journey " + locale,
           role: roleNames(locale)[role],
         }),
       ),

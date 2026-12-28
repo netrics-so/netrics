@@ -65,6 +65,7 @@ export default async function ProjectsPage({ params }: ProjectsPageProps) {
         dashboards={dashboards}
         connections={connections}
         activeProjectId={membership.activeProjectId}
+        role={role}
         can={{
           create: can(role, "projects:create"),
           rename: can(role, "projects:rename"),

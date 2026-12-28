@@ -88,7 +88,7 @@ async function mount(
   ({ unmount } = await mountI18n(
     <Harness
       workspace={workspace}
-      roleName="Owner"
+      role="owner"
       automaticLanguage="English"
       conversion={options.conversion ?? RATES}
       deletion={
@@ -551,6 +551,6 @@ describe("in German", () => {
     expect(byLabel(de.currency.label)).toBeTruthy();
     expect(allByRole("button", de.save).length).toBeGreaterThan(0);
     expect(dangerCard()).toBeTruthy();
-    expect(hasText("Acme. Deine Rolle: Owner.")).toBe(true);
+    expect(hasText("Acme. Deine Rolle: Inhaber.")).toBe(true);
   });
 });
