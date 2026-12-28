@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { cleanup, mount, settle } from "../test/dom";
 
+import { Field } from "./field";
 import { Input } from "./input";
 
 afterEach(cleanup);
@@ -137,5 +138,39 @@ describe("Input", () => {
       expect(html).not.toContain("font-mono");
       expect(html).not.toContain("data-variant");
     });
+  });
+});
+
+describe("Input with a suffix", () => {
+  it("shows the unit after the value, inside the field, and says it with the value", async () => {
+    await mount(
+      <Field label="Target" description="Per month.">
+        <Input defaultValue="1000" suffix="EUR" inputMode="decimal" />
+      </Field>,
+    );
+    const input = document.querySelector("input")!;
+    const box = input.closest('[data-slot="input-box"]')!;
+    const unit = box.querySelector('[data-slot="input-suffix"]')!;
+    expect(unit.textContent).toBe("EUR");
+    // After the value in the box, not a second control.
+    expect(
+      input.compareDocumentPosition(unit) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(unit.querySelector("input, button")).toBeNull();
+    // Field's wiring reaches the input; the unit describes it after
+    // Field's own lines ("1000, EUR").
+    const label = document.querySelector("label")!;
+    expect(label.htmlFor).toBe(input.id);
+    const described = input.getAttribute("aria-describedby")!.split(" ");
+    expect(
+      described.map((id) => document.getElementById(id)?.textContent),
+    ).toEqual(["Per month.", "EUR"]);
+    expect(input.inputMode).toBe("decimal");
+  });
+
+  it("without a suffix it is the plain input, no box around it", () => {
+    const html = renderToStaticMarkup(<Input defaultValue="1000" />);
+    expect(html).toMatch(/^<input/);
+    expect(html).not.toContain("input-box");
   });
 });

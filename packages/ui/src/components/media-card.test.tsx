@@ -433,4 +433,21 @@ describe("MediaCard", () => {
     expect(card().getAttribute("data-selected")).toBeNull();
     expect(card().className.split(/\s+/)).not.toContain("ring-accent");
   });
+
+  it("a title drawn on a button starts where its size line does, not centred", async () => {
+    await mount(
+      <MediaCard
+        media={MEDIA}
+        title="A picture with a name long enough for two lines.png"
+        description="512 × 512"
+        render={<button type="button" aria-pressed={false} />}
+      />,
+    );
+    const button = card().querySelector<HTMLElement>(
+      '[data-slot="media-card-link"]',
+    )!;
+    // A button centres its text by default (text-align: center): the
+    // stretched title takes the start, as a link's does.
+    expect(button.className.split(/\s+/)).toContain("text-start");
+  });
 });

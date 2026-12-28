@@ -215,10 +215,13 @@ export function SplitPane(props: SplitPaneProps) {
       className="h-full min-h-0 gap-3 narrow:gap-0"
     >
       <TabsList aria-label={text.label} className="shrink-0 narrow:hidden">
+        {/* Stacked below 1020 px, a tablet's width: the tabs are a
+            finger's 44 px there too, not only below 720 px. */}
         <TabsTrigger
           value="start"
           id={tabId("start")}
           aria-controls={paneId("start")}
+          className="min-h-11"
         >
           {text.startLabel}
         </TabsTrigger>
@@ -226,6 +229,7 @@ export function SplitPane(props: SplitPaneProps) {
           value="end"
           id={tabId("end")}
           aria-controls={paneId("end")}
+          className="min-h-11"
         >
           {text.endLabel}
         </TabsTrigger>

@@ -338,11 +338,18 @@ export function privateKeyHint(
     return t("publicKey");
   }
   // PKCS#8 (.p8), or SEC1 as openssl ecparam writes it (ADR 0020 §3).
-  if (
-    !text.includes("-----BEGIN PRIVATE KEY-----") &&
-    !text.includes("-----BEGIN EC PRIVATE KEY-----")
-  ) {
+  const kind = text.includes("-----BEGIN PRIVATE KEY-----")
+    ? "PRIVATE KEY"
+    : text.includes("-----BEGIN EC PRIVATE KEY-----")
+      ? "EC PRIVATE KEY"
+      : null;
+  if (kind === null) {
     return t("notPem");
+  }
+  // A key that lost its last lines (a paste cut short) would pass until
+  // the server refuses it: its END line says it is whole.
+  if (!text.includes(`-----END ${kind}-----`)) {
+    return t("noEnd", { end: `-----END ${kind}-----` });
   }
   return null;
 }

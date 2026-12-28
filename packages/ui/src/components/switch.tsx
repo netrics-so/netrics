@@ -1,10 +1,11 @@
 "use client";
 
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
+import { ReasonLine } from "#lib/reason-line";
 
 /*
  * Registry item (shadcn base-nova "switch", Base UI), rebuilt as the
@@ -26,6 +27,14 @@ import type { NativeAttributes } from "#lib/native";
  *
  * In a form, a hidden checkbox input named `name` submits "on" while on
  * and nothing while off (native checkbox behaviour).
+ *
+ * `disabled` with `disabledReason` (README "Prop contracts"), as on
+ * Checkbox: the reason is the row's last line, after a lock glyph, and
+ * describes the switch, which stays in the tab order with `aria-disabled`
+ * and keeps its state (a click, Space or a tap on its text changes
+ * nothing; nothing is submitted for it). Only the switch dims and the
+ * label turns muted, so the text stays at 4.5:1. A reason without
+ * `disabled` is ignored.
  */
 
 /** Controlled (checked + handler) or uncontrolled (defaultChecked). */
@@ -46,6 +55,8 @@ export type SwitchProps = CheckedProps & {
   label: string;
   description?: string;
   disabled?: boolean;
+  /** Why it cannot be changed, shown under it; only with `disabled`. */
+  disabledReason?: string;
   readOnly?: boolean;
   /** For form submission. */
   name?: string;
@@ -60,6 +71,7 @@ export function Switch({
   label,
   description,
   disabled,
+  disabledReason,
   readOnly,
   name,
   id,
@@ -72,12 +84,20 @@ export function Switch({
   const base = useId();
   const labelId = `${base}label`;
   const descriptionId = description ? `${base}description` : undefined;
+  const reason = disabled && disabledReason ? disabledReason : undefined;
+  const reasonId = reason ? `${base}reason` : undefined;
+  // With a reason the switch is held at its state: the caller's, or the
+  // first one of an uncontrolled switch.
+  const [held] = useState(() => Boolean(checked ?? defaultChecked));
   return (
     <label
       data-slot="switch-field"
+      data-disabled={reason ? "" : undefined}
       className={cn(
         "flex min-h-11 min-w-0 cursor-pointer items-center gap-3.5 rounded-control bg-background px-3.5 py-3",
-        "has-data-disabled:cursor-not-allowed has-data-disabled:opacity-45",
+        reason
+          ? "cursor-not-allowed"
+          : "has-data-disabled:cursor-not-allowed has-data-disabled:opacity-45",
         "has-data-readonly:cursor-default has-data-readonly:bg-subtle has-data-readonly:shadow-[inset_0_0_0_1px_var(--line)]",
         className,
       )}
@@ -85,7 +105,10 @@ export function Switch({
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span
           id={labelId}
-          className="text-sm leading-5 font-[560] break-words hyphens-auto text-ink"
+          className={cn(
+            "text-sm leading-5 font-[560] break-words hyphens-auto",
+            reason ? "text-ink-muted" : "text-ink",
+          )}
         >
           {label}
         </span>
@@ -97,16 +120,31 @@ export function Switch({
             {description}
           </span>
         ) : null}
+        {reason ? (
+          <ReasonLine id={reasonId!} slot="switch-reason">
+            {reason}
+          </ReasonLine>
+        ) : null}
       </span>
       <SwitchPrimitive.Root
         {...rest}
         id={id}
-        name={name}
-        checked={checked}
-        defaultChecked={defaultChecked}
-        onCheckedChange={(next) => onCheckedChange?.(next)}
-        disabled={disabled}
-        readOnly={readOnly}
+        // With a reason: focusable, unchangeable and never submitted;
+        // disabled for assistive technology only.
+        {...(reason
+          ? {
+              "aria-disabled": true,
+              checked: checked ?? held,
+              onCheckedChange: () => {},
+            }
+          : {
+              name,
+              checked,
+              defaultChecked,
+              onCheckedChange: (next: boolean) => onCheckedChange?.(next),
+              disabled,
+              readOnly,
+            })}
         {...(ownLabel
           ? { "aria-label": ownLabel }
           : {
@@ -115,10 +153,12 @@ export function Switch({
                 .join(" "),
             })}
         aria-describedby={
-          [ownDescribedBy, descriptionId].filter(Boolean).join(" ") || undefined
+          [ownDescribedBy, descriptionId, reasonId].filter(Boolean).join(" ") ||
+          undefined
         }
         data-slot="switch"
         className={cn(
+          reason && "opacity-45",
           "relative inline-flex h-6 w-10 shrink-0 items-center rounded-full bg-ink-faint p-[3px]",
           "transition-colors duration-fast ease-standard data-checked:bg-accent",
           "outline-none focus-visible:focus-ring",

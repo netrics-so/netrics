@@ -133,6 +133,37 @@ describe("PageHeader on the server", () => {
     expect(html).toMatch(/<p aria-hidden="true"[^>]*>Connected sources<\/p>/);
   });
 
+  it("a breadcrumb link takes a 44 × 44 px tap area on phones, its look unchanged", () => {
+    const html = renderToStaticMarkup(
+      <Breadcrumb
+        label="Breadcrumb"
+        items={[
+          <a key="data" href="/data">
+            Data
+          </a>,
+          "Sources",
+        ]}
+      />,
+    );
+    const wrapper = html.match(/<span class="([^"]*)"><a href="\/data"/)?.[1];
+    expect(wrapper).toBeDefined();
+    const classes = wrapper!.replaceAll("&amp;", "&").split(/\s+/);
+    // The link's ::after, centred on it, at least 44 × 44 px (as a
+    // Button's phoneTarget="area", lib/phone-target.ts).
+    for (const name of [
+      "[&_a]:relative",
+      "max-phone:[&_a]:after:absolute",
+      "max-phone:[&_a]:after:top-1/2",
+      "max-phone:[&_a]:after:left-1/2",
+      "max-phone:[&_a]:after:size-full",
+      "max-phone:[&_a]:after:min-h-11",
+      "max-phone:[&_a]:after:min-w-11",
+      "max-phone:[&_a]:after:-translate-x-1/2",
+      "max-phone:[&_a]:after:-translate-y-1/2",
+    ])
+      expect(classes).toContain(name);
+  });
+
   it("shows breadcrumb and meta", () => {
     const html = renderToStaticMarkup(<Example />);
     expect(html).toMatch(/<nav aria-label="Breadcrumb"/);

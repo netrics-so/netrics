@@ -1,6 +1,6 @@
 import { Page } from "@netrics/ui/components/page";
+import { PageHeaderSkeleton } from "@netrics/ui/components/page-header-skeleton";
 
-import { HeaderSkeleton } from "@/components/page/header-skeleton";
 import { getT } from "@/lib/i18n/server";
 
 import { ProductsSkeleton } from "./products-table";
@@ -16,7 +16,7 @@ export default async function DeveloperProductsLoading() {
   const t = await getT("common");
   return (
     <Page width="full" aria-busy="true">
-      <HeaderSkeleton loadingLabel={t("loading")} />
+      <PageHeaderSkeleton loadingLabel={t("loading")} />
       <ProductsSkeleton />
     </Page>
   );

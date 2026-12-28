@@ -32,6 +32,12 @@ export type DisclosureProps = OpenProps & {
   label: string;
   /** What it shows while open: steps, links, more detail. */
   children: ReactNode;
+  /**
+   * The content starts at the summary's edge (its 14 px padding), not
+   * under its label after the chevron: content that is a grid of its own
+   * (the add-widget palette's tiles), not text read under the label.
+   */
+  flush?: boolean;
   /** Layout only (margins, width), never the look. */
   className?: string;
 } & NativeAttributes;
@@ -57,6 +63,7 @@ export function Disclosure({
   open,
   defaultOpen,
   onOpenChange,
+  flush = false,
   className,
   ...native
 }: DisclosureProps) {
@@ -110,7 +117,8 @@ export function Disclosure({
       <div
         data-slot="disclosure-content"
         className={cn(
-          "flex min-w-0 flex-col gap-2 px-3.5 pb-3.5 ps-10 text-[13px] leading-5 break-words hyphens-auto text-ink-muted",
+          "flex min-w-0 flex-col gap-2 px-3.5 pb-3.5 text-[13px] leading-5 break-words hyphens-auto text-ink-muted",
+          flush ? "ps-3.5" : "ps-10",
           "[&_a]:text-link",
           "[&_ol]:m-0 [&_ol]:flex [&_ol]:list-decimal [&_ol]:flex-col [&_ol]:gap-1.5 [&_ol]:ps-4 [&_p]:m-0",
         )}

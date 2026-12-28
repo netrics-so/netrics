@@ -128,6 +128,25 @@ describe("format hints", () => {
     ).toMatch(/public key/);
     expect(privateKeyHint("hello", 4096, "en")).toMatch(/BEGIN PRIVATE KEY/);
   });
+
+  it("says when a key lost its last lines (no END line)", () => {
+    const cut =
+      "-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49\n";
+    expect(privateKeyHint(cut, 4096, "en")).toMatch(/END PRIVATE KEY-----/);
+    expect(privateKeyHint(cut, 4096, "de")).toMatch(/END PRIVATE KEY-----/);
+    // The END line of another kind of key does not end this one.
+    expect(
+      privateKeyHint(`${cut}-----END EC PRIVATE KEY-----`, 4096, "en"),
+    ).toMatch(/END PRIVATE KEY-----/);
+    // SEC1 as openssl writes it, whole: no hint.
+    expect(
+      privateKeyHint(
+        "-----BEGIN EC PRIVATE KEY-----\nMHcCAQEE\n-----END EC PRIVATE KEY-----\n",
+        4096,
+        "en",
+      ),
+    ).toBeNull();
+  });
 });
 
 describe("server messages", () => {

@@ -903,16 +903,13 @@ describe("Combobox", () => {
       expect(trigger().hasAttribute("data-unavailable")).toBe(true);
     });
 
-    it("a typed value not in the data reads its own text with the caller's quiet description, not unavailable", async () => {
+    it("a typed value not in the data reads its own text, not unavailable", async () => {
       await mount(
         <Combobox
           options={ALL.slice(0, 3)}
           value={'"Neu"'}
           onValueChange={() => {}}
           labelOf={() => "Neu"}
-          valueDescription={(value) =>
-            value === '"Neu"' ? "not in the data yet" : null
-          }
           unavailableLabel="Not available any more"
           searchLabel="Search values"
           emptyLabel="None."
@@ -923,29 +920,57 @@ describe("Combobox", () => {
         />,
       );
       expect(trigger().hasAttribute("data-unavailable")).toBe(false);
-      const value = trigger().querySelector('[data-slot="combobox-value"]')!;
-      expect(value.firstChild?.textContent).toBe("Neu");
-      const note = trigger().querySelector(
-        '[data-slot="combobox-value-description"]',
-      )!;
-      // Heard after the value: "Neu, not in the data yet".
-      expect(note.textContent).toBe(", not in the data yet");
-      expect(note.className).toMatch(/text-ink-muted/);
+      expect(trigger().textContent).toBe("Neu");
     });
 
-    it("without a description nothing is added to the value", async () => {
-      await mount(
-        <Combobox
-          options={ALL.slice(0, 3)}
-          value="v1"
-          onValueChange={() => {}}
-          valueDescription={() => null}
-          searchLabel="Search values"
-          emptyLabel="None."
-          aria-label="Value"
-        />,
-      );
-      expect(trigger().textContent).toBe("Value 1");
+    it("takes the props of a caller's search only with `search` (a type error without it), a failed read either way", () => {
+      const base = {
+        options: [],
+        searchLabel: "Search values",
+        emptyLabel: "None.",
+      };
+      const searched: ComboboxProps[] = [
+        {
+          ...base,
+          search: { value: "", onValueChange: () => {} },
+          statusLabel: "100 of 5,000 values",
+          more: { label: "Show 100 more", onLoad: () => {} },
+          loadError: { label: "Could not load." },
+          loading: false,
+          loadingLabel: "Loading…",
+          createOption: () => null,
+          createLabel: (label) => `Use “${label}”`,
+        },
+      ];
+      const unsearched: ComboboxProps[] = [
+        // @ts-expect-error statusLabel needs `search`.
+        { ...base, statusLabel: "100 of 5,000 values" },
+        // @ts-expect-error more needs `search`.
+        { ...base, more: { label: "Show 100 more", onLoad: () => {} } },
+        // @ts-expect-error loading needs `search`.
+        { ...base, loading: true, loadingLabel: "Loading…" },
+        // @ts-expect-error createOption needs `search`.
+        { ...base, createOption: () => null, createLabel: (l) => l },
+      ];
+      // A failed read is said with or without a search.
+      const failed: ComboboxProps = {
+        ...base,
+        loadError: { label: "Could not load." },
+      };
+      expect(searched).toHaveLength(1);
+      expect(unsearched).toHaveLength(4);
+      expect(failed.loadError?.label).toBe("Could not load.");
+    });
+
+    it("takes no valueDescription: no page passed one, a value's state is said by its caller", () => {
+      const props: ComboboxProps = {
+        options: [],
+        searchLabel: "Search values",
+        emptyLabel: "None.",
+        // @ts-expect-error valueDescription is not a Combobox prop.
+        valueDescription: () => null,
+      };
+      expect(props.options).toEqual([]);
     });
 
     it("multiple: the summary reads chosen values through the caller's labelOf", async () => {

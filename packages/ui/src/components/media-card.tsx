@@ -89,9 +89,13 @@ export type MediaCardProps = {
 } & MenuProps &
   NativeAttributes;
 
-/** The link (or the disabled title) stretched over the card, ringed on focus. */
+/**
+ * The link (or the disabled title) stretched over the card, ringed on
+ * focus. At the start, as the lines under it, also on a button (which
+ * centres its text by default).
+ */
 const STRETCHED = cn(
-  "block min-w-0 text-inherit no-underline outline-none",
+  "block min-w-0 text-start text-inherit no-underline outline-none",
   "after:absolute after:inset-0 after:rounded-card after:content-['']",
   "focus-visible:after:focus-ring",
 );
