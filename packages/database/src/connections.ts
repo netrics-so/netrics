@@ -1003,45 +1003,54 @@ export interface ObservationRow {
   ingestedAt: Date;
 }
 
-/** Newest first, joined with the metric key. */
+/** Newest first, then by metric and series; joined with the metric key. */
 export async function listObservations(
   tx: Transaction,
   workspaceId: string,
   connectionId: string,
   filter: ObservationFilter,
 ): Promise<ObservationRow[]> {
-  return tx
-    .select({
-      metricKey: schema.metricDefinitions.key,
-      seriesKey: schema.observations.seriesKey,
-      sourceTimestamp: schema.observations.sourceTimestamp,
-      value: schema.observations.value,
-      dimensions: schema.observations.dimensions,
-      ingestedAt: schema.observations.ingestedAt,
-    })
-    .from(schema.observations)
-    .innerJoin(
-      schema.metricDefinitions,
-      eq(schema.observations.metricDefinitionId, schema.metricDefinitions.id),
-    )
-    .where(
-      and(
-        eq(schema.observations.workspaceId, workspaceId),
-        eq(schema.observations.connectionId, connectionId),
-        filter.metricKey
-          ? eq(schema.metricDefinitions.key, filter.metricKey)
-          : undefined,
-        filter.from
-          ? gte(schema.observations.sourceTimestamp, filter.from)
-          : undefined,
-        filter.to
-          ? lte(schema.observations.sourceTimestamp, filter.to)
-          : undefined,
-        filter.nonZero ? ne(schema.observations.value, 0) : undefined,
-      ),
-    )
-    .orderBy(desc(schema.observations.sourceTimestamp))
-    .limit(filter.limit);
+  return (
+    tx
+      .select({
+        metricKey: schema.metricDefinitions.key,
+        seriesKey: schema.observations.seriesKey,
+        sourceTimestamp: schema.observations.sourceTimestamp,
+        value: schema.observations.value,
+        dimensions: schema.observations.dimensions,
+        ingestedAt: schema.observations.ingestedAt,
+      })
+      .from(schema.observations)
+      .innerJoin(
+        schema.metricDefinitions,
+        eq(schema.observations.metricDefinitionId, schema.metricDefinitions.id),
+      )
+      .where(
+        and(
+          eq(schema.observations.workspaceId, workspaceId),
+          eq(schema.observations.connectionId, connectionId),
+          filter.metricKey
+            ? eq(schema.metricDefinitions.key, filter.metricKey)
+            : undefined,
+          filter.from
+            ? gte(schema.observations.sourceTimestamp, filter.from)
+            : undefined,
+          filter.to
+            ? lte(schema.observations.sourceTimestamp, filter.to)
+            : undefined,
+          filter.nonZero ? ne(schema.observations.value, 0) : undefined,
+        ),
+      )
+      // Rows of the same time (one per series) come in one fixed order;
+      // without the tie-break they followed where the rows lay in the table.
+      .orderBy(
+        desc(schema.observations.sourceTimestamp),
+        asc(schema.metricDefinitions.key),
+        asc(schema.observations.metricDefinitionId),
+        asc(schema.observations.seriesKey),
+      )
+      .limit(filter.limit)
+  );
 }
 
 /**

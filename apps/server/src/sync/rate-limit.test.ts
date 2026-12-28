@@ -300,13 +300,29 @@ describe("a provider rate limit with a known reset (#781)", () => {
     });
     const retryAt = new Date(Date.now() + 60 * 60 * 1000);
     limitedUntil = retryAt;
-    const backfill = await enqueue(connectionId, "connection.backfill");
-    // The incremental sync waits behind the backfill.
-    const incremental = await enqueue(
-      connectionId,
-      "connection.sync",
-      new Date(Date.now() + 2_000),
-    );
+    // The incremental sync is queued before the backfill meets the limit:
+    // the backfill's first page waits until it is. Without that hold a busy
+    // machine let the worker meet the limit first, and the sync, queued
+    // after the other jobs were moved, kept its own time: it waits behind
+    // the backfill instead, as the next case queues it.
+    let queued!: () => void;
+    gate = new Promise<void>((resolve) => {
+      queued = resolve;
+    });
+    let backfill: string;
+    let incremental: string;
+    try {
+      backfill = await enqueue(connectionId, "connection.backfill");
+      // The incremental sync waits behind the backfill.
+      incremental = await enqueue(
+        connectionId,
+        "connection.sync",
+        new Date(Date.now() + 2_000),
+      );
+    } finally {
+      gate = null;
+      queued();
+    }
 
     await waitFor(async () => (await job(backfill)).status === "continuing");
 

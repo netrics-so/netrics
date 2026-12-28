@@ -3,3 +3,5 @@ backups/
 # Your own CA certificates (README, "Custom APIs on your own network").
 certs/*
 !certs/.gitkeep
+# Written by CI's selfhost job (Caddy on loopback, #1532); never a self-hoster's.
+compose.override.yml

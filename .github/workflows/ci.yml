@@ -784,6 +784,17 @@ jobs:
           TOKEN_FILE: ${{ runner.temp }}/setup-token
         run: |
           set -euo pipefail
+          # Caddy publishes on loopback only here: some runners run GitHub's
+          # egress proxy on 127.0.0.2:443, and a bind to every address fails
+          # against it (#1532). Written at run time, so a self-hoster's
+          # checkout never has it; every `docker compose` below reads it.
+          cat > compose.override.yml <<'YAML'
+          services:
+            caddy:
+              ports: !override
+                - "127.0.0.1:${NETRICS_HTTP_PORT:-80}:80"
+                - "127.0.0.1:${NETRICS_HTTPS_PORT:-443}:${NETRICS_HTTPS_PORT:-443}"
+          YAML
           ./install.sh --domain localhost --version ci > "$INSTALL_OUT"
           token=$(sed -n '/enter the setup token:/{n;s/^ *//;p;}' "$INSTALL_OUT")
           [[ "$token" =~ ^[0-9a-f]{48}$ ]] || { echo "::error::install.sh printed no setup token"; exit 1; }
@@ -951,8 +962,11 @@ jobs:
         if: failure()
         working-directory: deploy/compose
         run: |
-          docker compose logs --tail 100
-          docker compose -p restore logs --tail 100
+          # What holds the published ports, if anything (#1532); first, and
+          # every line on its own, so one that fails does not hide the rest.
+          sudo ss -Hltnp '( sport = :80 or sport = :443 or sport = :8080 or sport = :8443 )' || true
+          docker compose logs --tail 100 || true
+          docker compose -p restore logs --tail 100 || true
 
   # Release signing only runs on main (release.yml, promote.yml), so a cosign
   # or cosign-installer update would otherwise first meet it in a release.

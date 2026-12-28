@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
 
 import type { FastifyInstance, InjectOptions } from "fastify";
@@ -212,6 +213,25 @@ async function current(token: string): Promise<string> {
   return response.headers.etag as string;
 }
 
+/**
+ * Resolves once `target` has heard every notification sent before this
+ * call: a marker notified now arrives after them, as one LISTEN connection
+ * hears them in commit order. A case that times a wait starts after it, so
+ * a late notification of its own setup (a dashboard made, a screen paired)
+ * cannot wake the wait: with less than LIVE_REBUILD_MIN_MS left that wake
+ * answered 304 early, after 300 ms instead of 1 s on a busy machine.
+ */
+async function untilHeard(target: ScreenChanges) {
+  const marker = randomUUID();
+  const before = target.generation(marker);
+  await admin`select pg_notify(${SCREENS_CHANNEL}, ${marker})`;
+  for (let tries = 0; target.generation(marker) === before; tries++) {
+    // Within the case's 5 s limit, so a stall fails with this message.
+    if (tries > 120) throw new Error("the marker notification did not arrive");
+    await sleep(25);
+  }
+}
+
 /** Resolves once `changes` listens. */
 async function live(target: ScreenChanges) {
   for (let tries = 0; !target.isLive(); tries++) {
@@ -367,6 +387,7 @@ describe("live screens", () => {
     const dashboard = await newDashboard(owner, workspaceId, "Quiet wall");
     const { token } = await pair(owner, workspaceId, dashboard.id);
     const etag = await current(token);
+    await untilHeard(changes);
     const [response, ms] = await timed(
       getDashboard(app, token, { etag, wait: 1 }),
     );
@@ -498,6 +519,7 @@ describe("live screens", () => {
     const theirs = await newDashboard(stranger, otherWorkspaceId, "Theirs");
     const { token } = await pair(owner, workspaceId, mine.id);
     const etag = await current(token);
+    await untilHeard(changes);
     const waiting = timed(getDashboard(app, token, { etag, wait: 2 }));
     await sleep(300);
     await rename(stranger, otherWorkspaceId, theirs, "Theirs, renamed");

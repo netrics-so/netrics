@@ -846,6 +846,25 @@ describe("kiosk live updates (#789)", () => {
       };
     }
 
+    /**
+     * Runs the clock timer by timer until the server has answered `count`
+     * rotations; it stops as the last one arrives. Stepping in fixed 100 ms
+     * slices to the hour took 36,000 steps, past the test's time limit on a
+     * busy machine, and a timed-out loop went on moving the shared fake
+     * clock under the next test (#1087).
+     */
+    async function untilRotations(
+      server: { rotations: number },
+      count: number,
+    ) {
+      for (let step = 0; server.rotations < count; step++) {
+        if (step === 1000) {
+          throw new Error(`${server.rotations} of ${count} rotations`);
+        }
+        await vi.advanceTimersToNextTimerAsync();
+      }
+    }
+
     function lastAuthorization(api: ReturnType<typeof fakeApi>) {
       return api
         .callsTo("GET /v1/device/dashboard")
@@ -1107,7 +1126,7 @@ describe("kiosk live updates (#789)", () => {
       // Near the hour the stored `b` is rotated into `d`, which storage
       // refuses to take.
       state.refusing = true;
-      while (server.rotations < 3) await vi.advanceTimersByTimeAsync(100);
+      await untilRotations(server, 3);
       await vi.advanceTimersByTimeAsync(1000);
       state.refusing = false;
       expect(data.get(CREDENTIALS_KEY)).toContain("refresh-b");
@@ -1125,7 +1144,7 @@ describe("kiosk live updates (#789)", () => {
       });
       // While the stored `b` is rotated, the leaving tab's view of `c`
       // (which this rotation ends) lands in storage.
-      while (server.rotations < 3) await vi.advanceTimersByTimeAsync(100);
+      await untilRotations(server, 3);
       data.set(CREDENTIALS_KEY, JSON.stringify(credentialsFor("c")));
       await vi.advanceTimersByTimeAsync(2000);
       expect(server.valid("refresh-c")).toBe(false);
@@ -1217,7 +1236,7 @@ describe("kiosk live updates (#789)", () => {
       ).credentials;
       expect(sibling.refreshToken).toBe("refresh-c");
       // Near the hour, `b` is rotated (slowly); `c` is written meanwhile.
-      while (server.rotations < 3) await vi.advanceTimersByTimeAsync(100);
+      await untilRotations(server, 3);
       data.set(CREDENTIALS_KEY, JSON.stringify(sibling));
       await vi.advanceTimersByTimeAsync(5_000);
       expect(server.valid("refresh-c")).toBe(false);

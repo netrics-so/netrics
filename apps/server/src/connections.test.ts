@@ -683,6 +683,67 @@ describe("engine run and observations", () => {
     );
   });
 
+  it("lists observations of the same time in one order, however the table holds them", async () => {
+    // Both demo sites report each day, so the newest rows share their time.
+    // Without a tie-break the list's order followed where the rows lay in
+    // the table (an update moves a row), and two reads of the same data
+    // could disagree (the "leaves out values of 0" case above, #1392).
+    const url = `/v1/workspaces/${w1Id}/connections/${connectionId}/observations?metricKey=demo.signups&limit=4`;
+    const read = async () =>
+      observationListResponseSchema
+        .parse(
+          (
+            await call(world.app, {
+              method: "GET",
+              url,
+              cookie: cookies.editor,
+            })
+          ).json(),
+        )
+        .observations.map((o) => `${o.sourceTimestamp} ${o.seriesKey}`);
+    const first = await read();
+    const newest = first[0]!.split(" ")[0]!;
+    expect(first.filter((o) => o.startsWith(newest)).length).toBe(2);
+    for (const direction of ["asc", "desc"] as const) {
+      // Write the tied rows anew, one after the other, in the given order of
+      // their series key, so they lie in the table in that order.
+      await world.admin.begin(async (tx) => {
+        const rows = await tx<
+          {
+            workspace_id: string;
+            metric_definition_id: string;
+            dimensions: Record<string, string>;
+            series_key: string;
+            value: number;
+            ingested_at: Date;
+          }[]
+        >`
+          delete from observations o
+          using metric_definitions m
+          where m.id = o.metric_definition_id and m.key = 'demo.signups'
+            and o.connection_id = ${connectionId}::uuid
+            and o.source_timestamp = ${newest}::timestamptz
+          returning o.workspace_id, o.metric_definition_id, o.dimensions,
+            o.series_key, o.value, o.ingested_at`;
+        rows.sort((a, b) =>
+          direction === "asc"
+            ? a.series_key.localeCompare(b.series_key)
+            : b.series_key.localeCompare(a.series_key),
+        );
+        for (const row of rows) {
+          await tx`
+            insert into observations (workspace_id, connection_id,
+              metric_definition_id, dimensions, source_timestamp, value,
+              ingested_at)
+            values (${row.workspace_id}::uuid, ${connectionId}::uuid,
+              ${row.metric_definition_id}::uuid, ${tx.json(row.dimensions)},
+              ${newest}::timestamptz, ${row.value}, ${row.ingested_at})`;
+        }
+      });
+      expect(await read()).toEqual(first);
+    }
+  });
+
   it("names only the resources the connector named, from this connection", async () => {
     // demo-site-2 loses its name; another connection's name for the same id
     // must not stand in for it.

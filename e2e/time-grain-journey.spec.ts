@@ -131,6 +131,30 @@ test("a timestamp grouped per day in Studio shows one row per day", async ({
   const dashboardId = ((await created.json()) as { dashboard: { id: string } })
     .dashboard.id;
 
+  // The widget's "Received" line names the time of day its result was
+  // computed, in the workspace's zone: a run at 08:00 Berlin time put
+  // "08:00" on the canvas (#1114). Every result here says it came at
+  // 08:00:30 there, so the case always meets that moment.
+  await page.route(
+    /\/dashboards\/(?:[^/]+\/data|data\/preview)$/,
+    async (route) => {
+      const response = await route.fetch();
+      const at8 = (value: unknown): unknown =>
+        Array.isArray(value)
+          ? value.map(at8)
+          : value && typeof value === "object"
+            ? Object.fromEntries(
+                Object.entries(value).map(([key, inner]) => [
+                  key,
+                  key === "receivedAt" && typeof inner === "string"
+                    ? "2026-12-01T07:00:30.000Z"
+                    : at8(inner),
+                ]),
+              )
+            : value;
+      await route.fulfill({ response, json: at8(await response.json()) });
+    },
+  );
   await openStudio(page, workspaceId, dashboardId);
   const canvas = page.locator(".sw-measure").first();
   // A row per photo: each has its own second.
@@ -178,8 +202,11 @@ test("a timestamp grouped per day in Studio shows one row per day", async ({
   await expect(rows.nth(0)).toContainText("3");
   await expect(rows.nth(1)).toContainText(day(3));
   await expect(rows.nth(2)).toContainText(day(9));
-  await expect(canvas).not.toContainText("2026-11-02");
-  await expect(canvas).not.toContainText("08:00");
+  // The rows name days, no time of day (the widget's own line below them
+  // names when its result came, with the time).
+  const body = canvas.locator("tbody");
+  await expect(body).not.toContainText("2026-11-02");
+  await expect(body).not.toContainText(de ? "08:00" : "8:00");
 
   // Per week (Monday): the week of 2 November, then that of 9 November.
   await pick(grain, t.grain.week);
