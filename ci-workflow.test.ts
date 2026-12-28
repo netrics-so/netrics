@@ -377,3 +377,61 @@ describe("selfhost: first setup through the web page", () => {
     expect(walk).not.toMatch(/\$token\b/);
   });
 });
+
+// --- selfhost's published ports (#1532) ------------------------------
+
+/**
+ * Where the selfhost job's Caddy publishes, as the override it writes
+ * before the first `docker compose up` says: the host addresses of its
+ * `ports: !override` entries, or null when there is no such override.
+ */
+function caddyHostAddresses(job: string): string[] | null {
+  const lines = job.split("\n");
+  const start = lines.findIndex((line) =>
+    /cat > compose\.override\.yml <<'YAML'$/.test(line.trim()),
+  );
+  const up = lines.findIndex((line) => line.trim() === "docker compose up -d");
+  if (start === -1 || up === -1 || start > up) return null;
+  const end = lines.findIndex((line, i) => i > start && line.trim() === "YAML");
+  const body = lines.slice(start + 1, end).map((line) => line.trim());
+  if (!body.includes("caddy:") || !body.includes("ports: !override"))
+    return null;
+  return (
+    body
+      .filter((line) => line.startsWith("- "))
+      // An entry names a host address only as an IPv4 literal before the
+      // ports ("127.0.0.1:80:80"); "80:80" binds every address.
+      .map((line) => /^- "(\d+\.\d+\.\d+\.\d+):/.exec(line)?.[1] ?? "")
+  );
+}
+
+describe("selfhost: Caddy publishes on loopback only (#1532)", () => {
+  const selfhost = jobs(ci).get("selfhost") ?? "";
+
+  it("binds 80 and 443 on 127.0.0.1, before the first docker compose up", () => {
+    // GitHub's egress proxy holds 127.0.0.2:443 on some runners; a bind to
+    // every address fails against it.
+    expect(caddyHostAddresses(selfhost)).toEqual(["127.0.0.1", "127.0.0.1"]);
+  });
+
+  it("self-test: no override, or one binding every address, fails it", () => {
+    const write = (ports: string[]) =>
+      [
+        "        run: |",
+        "          cat > compose.override.yml <<'YAML'",
+        "          services:",
+        "            caddy:",
+        "              ports: !override",
+        ...ports.map((port) => `                - "${port}"`),
+        "          YAML",
+        "          docker compose up -d",
+      ].join("\n");
+    expect(
+      caddyHostAddresses("        run: |\n          docker compose up -d"),
+    ).toBeNull();
+    expect(caddyHostAddresses(write(["80:80", "443:443"]))).toEqual(["", ""]);
+    expect(
+      caddyHostAddresses(write(["127.0.0.1:80:80", "127.0.0.1:443:443"])),
+    ).toEqual(["127.0.0.1", "127.0.0.1"]);
+  });
+});
