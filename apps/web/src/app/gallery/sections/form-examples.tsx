@@ -379,6 +379,24 @@ export function FormParts() {
       <Disclosure label={t("guide")} defaultOpen>
         {steps}
       </Disclosure>
+      <GalleryState caption={t("flushCaption")}>
+        {/* Content of its own (tiles), at the summary's edge. */}
+        <Disclosure
+          label={t("flushLabel")}
+          defaultOpen
+          flush
+          className="w-full"
+        >
+          <div className="grid grid-cols-2 gap-1.5">
+            <Button variant="secondary" icon="plus">
+              {t("flushNumber")}
+            </Button>
+            <Button variant="secondary" icon="plus">
+              {t("flushChart")}
+            </Button>
+          </div>
+        </Disclosure>
+      </GalleryState>
       <FieldGroup
         label={t("groupLabel")}
         optionalLabel={t("optional")}

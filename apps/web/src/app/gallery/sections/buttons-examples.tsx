@@ -62,6 +62,18 @@ export function ButtonStates() {
               {t("save")}
             </Button>
           </GalleryState>
+          {/* The ghost danger tone (a row's Remove): its focus ring and
+              its disabled look. */}
+          <GalleryState caption={s("focused")}>
+            <Button variant="ghost" tone="danger" icon="trash" data-force-focus>
+              {t("ghostDanger")}
+            </Button>
+          </GalleryState>
+          <GalleryState caption={s("disabled")}>
+            <Button variant="ghost" tone="danger" icon="trash" disabled>
+              {t("ghostDanger")}
+            </Button>
+          </GalleryState>
         </div>
       </GalleryGroup>
       <GalleryGroup label={t("disabledReason")}>

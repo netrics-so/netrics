@@ -23,7 +23,7 @@ import { InspectorPanelsSection } from "./sections/inspector";
 import { InspectorControlsSection } from "./sections/inspector-controls";
 import { InlineMessageSection } from "./sections/inline-message";
 import { KbdSection } from "./sections/kbd";
-import { LayersSection } from "./sections/layers";
+import { AnchoredMenuSection, LayersSection } from "./sections/layers";
 import { MediaCardsSection } from "./sections/media-cards";
 import { NotificationsSection } from "./sections/notifications";
 import { PageStateSection } from "./sections/page-state";
@@ -171,6 +171,10 @@ export default async function GalleryPage({
         </div>
         <div className="min-w-0 narrow:col-span-2">
           <InlineMessageSection />
+        </div>
+        {/* Not pictured (no section in the visual check moves). */}
+        <div className="min-w-0 narrow:col-span-2">
+          <AnchoredMenuSection />
         </div>
       </div>
       {/* The pages of their own, after every section (nothing above moves). */}

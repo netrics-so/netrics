@@ -448,7 +448,9 @@ axe runs on the whole page with the menu open.
   at first and leaves it to the user; `open` with `onOpenChange` is
   controlled, as on the layers: the summary (and the browser's find in
   page) asks `onOpenChange` and the caller decides, so a page that sends
-  the user back to the setup steps sets `open`. Lists and links inside are styled for it (links as `TextLink`, the `text-link` rule). Its chevron follows its
+  the user back to the setup steps sets `open`. `flush` starts the
+  content at the summary's edge instead of under its label: content
+  that is a grid of its own (the add-widget palette's tiles), not text. Lists and links inside are styled for it (links as `TextLink`, the `text-link` rule). Its chevron follows its
   own open state only (a named group), also inside another Disclosure.
 - `SegmentedControl` is named by its visible `label`; `labelHidden`
   keeps that name but hides the label, for a toggle on one row with the
@@ -826,7 +828,9 @@ attributes reach the group.
   the card is pointed at or focused where a pointer hovers, always shown
   on touch screens, mounted on first use. `badges` (StatusChips) and
   `description` sit under the link: text only, nothing interactive (a
-  development error says so). The title wraps to two lines at most, at
+  development error says so). The title starts at the card's start edge
+  as the lines under it, also when its `render` is a button (which
+  centres its text by default). It wraps to two lines at most, at
   words and hyphenated in the page's language (a word wider than the
   line breaks inside it); the rest is cut, stays whole in the link's
   name for assistive technology, and shows as the link's title on hover
@@ -1176,7 +1180,7 @@ href={back} /></IconButton>`. The child brings no content; the icon,
   (Shift+F10) while the row's trigger is hidden (the compact rail). The
   caller controls `open`; the menu takes the focus as when its trigger
   opens it, and gives it back to the control that had it when the
-  trigger cannot take it.
+  trigger cannot take it. Gallery: its own section at the end of the gallery, `anchored-menu`.
 
 ### For the Studio's Play
 
