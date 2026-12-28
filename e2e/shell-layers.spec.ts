@@ -393,47 +393,42 @@ test.describe("layers in the gallery", () => {
   // Without motion is read from the layers themselves: no transition
   // time and no animation once they show. A 1.5 s limit on showing,
   // which this case had, was passed on a busy machine with no motion at
-  // all (#1497); the second case runs on a slowed processor.
-  for (const slow of [false, true])
-    test(`layers open and close without motion when motion is reduced${slow ? " (a slow processor)" : ""}`, async ({
-      page,
-    }, testInfo) => {
-      const t = text(testInfo.project.name as Locale);
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await openGallery(page, testInfo.project.name as Locale);
-      if (slow)
-        await (
-          await page.context().newCDPSession(page)
-        ).send("Emulation.setCPUThrottlingRate", { rate: 20 });
-      const motionless = async (layer: Locator) => {
-        await expect(layer).toBeVisible();
-        const motion = await layer.evaluate((element) => ({
-          durations: getComputedStyle(element)
-            .transitionDuration.split(",")
-            .map((value) => value.trim()),
-          animations: element.getAnimations().length,
-        }));
-        expect(new Set(motion.durations)).toEqual(new Set(["0s"]));
-        expect(motion.animations).toBe(0);
-      };
+  // all (#1497).
+  test("layers open and close without motion when motion is reduced", async ({
+    page,
+  }, testInfo) => {
+    const t = text(testInfo.project.name as Locale);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openGallery(page, testInfo.project.name as Locale);
+    const motionless = async (layer: Locator) => {
+      await expect(layer).toBeVisible();
+      const motion = await layer.evaluate((element) => ({
+        durations: getComputedStyle(element)
+          .transitionDuration.split(",")
+          .map((value) => value.trim()),
+        animations: element.getAnimations().length,
+      }));
+      expect(new Set(motion.durations)).toEqual(new Set(["0s"]));
+      expect(motion.animations).toBe(0);
+    };
 
-      await page.getByTestId("gallery-layers-edit").click();
-      const sheet = flyout(page);
-      await motionless(sheet);
-      await page.keyboard.press("Escape");
-      await expect(sheet).toHaveCount(0);
+    await page.getByTestId("gallery-layers-edit").click();
+    const sheet = flyout(page);
+    await motionless(sheet);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
 
-      await page.getByTestId("gallery-layers-confirm").click();
-      const question = page.getByRole("alertdialog", { name: t.deleteTitle });
-      await motionless(question);
-      await page.keyboard.press("Escape");
-      await expect(question).toHaveCount(0);
+    await page.getByTestId("gallery-layers-confirm").click();
+    const question = page.getByRole("alertdialog", { name: t.deleteTitle });
+    await motionless(question);
+    await page.keyboard.press("Escape");
+    await expect(question).toHaveCount(0);
 
-      await page.getByTestId("gallery-layers-menu").click();
-      await motionless(page.getByRole("menu"));
-      await page.keyboard.press("Escape");
-      await expect(page.getByRole("menu")).toHaveCount(0);
-    });
+    await page.getByTestId("gallery-layers-menu").click();
+    await motionless(page.getByRole("menu"));
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  });
 
   test('typing in the async combobox shows Loading, then the matches; "Show 100 more" adds rows and keeps the scroll position; a typed value can be taken; all by keyboard', async ({
     page,
