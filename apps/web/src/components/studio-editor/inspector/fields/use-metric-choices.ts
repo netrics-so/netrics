@@ -19,6 +19,7 @@ import { hasResources, type TileResources } from "@/lib/tile-resource";
 
 import {
   useOptionList,
+  useOptionListReader,
   type ListState,
   type OptionList,
 } from "../../shared/use-option-list";
@@ -32,6 +33,48 @@ import {
 /** The API's words for a read that failed, or null. */
 function failedWith(list: OptionList<unknown>): string | null {
   return list.status === "failed" ? list.error : null;
+}
+
+/** The resources list's key: "" for a metric without resources. */
+function resourcesKey(workspaceId: string, metric: WorkspaceMetric): string {
+  return hasResources(metric)
+    ? `resources|${workspaceId}|${metricIdOf(metric)}`
+    : "";
+}
+
+/** The resources with their noun, as the one entry of their list. */
+async function readResources(
+  workspaceId: string,
+  metric: WorkspaceMetric,
+): Promise<MetricResourcesResponse[]> {
+  return [
+    await listMetricResources(workspaceId, {
+      connectionId: metric.connectionId,
+      metricKey: metric.key,
+    }),
+  ];
+}
+
+/**
+ * Reads a metric's resources from an event (the session's copy when it
+ * is read): with their noun, or null for a metric without resources or
+ * a read that failed.
+ */
+export function useResourcesReader(
+  workspaceId: string,
+): (
+  metric: WorkspaceMetric,
+) => Promise<{ resources: TileResources; noun: ResourceNoun | null } | null> {
+  const read = useOptionListReader();
+  return async (metric) => {
+    const key = resourcesKey(workspaceId, metric);
+    if (!key) return null;
+    const answer = await read(key, () => readResources(workspaceId, metric));
+    const first = answer.failed ? undefined : answer.options[0];
+    return first
+      ? { resources: first.resources, noun: first.resourceNoun ?? null }
+      : null;
+  };
 }
 
 /**
@@ -48,17 +91,11 @@ export function useResources(
   error: string | null;
   list: ListState;
 } {
-  const key =
-    metric && hasResources(metric)
-      ? `resources|${workspaceId}|${metricIdOf(metric)}`
-      : "";
+  const key = metric ? resourcesKey(workspaceId, metric) : "";
   // The answer is one entry: the resources with their noun.
-  const list = useOptionList<MetricResourcesResponse>(key, async () => [
-    await listMetricResources(workspaceId, {
-      connectionId: metric!.connectionId,
-      metricKey: metric!.key,
-    }),
-  ]);
+  const list = useOptionList<MetricResourcesResponse>(key, () =>
+    readResources(workspaceId, metric!),
+  );
   const answer = list.status === "ready" ? list.options[0] : undefined;
   return {
     resources: answer?.resources ?? null,

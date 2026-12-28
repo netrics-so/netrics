@@ -62,6 +62,7 @@ export function CompareDataFields(
           type: "updateWidget",
           widgetId: action.widgetId,
           patch: denominatorPatch(widget, action.patch),
+          ...(action.step ? { step: action.step } : {}),
         });
       } else {
         dispatch(action);
@@ -202,10 +203,13 @@ export function CompareFormatFields({
           value={widget.options.ratioLabel ?? ""}
           placeholder={t("ratioLabelPlaceholder")}
           onChange={(event) =>
-            options({
-              ratioLabel:
-                event.target.value.trim() === "" ? null : event.target.value,
-            })
+            options(
+              {
+                ratioLabel:
+                  event.target.value.trim() === "" ? null : event.target.value,
+              },
+              "typing",
+            )
           }
         />
       </Field>

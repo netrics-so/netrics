@@ -206,6 +206,43 @@ export function useOptionList<T>(
   );
 }
 
+/**
+ * Reads list `key` from an event (the store's copy when it is read): the
+ * answer once its read has settled, the options and whether it failed.
+ * The same session cache as `useOptionList`, so a list read here is not
+ * read again for the field that shows it.
+ */
+export function useOptionListReader(): <T>(
+  key: string,
+  load: (signal: AbortSignal) => Promise<T[]>,
+) => Promise<{ options: T[]; failed: boolean }> {
+  const shared = useContext(OptionListContext);
+  const [own] = useState(() => (shared ? null : new OptionListStore()));
+  const store = (shared ?? own)!;
+  const locale = useLocale();
+  return useCallback(
+    <T>(key: string, load: (signal: AbortSignal) => Promise<T[]>) =>
+      new Promise<{ options: T[]; failed: boolean }>((resolve) => {
+        const settled = () => {
+          const entry = store.get(key);
+          if (!entry || entry.status === "loading") return false;
+          resolve({
+            options: entry.options as T[],
+            failed: entry.status === "failed",
+          });
+          return true;
+        };
+        // Watched while it is read, so the read is not dropped as unwanted.
+        const stop = store.subscribe(key, () => {
+          if (settled()) stop();
+        });
+        store.ensure(key, load, (cause) => apiErrorMessage(cause, locale));
+        if (settled()) stop();
+      }),
+    [store, locale],
+  );
+}
+
 /** The lists `studio.lists` words, by their key there. */
 export type ListName =
   | "models"

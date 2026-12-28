@@ -85,7 +85,7 @@ export function CountdownDataFields({
     const text = `${next.date}T${next.time}`;
     const read = target.onTextChange(text);
     if (read.ok && read.value !== widget.options.target)
-      options({ target: read.value });
+      options({ target: read.value }, "typing");
   };
   const workspaceZone = timeZone ?? "UTC";
   return (
@@ -156,10 +156,13 @@ export function CountdownStyleFields({
           maxLength={40}
           placeholder={countdownDoneText(null, locale)}
           onChange={(event) =>
-            options({
-              doneText:
-                event.target.value.trim() === "" ? null : event.target.value,
-            })
+            options(
+              {
+                doneText:
+                  event.target.value.trim() === "" ? null : event.target.value,
+              },
+              "typing",
+            )
           }
         />
       </Field>

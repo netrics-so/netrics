@@ -27,6 +27,7 @@ import {
   useReviewModeState,
 } from "./session/use-review-mode";
 import { useStudioValue } from "./session/use-studio-value";
+import { useTypingRunEnd } from "./session/use-typing-run";
 import { OptionListProvider } from "./shared/use-option-list";
 import { StageRegion } from "./stage/stage";
 import { StudioFilterBar } from "./stage/studio-filter-bar";
@@ -123,6 +124,7 @@ function StudioFrame({
   const banner = useStudioBanner(problemsList);
   const review = useReviewModeState();
   useFocusAcrossSwitch(review, model.heading);
+  useTypingRunEnd(model.dispatch);
   return (
     <>
       <StudioLayers play={<StudioPlay />} />

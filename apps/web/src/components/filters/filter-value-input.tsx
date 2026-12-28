@@ -47,7 +47,11 @@ export function FilterValueInput({
   workspaceId: string;
   filter: DashboardDataFilter;
   value: DashboardFilterValue | undefined;
-  onChange(value: DashboardFilterValue | undefined): void;
+  /**
+   * `step` "typing": a change typed in a range's From or To (the Studio
+   * joins its keystrokes into one undo step); a choice has none.
+   */
+  onChange(value: DashboardFilterValue | undefined, step?: "typing"): void;
   /** The field's name ("Region", "Default selection"). */
   label: string;
   /** One line under the field saying what it is for. */
@@ -65,7 +69,7 @@ export function FilterValueInput({
       value={value ?? null}
       label={label}
       description={description}
-      onChange={onChange}
+      onChange={(next) => onChange(next, "typing")}
     />
   ) : (
     <ValuesInput
@@ -75,7 +79,7 @@ export function FilterValueInput({
       label={label}
       description={description}
       valuesFrom={valuesFrom}
-      onChange={onChange}
+      onChange={(next) => onChange(next)}
     />
   );
 }

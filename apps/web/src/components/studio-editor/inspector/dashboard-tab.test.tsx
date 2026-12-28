@@ -20,7 +20,10 @@ import {
   testDashboard,
   testLoad,
   type,
+  focusOn,
+  undoAll,
 } from "./test-studio";
+import { choose } from "@/test/interact";
 
 /*
  * The Dashboard tab (spec "The slide inspector", "Dashboard tab"; web UI
@@ -346,5 +349,52 @@ describe("theme and accent (web UI redesign, stage 5)", () => {
     const fail = accentHint("#20242c", dark, "de");
     expect(fail.level).toBe("fail");
     expect(fail.text).toContain("1,18:1");
+  });
+});
+
+describe("one Undo per action in the Dashboard tab (#1466)", () => {
+  it("the name, the accent's hex and the duration typed join one step each; theme, project, the theme's accent, header, advance and transition are one each", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2) }]),
+      testLoad({
+        themes: {
+          builtins: [
+            { key: "netrics_dark", name: "netrics Dark", tokens: dark },
+            {
+              key: "light",
+              name: "Light",
+              tokens: BUILTIN_THEMES.light.tokens,
+            },
+          ],
+          custom: [],
+        },
+        degradable: {
+          projects: [{ id: ID(71), name: "Shop", archivedAt: null }],
+          devices: [],
+          convertible: [],
+          goals: [],
+        },
+      } as never),
+    ));
+    await openDashboardTab();
+    const name = byRole("textbox", t.name, panel());
+    await focusOn(name);
+    await type(name, "Sales 2");
+    await type(name, "Sales 24");
+    await choose(byRole("combobox", t.theme, panel()), /^Light/);
+    await choose(byRole("combobox", t.project, panel()), "Shop");
+    const accent = byRole("textbox", t.accent, panel());
+    await focusOn(accent);
+    await type(accent, "#6b728");
+    await type(accent, "#6b7280");
+    await click(byRole("button", t.useThemeAccent, panel()));
+    await click(byRole("switch", t.header, panel()));
+    await click(byRole("switch", t.advance, panel()));
+    const duration = byRole("spinbutton", t.duration, panel());
+    await focusOn(duration);
+    await type(duration, "4");
+    await type(duration, "45");
+    await click(byRole("radio", t.none, panel()));
+    expect(await undoAll()).toBe(9);
   });
 });

@@ -22,11 +22,12 @@ export const exclusionsGroup: SharedGroup<
     <FilterExclusions
       filters={studio.draft.settings.dataFilters ?? []}
       exclusions={widget.filterExclusions ?? []}
-      onChange={(filterExclusions) =>
+      onChange={(filterExclusions, step) =>
         dispatch({
           type: "updateWidget",
           widgetId: widget.id,
           patch: { filterExclusions },
+          ...(step ? { step } : {}),
         })
       }
     />

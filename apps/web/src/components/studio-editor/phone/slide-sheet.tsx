@@ -62,6 +62,7 @@ function WidgetTitle({ widget }: { widget: DashboardWidget }) {
               patch: {
                 title: event.target.value === "" ? null : event.target.value,
               },
+              step: "typing",
             })
           }
         />

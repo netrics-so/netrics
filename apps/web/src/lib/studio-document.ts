@@ -144,8 +144,13 @@ export interface StudioState {
   past: StudioDocument[];
   /** Undone drafts, newest last, for redo. */
   future: StudioDocument[];
-  /** Consecutive edits with the same key (typing) undo as one. */
-  lastEditKey: string | null;
+  /**
+   * The typing run going on: the field and target of the last edit that
+   * said `step: "typing"`, or null. The next typing edit of the same field
+   * of the same target joins its undo step; any other action, or the
+   * field losing the focus (`endTyping`), ends the run.
+   */
+  typing: TypingRun | null;
   /** For the polite live region; the counter makes a repeat re-announce. */
   announcement: { id: number; text: string } | null;
   /** The editor's language: announcements and problems use it. */
@@ -195,8 +200,19 @@ export function personalConfirmationApplies(
   );
 }
 
+/** What a typing edit joins on: one field of one target. */
+export type TypingRun = { field: string; target: string };
+
+/**
+ * "typing": the edit comes from typing in a field (or dragging a slider)
+ * and joins the undo step before it while the run goes on (`TypingRun`).
+ * Without it an edit is an undo step of its own.
+ */
+export type EditStep = "typing";
+
 /** What the draft may still do while a save runs. */
 const WHILE_FROZEN = new Set<StudioAction["type"]>([
+  "endTyping",
   "selectSlide",
   "selectWidget",
   "announce",
@@ -235,23 +251,23 @@ export type SlidePatch = Partial<
 export type StudioAction =
   | { type: "selectSlide"; slideId: string }
   | { type: "selectWidget"; widgetId: string | null }
-  | { type: "rename"; name: string }
+  | { type: "rename"; name: string; step?: EditStep }
   | { type: "setProject"; projectId: string | null }
   | {
       type: "updateSettings";
       patch: Partial<DashboardSettings>;
-      /**
-       * "own": an undo step of its own, as on `updateWidget` (a shared
-       * filter added or removed: the notice's Undo takes back exactly
-       * that). Otherwise edits of the same settings in a row are one step.
-       */
-      step?: "own";
+      step?: EditStep;
     }
   | { type: "addSlide" }
   | { type: "duplicateSlide"; slideId: string }
   | { type: "deleteSlide"; slideId: string }
   | { type: "moveSlide"; slideId: string; to: number }
-  | { type: "updateSlide"; slideId: string; patch: SlidePatch }
+  | {
+      type: "updateSlide";
+      slideId: string;
+      patch: SlidePatch;
+      step?: EditStep;
+    }
   /**
    * A new widget in the first free spot; `addMappings` (proposed for its
    * table, #947) join the filters as they are, in the same step, and only
@@ -268,13 +284,8 @@ export type StudioAction =
       widgetId: string;
       patch: WidgetPatch;
       dataFilters?: DashboardDataFilter[];
-      /**
-       * "own": an undo step of its own, never joined with the edits of the
-       * same fields before or after it (a removal a notice's Undo takes
-       * back exactly, such as a rows widget's column). Otherwise edits of
-       * the same fields in a row are one step (typing).
-       */
-      step?: "own";
+      /** Ignored with `dataFilters`: a change with its mappings is a step. */
+      step?: EditStep;
     }
   | { type: "deleteWidget"; widgetId: string }
   /**
@@ -287,6 +298,8 @@ export type StudioAction =
       widgetId: string;
       placement: StudioPlacement;
       format?: ScreenFormat;
+      /** "typing": a number typed in the Layout tab. */
+      step?: EditStep;
     }
   /** Arrow keys: one cell that way (over widgets in the way). */
   | {
@@ -343,7 +356,12 @@ export type StudioAction =
       widgetId: string | null;
     }
   /** Merges into the widget's type-specific options (#225). */
-  | { type: "updateWidgetOptions"; widgetId: string; patch: object }
+  | {
+      type: "updateWidgetOptions";
+      widgetId: string;
+      patch: object;
+      step?: EditStep;
+    }
   /**
    * The widget becomes another type (#225): `widget` holds its new fields
    * (see convertWidget); id and position stay, and the size grows to the
@@ -371,6 +389,8 @@ export type StudioAction =
       placement: StudioPlacement;
       addMappings?: AddedMapping[];
     }
+  /** A typing field lost the focus: the typing run ends. */
+  | { type: "endTyping" }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "discard" }
@@ -438,7 +458,7 @@ export function initialStudioState(
     selectedWidgetId: null,
     past: [],
     future: [],
-    lastEditKey: null,
+    typing: null,
     announcement: null,
     locale,
     revision: 0,
@@ -1083,22 +1103,49 @@ function withMappings(
   };
 }
 
-/** A new draft, remembered for undo (typing with one key undoes at once). */
+/**
+ * A new draft, remembered for undo: one undo step per edit, except that a
+ * typing edit (`join`) joins the step before when that was typing in the
+ * same field of the same target (#1466). A draft equal to the current one
+ * is no edit: no step, the state as it is (so `revision` stays and a
+ * removal notice's Undo keeps working).
+ */
 function edit(
   state: StudioState,
   draft: StudioDocument,
-  editKey: string | null = null,
+  join: TypingRun | null = null,
 ): StudioState {
-  const coalesce = editKey !== null && editKey === state.lastEditKey;
+  if (draft === state.draft || documentsEqual(draft, state.draft)) {
+    return state;
+  }
+  const joins =
+    join !== null &&
+    state.typing !== null &&
+    state.typing.field === join.field &&
+    state.typing.target === join.target;
   return {
     ...state,
     draft,
-    past: coalesce
+    past: joins
       ? state.past
       : [...state.past, state.draft].slice(-HISTORY_LIMIT),
     future: [],
-    lastEditKey: editKey,
+    typing: join,
   };
+}
+
+/** The typing run an action's edit joins, or null for a step of its own. */
+function typingRun(
+  action: { step?: EditStep },
+  field: string,
+  target: string,
+): TypingRun | null {
+  return action.step === "typing" ? { field, target } : null;
+}
+
+/** The sorted keys of a patch: the field a typing edit changes. */
+function patchField(patch: object): string {
+  return Object.keys(patch).sort().join(",");
 }
 
 function mapSlide(
@@ -1351,7 +1398,13 @@ export function createStudioReducer(newId: () => string) {
     state: StudioState,
     action: StudioAction,
   ): StudioState {
-    const next = reduce(state, action);
+    const reduced = reduce(state, action);
+    // Only a typing edit goes on with a typing run: any other action ends
+    // it (#1466).
+    const next =
+      reduced.typing !== null && !("step" in action && action.step === "typing")
+        ? { ...reduced, typing: null }
+        : reduced;
     // Every change of the draft or the history is a new revision.
     return next !== state &&
       (next.draft !== state.draft ||
@@ -1386,7 +1439,7 @@ function studioReducerOf(newId: () => string) {
             action.slideId === state.selectedSlideId
               ? state.selectedWidgetId
               : null,
-          lastEditKey: null,
+          typing: null,
         };
       case "selectWidget":
         return {
@@ -1396,20 +1449,24 @@ function studioReducerOf(newId: () => string) {
             selectedSlide(state)?.widgets.some((w) => w.id === action.widgetId)
               ? action.widgetId
               : null,
-          lastEditKey: null,
+          typing: null,
         };
+      case "endTyping":
+        return state;
       case "rename":
-        return edit(state, { ...draft, name: action.name }, "name");
+        return edit(
+          state,
+          { ...draft, name: action.name },
+          typingRun(action, "name", "document"),
+        );
       case "setProject":
         return edit(state, { ...draft, projectId: action.projectId });
-      case "updateSettings": {
-        const keys = Object.keys(action.patch).sort().join(",");
+      case "updateSettings":
         return edit(
           state,
           withSettings(draft, action.patch),
-          action.step === "own" ? null : `settings:${keys}`,
+          typingRun(action, patchField(action.patch), "settings"),
         );
-      }
       case "addSlide": {
         if (draft.slides.length >= STUDIO_LIMITS.slides) {
           return announce(
@@ -1519,17 +1576,19 @@ function studioReducerOf(newId: () => string) {
           }),
         );
       }
-      case "updateSlide": {
-        const keys = Object.keys(action.patch).sort().join(",");
+      case "updateSlide":
         return edit(
           state,
           mapSlide(draft, action.slideId, (slide) => ({
             ...slide,
             ...action.patch,
           })),
-          `slide:${action.slideId}:${keys}`,
+          typingRun(
+            action,
+            patchField(action.patch),
+            `slide:${action.slideId}`,
+          ),
         );
-      }
       case "addWidget": {
         const slide = selectedSlide(state);
         if (!slide) {
@@ -1583,7 +1642,6 @@ function studioReducerOf(newId: () => string) {
         if (!slide) {
           return state;
         }
-        const keys = Object.keys(action.patch).sort().join(",");
         const changed = mapSlide(draft, slide.id, (s) => ({
           ...s,
           widgets: s.widgets.map((widget) =>
@@ -1602,9 +1660,11 @@ function studioReducerOf(newId: () => string) {
           : edit(
               state,
               changed,
-              action.step === "own"
-                ? null
-                : `widget:${action.widgetId}:${keys}`,
+              typingRun(
+                action,
+                patchField(action.patch),
+                `widget:${action.widgetId}`,
+              ),
             );
       }
       case "deleteWidget": {
@@ -1662,7 +1722,6 @@ function studioReducerOf(newId: () => string) {
         if (!slide) {
           return state;
         }
-        const keys = Object.keys(action.patch).sort().join(",");
         return edit(
           state,
           mapSlide(draft, slide.id, (s) => ({
@@ -1676,7 +1735,11 @@ function studioReducerOf(newId: () => string) {
                 : widget,
             ),
           })),
-          `widget:${action.widgetId}:options:${keys}`,
+          typingRun(
+            action,
+            `options:${patchField(action.patch)}`,
+            `widget:${action.widgetId}`,
+          ),
         );
       }
       case "changeWidgetType": {
@@ -1747,7 +1810,7 @@ function studioReducerOf(newId: () => string) {
             draft: previous,
             past: state.past.slice(0, -1),
             future: [...state.future, draft],
-            lastEditKey: null,
+            typing: null,
             ...keepSelection(state, previous),
           },
           t("announce.undone"),
@@ -1764,7 +1827,7 @@ function studioReducerOf(newId: () => string) {
             draft: next,
             past: [...state.past, draft],
             future: state.future.slice(0, -1),
-            lastEditKey: null,
+            typing: null,
             ...keepSelection(state, next),
           },
           t("announce.redone"),
@@ -1777,7 +1840,7 @@ function studioReducerOf(newId: () => string) {
             draft: savedDocument(state.saved),
             past: [],
             future: [],
-            lastEditKey: null,
+            typing: null,
             ...keepSelection(state, state.saved),
           },
           t("announce.discarded"),
@@ -1805,7 +1868,7 @@ function studioReducerOf(newId: () => string) {
             // own ids and may have re-based the primary format.
             past: [],
             future: [],
-            lastEditKey: null,
+            typing: null,
             selectedSlideId: slide?.id ?? "",
             selectedWidgetId:
               widgetIndex >= 0
@@ -1825,7 +1888,7 @@ function studioReducerOf(newId: () => string) {
             draft: document,
             past: [],
             future: [],
-            lastEditKey: null,
+            typing: null,
             ...keepSelection(state, document),
           },
           t("announce.reloaded"),
@@ -1874,6 +1937,17 @@ type PlacementAction = Extract<
   { type: "placeWidget" | "nudgeWidget" | "resizeWidgetBy" }
 >;
 
+/** A number typed in the Layout tab joins while it is typed (#1466). */
+function placementRun(
+  action: PlacementAction,
+  widgetId: string,
+  format: ScreenFormat,
+): TypingRun | null {
+  return action.type === "placeWidget"
+    ? typingRun(action, `placement:${format}`, `widget:${widgetId}`)
+    : null;
+}
+
 function placementText(
   widget: DashboardWidget,
   to: StudioPlacement,
@@ -1914,7 +1988,6 @@ function placeWidget(state: StudioState, action: PlacementAction): StudioState {
     ...state,
     selectedSlideId: slide.id,
     selectedWidgetId: widget.id,
-    lastEditKey: null,
   };
   const { locale } = state;
   const t = messages(locale);
@@ -1985,6 +2058,7 @@ function placeWidget(state: StudioState, action: PlacementAction): StudioState {
           w.id === widget.id ? ({ ...w, ...placed } as DashboardWidget) : w,
         ),
       })),
+      placementRun(action, widget.id, format),
     ),
     placementText(widget, placed, locale),
   );
@@ -2153,7 +2227,6 @@ function placeInLayout(
     ...state,
     selectedSlideId: slide.id,
     selectedWidgetId: widget.id,
-    lastEditKey: null,
   };
   const { locale } = state;
   const t = messages(locale);
@@ -2217,6 +2290,7 @@ function placeInLayout(
     edit(
       selected,
       withSlideLayout(state.draft, slide.id, format, result.layout),
+      placementRun(action, widget.id, format),
     ),
     placementText(widget, placed, locale, from),
   );

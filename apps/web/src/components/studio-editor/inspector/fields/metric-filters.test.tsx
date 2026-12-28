@@ -15,6 +15,9 @@ import {
   stubStudioBrowser,
   testDashboard,
   testLoad,
+  type,
+  focusOn,
+  undoAll,
 } from "../test-studio";
 
 /*
@@ -111,7 +114,7 @@ const value = (n: number) =>
 const add = () => byRole("button", "Add filter", filters());
 
 /** Opens a Select or Combobox and clicks the option named `name`. */
-async function choose(control: HTMLElement, name: string) {
+async function choose(control: HTMLElement, name: string | RegExp) {
   await click(control);
   const option = allByRole("option", name)[0];
   if (!option) throw new Error(`no option ${name}`);
@@ -168,5 +171,44 @@ describe("filter rows keep their place and the focus", () => {
       queryByRole("combobox", "Filter 1: dimension", filters()),
     ).toBeNull();
     expect(document.activeElement).toBe(add());
+  });
+});
+
+describe("one Undo per action in the metric editor (#1466)", () => {
+  const orders = { ...sessions, key: "orders", name: "Orders" };
+  async function openWith(dimensions: Record<string, string> = {}) {
+    const w = widget(dimensions);
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2), widgets: [w] }]),
+      testLoad({ metrics: [sessions, orders] }),
+    ));
+    await settle(20);
+    await click(document.getElementById(widgetTargetId(w.id))!);
+  }
+
+  it("a filter value, a row removed, a row added with its value, the period and the metric need five Undos", async () => {
+    await openWith({ territory: "DE", device: "ios" });
+    await choose(value(1), "France");
+    await click(byRole("button", "Remove filter 2", filters()));
+    // A row added counts once it filters (its value chosen).
+    await click(add());
+    await choose(value(2), "iPhone");
+    await choose(byRole("combobox", "Period", inspector()), "Last 7 days");
+    await choose(byRole("combobox", "Metric", inspector()), /Orders/);
+    expect(await undoAll()).toBe(5);
+  });
+
+  it("typing in the title joins one step until the field loses the focus", async () => {
+    await openWith();
+    const title = byRole("textbox", /^Title/, inspector());
+    await focusOn(title);
+    await type(title, "D");
+    await type(title, "Do");
+    await type(title, "Dow");
+    // Another field takes the focus, then the title again: a new step.
+    await focusOn(byRole("combobox", "Period", inspector()));
+    await focusOn(title);
+    await type(title, "Down");
+    expect(await undoAll()).toBe(2);
   });
 });

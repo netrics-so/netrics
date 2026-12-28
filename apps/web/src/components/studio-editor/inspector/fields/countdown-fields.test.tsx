@@ -17,6 +17,8 @@ import {
   settle,
   stubStudioBrowser,
   type,
+  focusOn,
+  undoAll,
 } from "../test-studio";
 import {
   captureSaves,
@@ -24,6 +26,7 @@ import {
   studioBar,
   tabPanel,
 } from "./family-test-harness";
+import { choose } from "@/test/interact";
 
 /*
  * A countdown's fields (spec "Per type"; web UI redesign, stage 5, Task
@@ -148,5 +151,22 @@ describe("a countdown's Style tab", () => {
     ) as HTMLInputElement;
     expect(done.placeholder).toBe("Now");
     expect(done.maxLength).toBe(40);
+  });
+});
+
+describe("one Undo per action in the countdown editor (#1466)", () => {
+  it("the target typed joins one step; the time zone, Show target and the text when reached are one each", async () => {
+    unmount = await openOn(countdown, "Content");
+    await focusOn(date());
+    await type(date(), "2027-03-02");
+    await type(date(), "2027-03-12");
+    await choose(byRole("combobox", "Time zone", tabPanel()), "Europe/Berlin");
+    await click(byRole("tab", /^Style/, inspector()));
+    await click(byRole("switch", "Show target", tabPanel()));
+    const done = byRole("textbox", "Text when reached", tabPanel());
+    await focusOn(done);
+    await type(done, "G");
+    await type(done, "Go");
+    expect(await undoAll()).toBe(4);
   });
 });

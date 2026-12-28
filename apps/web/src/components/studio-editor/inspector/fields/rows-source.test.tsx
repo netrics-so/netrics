@@ -38,6 +38,8 @@ import {
   settle,
   stubStudioBrowser,
   testDashboard,
+  type as typeInto,
+  mountDraft,
 } from "../test-studio";
 import { RowsFields } from "./rows-source";
 
@@ -674,5 +676,128 @@ describe("a rows widget in the Studio", () => {
     await click(document.getElementById(widgetTargetId(rows.id))!);
     expect(allByRole("group", /^(Country|City)$/, inspector())).toHaveLength(1);
     expect(checking()).toBe(false);
+  });
+});
+
+describe("one Undo per action in the rows editor (#1466)", () => {
+  const ORDERS = "00000000-0000-4000-8000-0000000000b1";
+  const TEAMS = "00000000-0000-4000-8000-0000000000b2";
+  const MODEL_ID = "00000000-0000-4000-8000-0000000000b3";
+  const fields = [
+    { id: "id", name: "ID", type: "string" as const, nullable: false },
+    { id: "amount", name: "Amount", type: "decimal" as const, nullable: false },
+    { id: "country", name: "Country", type: "string" as const, nullable: true },
+    { id: "city", name: "City", type: "string" as const, nullable: true },
+    { id: "team", name: "Team", type: "string" as const, nullable: true },
+    { id: "note", name: "Note", type: "string" as const, nullable: true },
+    { id: "kind", name: "Kind", type: "string" as const, nullable: true },
+  ];
+  const sources: BindableTable[] = [
+    table({ id: ORDERS, name: "Orders", fields }),
+    table({ id: TEAMS, name: "Teams", fields }),
+  ];
+  // A shared filter on a model dimension read from the Teams table: the
+  // switch to Teams proposes its mapping (ADR 0032 §4).
+  const catalog: PublishedModelCatalog["models"] = [
+    {
+      modelId: MODEL_ID,
+      modelName: "Sales",
+      measures: [{ id: "n", name: "N" }],
+      dimensions: [
+        {
+          id: "country",
+          name: "Country",
+          type: "string",
+          datasetId: TEAMS,
+          fieldId: "country",
+        },
+      ],
+    },
+  ];
+  const country = {
+    id: "country",
+    name: "Country",
+    type: "string" as const,
+    mode: "values" as const,
+    mappings: [{ modelId: MODEL_ID, dimensionId: "country" }],
+    defaultValue: null,
+  };
+  const start: RowsWidget = {
+    ...widget(),
+    id: ID(21),
+    binding: {
+      source: { table: { ref: ORDERS } },
+      columns: [{ id: "id" }, { id: "amount" }],
+      sort: { columnId: "id", direction: "asc" },
+      limit: 10,
+      exclusions: [],
+    },
+  };
+
+  /** The rows fields over the real reducer; checks answer at once. */
+  async function editor() {
+    const draft = await mountDraft(
+      testDashboard([{ id: ID(2), widgets: [start] }], {
+        settings: { ...testDashboard([]).settings, dataFilters: [country] },
+      }),
+      (state, dispatch) => (
+        <RowsFields
+          widget={state.draft.slides[0]!.widgets[0] as RowsWidget}
+          models={catalog}
+          tables={sources}
+          filters={state.draft.settings.dataFilters ?? []}
+          env={env}
+          dispatch={dispatch}
+          workspaceId="00000000-0000-4000-8000-0000000000ff"
+          versions={[]}
+          preview={null}
+          probeColumns={async () => ({ checked: true })}
+        />
+      ),
+    );
+    view = draft;
+    return draft;
+  }
+
+  it("the source switch with its mappings, sort, direction, rows and three column edits need seven Undos", async () => {
+    const draft = await editor();
+    // The source switch brings the proposed mapping: one step.
+    await click(byRole("combobox", "Source"));
+    await click(byRole("option", /Teams/));
+    await settle();
+    const after = draft.state().draft;
+    expect(after.settings.dataFilters![0]!.mappings).toContainEqual({
+      table: TEAMS,
+      fieldId: "country",
+    });
+    expect(draft.state().past).toHaveLength(1);
+    // One column added, moved and removed.
+    const columnsBefore = allByRole("combobox", "Field").length;
+    await click(byRole("combobox", "Add column"));
+    await click(
+      allByRole("option").find(
+        (option) => !option.getAttribute("aria-disabled"),
+      )!,
+    );
+    await settle();
+    expect(allByRole("combobox", "Field")).toHaveLength(columnsBefore + 1);
+    await click(byRole("button", "Move column 2 down"));
+    await click(byRole("button", "Remove column 1"));
+    // The sort, its direction and the number of rows.
+    await click(byRole("combobox", "Sort by"));
+    await click(allByRole("option").at(-1)!);
+    await click(byRole("radio", "Descending"));
+    await typeInto(byRole("spinbutton", "Rows"), "25");
+    expect(draft.steps()).toBe(7);
+  });
+
+  it("typing a column heading joins one step", async () => {
+    const draft = await editor();
+    const heading = byRole("textbox", "Heading", column("ID"));
+    await act(async () => heading.focus());
+    await typeInto(heading, "N");
+    await typeInto(heading, "Nu");
+    await typeInto(heading, "Num");
+    expect(draft.steps()).toBe(1);
   });
 });

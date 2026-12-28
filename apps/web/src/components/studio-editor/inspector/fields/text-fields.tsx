@@ -91,6 +91,7 @@ export function TextDataFields({
                 type: "updateWidget",
                 widgetId: widget.id,
                 patch: { text: read.value },
+                step: "typing",
               });
           }}
         />

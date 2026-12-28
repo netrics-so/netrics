@@ -10,7 +10,19 @@ import { studioEn } from "@/messages/studio/en";
 import { LayoutTab } from "./layout-tab";
 import { autoAsCustom, toSlideLayout } from "@/lib/studio-layouts";
 
-import { ID, allByRole, byRole, click, textWidget, type } from "./test-studio";
+import { choose } from "@/test/interact";
+
+import {
+  ID,
+  allByRole,
+  byRole,
+  click,
+  testDashboard,
+  textWidget,
+  type,
+  focusOn,
+  mountDraft,
+} from "./test-studio";
 
 /*
  * The widget's Layout tab (spec "Layout tab"; web UI redesign, stage 5,
@@ -78,6 +90,8 @@ describe("the Layout tab", () => {
         type: "placeWidget",
         widgetId: ID(11),
         placement: { x: 8, y: 0, w: 4, h: 2 },
+        // Typed: its keystrokes join one undo step (#1466).
+        step: "typing",
       },
     ]);
     expect(document.body.textContent).not.toContain(t.overlap);
@@ -92,11 +106,15 @@ describe("the Layout tab", () => {
         type: "placeWidget",
         widgetId: ID(11),
         placement: { x: 0, y: 0, w: 6, h: 2 },
+        // Typed: its keystrokes join one undo step (#1466).
+        step: "typing",
       },
       {
         type: "placeWidget",
         widgetId: ID(11),
         placement: { x: 0, y: 0, w: 4, h: 3 },
+        // Typed: its keystrokes join one undo step (#1466).
+        step: "typing",
       },
     ]);
   });
@@ -226,5 +244,47 @@ describe("the Layout tab", () => {
       },
     ]);
     expect(document.activeElement).toBe(byRole("switch", t.hideInFormat));
+  });
+});
+
+describe("one Undo per action in the Layout tab (#1466)", () => {
+  it("Looks good, a page move and Hide are one each; a size typed joins one", async () => {
+    const widget = textWidget(11);
+    const auto = autoAsCustom({ widgets: [widget] }, "16x9", "9x16");
+    const custom = toSlideLayout("9x16", {
+      ...auto,
+      pages: 2,
+      placements: auto.placements.map((placement) => ({
+        ...placement,
+        autoPlaced: true,
+      })),
+    });
+    const draft = await mountDraft(
+      testDashboard([{ id: ID(2), widgets: [widget], layouts: [custom] }]),
+      (state, dispatch) => {
+        const shown = state.draft.slides[0]!;
+        return (
+          <LayoutTab
+            widget={shown.widgets[0]!}
+            slide={shown}
+            primaryFormat="16x9"
+            customFormat="9x16"
+            dispatch={dispatch}
+            label="Hello"
+            fontScale={1}
+            showHeader
+          />
+        );
+      },
+    );
+    unmount = draft.unmount;
+    await click(byRole("button", t.looksGood));
+    await choose(byRole("combobox", t.page), /^Page 2/);
+    const height = byRole("spinbutton", t.height);
+    await focusOn(height);
+    await type(height, "3");
+    await type(height, "4");
+    await click(byRole("switch", t.hideInFormat));
+    expect(draft.steps()).toBe(4);
   });
 });

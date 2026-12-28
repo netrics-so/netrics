@@ -169,6 +169,10 @@ export function DashboardTab(): ReactElement {
   const { settings } = draft;
   const update = (patch: Partial<DashboardSettings>) =>
     dispatch({ type: "updateSettings", patch });
+  // Typed (or picked by dragging): its changes join one undo step while
+  // it goes on (#1466).
+  const type = (patch: Partial<DashboardSettings>) =>
+    dispatch({ type: "updateSettings", patch, step: "typing" });
   const own = problems.filter((problem) => problem.slideId === null);
   // An emptied Name is held: the draft keeps the last one and Save waits.
   const name = useHeld({
@@ -254,7 +258,8 @@ export function DashboardTab(): ReactElement {
           onChange={(event) => {
             const text = event.target.value;
             const read = name.onTextChange(text);
-            if (read.ok) dispatch({ type: "rename", name: read.value });
+            if (read.ok)
+              dispatch({ type: "rename", name: read.value, step: "typing" });
           }}
         />
       </Field>
@@ -300,7 +305,7 @@ export function DashboardTab(): ReactElement {
                   : hint.level === "warn"
                     ? { warning: hint.text }
                     : { description: hint.text })}
-              onValueChange={(accentColor) => update({ accentColor })}
+              onValueChange={(accentColor) => type({ accentColor })}
               onTextChange={accent.onTextChange}
             />
           </div>
@@ -358,11 +363,11 @@ export function DashboardTab(): ReactElement {
               // onValueChange; a whole number it does not take, here.
               const read = duration.onTextChange(text, parsed);
               if (read.ok && read.value !== null && parsed === null)
-                update({ defaultSlideSeconds: read.value });
+                type({ defaultSlideSeconds: read.value });
             }}
             onValueChange={(seconds) => {
               // Emptied: held as unfinished above; the draft keeps its own.
-              if (seconds !== null) update({ defaultSlideSeconds: seconds });
+              if (seconds !== null) type({ defaultSlideSeconds: seconds });
             }}
             labels={{
               increment: inspector("increase"),

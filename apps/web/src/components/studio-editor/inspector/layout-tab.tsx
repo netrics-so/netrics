@@ -198,6 +198,8 @@ export function LayoutTab({
                     widgetId: widget.id,
                     placement: edges[edge].apply(value),
                     ...(customFormat ? { format: customFormat } : {}),
+                    // Typed: its keystrokes join one undo step (#1466).
+                    step: "typing",
                   })
                 }
               />

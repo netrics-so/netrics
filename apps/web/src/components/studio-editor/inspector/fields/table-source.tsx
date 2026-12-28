@@ -247,6 +247,8 @@ export function TableMeasureDataFields({
                   type: "updateWidget",
                   widgetId: widget.id,
                   patch: { options: { ...widget.options, limit } },
+                  // Typed: its keystrokes join one undo step (#1466).
+                  step: "typing",
                 })
               }
             />
@@ -299,7 +301,9 @@ export function TableMeasureDataFields({
           <FilterExclusions
             filters={filters}
             exclusions={binding.exclusions}
-            onChange={(exclusions) => update({ exclusions })}
+            onChange={(exclusions, step) =>
+              update({ exclusions }, [], undefined, step)
+            }
           />
           <InteractionField
             widget={{ ...widget, binding: measureQueryBinding(binding) }}

@@ -23,6 +23,7 @@ import { FilterValueInput } from "@/components/filters/filter-value-input";
 import { pinnedTableVersions } from "@/lib/dashboard-data-api";
 import { newDataId } from "@/lib/data-editing";
 import { useT } from "@/lib/i18n/client";
+import type { EditStep } from "@/lib/studio-document";
 import {
   tableAtVersion,
   tablePreparationId,
@@ -144,10 +145,10 @@ export function FiltersTab({
       : table;
   };
 
-  // A change of the filters resets the bar's preview values (#56).
-  // Adding or removing a filter is an undo step of its own, so the
-  // notice's Undo takes back exactly the removal.
-  const save = (dataFilters: DashboardDataFilter[], step?: "own") => {
+  // A change of the filters resets the bar's preview values (#56). Each
+  // change is an undo step of its own (a removal's notice takes back
+  // exactly the removal); only typing joins (#1466).
+  const save = (dataFilters: DashboardDataFilter[], step?: EditStep) => {
     setFilterValues({});
     dispatch({
       type: "updateSettings",
@@ -155,11 +156,16 @@ export function FiltersTab({
       ...(step ? { step } : {}),
     });
   };
-  const update = (id: string, patch: Partial<DashboardDataFilter>) =>
+  const update = (
+    id: string,
+    patch: Partial<DashboardDataFilter>,
+    step?: EditStep,
+  ) =>
     save(
       filters.map((filter) =>
         filter.id === id ? { ...filter, ...patch } : filter,
       ),
+      step,
     );
 
   // A new filter starts on a model's first dimension, else on a bound
@@ -192,20 +198,17 @@ export function FiltersTab({
         : null;
     if (!start || start.field.type === "json") return;
     const type = start.field.type;
-    save(
-      [
-        ...filters,
-        {
-          id: newDataId(),
-          name: start.field.name,
-          type,
-          mode: type === "date" || type === "timestamp" ? "range" : "values",
-          mappings: [start.mapping(start.field.id)],
-          defaultValue: null,
-        },
-      ],
-      "own",
-    );
+    save([
+      ...filters,
+      {
+        id: newDataId(),
+        name: start.field.name,
+        type,
+        mode: type === "date" || type === "timestamp" ? "range" : "values",
+        mappings: [start.mapping(start.field.id)],
+        defaultValue: null,
+      },
+    ]);
   };
 
   return (
@@ -234,12 +237,9 @@ export function FiltersTab({
           allTables={documentTables}
           workspaceId={workspaceId}
           valuesFrom={{ versions }}
-          onChange={(patch) => update(filter.id, patch)}
+          onChange={(patch, step) => update(filter.id, patch, step)}
           onRemove={() => {
-            save(
-              filters.filter((item) => item.id !== filter.id),
-              "own",
-            );
+            save(filters.filter((item) => item.id !== filter.id));
             removed({ text: t("removed") });
             // The pressed button went with its section.
             addButton.current?.focus();
@@ -306,7 +306,8 @@ function FilterSection({
   allTables: readonly Table[];
   workspaceId: string;
   valuesFrom: { versions: Readonly<Record<string, number>> };
-  onChange(patch: Partial<DashboardDataFilter>): void;
+  /** `step` "typing": typed (the label, a range's end). */
+  onChange(patch: Partial<DashboardDataFilter>, step?: EditStep): void;
   onRemove(): void;
 }) {
   const t = useT("studio.filtersTab");
@@ -396,7 +397,7 @@ function FilterSection({
           onChange={(event) => {
             const text = event.target.value;
             const read = label.onTextChange(text);
-            if (read.ok) onChange({ name: read.value });
+            if (read.ok) onChange({ name: read.value }, "typing");
           }}
         />
       </Field>
@@ -567,7 +568,9 @@ function FilterSection({
         description={t("defaultValueHint")}
         valuesFrom={valuesFrom}
         value={filter.defaultValue}
-        onChange={(value) => onChange({ defaultValue: value ?? null })}
+        onChange={(value, step) =>
+          onChange({ defaultValue: value ?? null }, step)
+        }
       />
       <FilterValueInput
         workspaceId={workspaceId}
@@ -576,7 +579,9 @@ function FilterSection({
         description={t("fixedScopeHint")}
         valuesFrom={valuesFrom}
         value={filter.fixedValue ?? null}
-        onChange={(value) => onChange({ fixedValue: value ?? null })}
+        onChange={(value, step) =>
+          onChange({ fixedValue: value ?? null }, step)
+        }
       />
       <div>
         <Button variant="ghost" tone="danger" icon="trash" onClick={onRemove}>

@@ -62,7 +62,11 @@ export function ScopeFields({
   /** The dashboard's shared filters, as saved. */
   filters: DashboardDataFilter[];
   value: ScopeValue;
-  onChange: (value: ScopeValue) => void;
+  /**
+   * `step` "typing": a change typed in a range's From or To (the Studio
+   * joins its keystrokes into one undo step); a choice has none.
+   */
+  onChange: (value: ScopeValue, step?: "typing") => void;
   disabled?: boolean;
   /** What is wrong with the scope (a ticked filter without a value). */
   error?: string;
@@ -122,7 +126,7 @@ export function ScopeFields({
                       value={value[filter.id] ?? null}
                       disabled={disabled}
                       onChange={(next) =>
-                        onChange({ ...value, [filter.id]: next })
+                        onChange({ ...value, [filter.id]: next }, "typing")
                       }
                     />
                   )}

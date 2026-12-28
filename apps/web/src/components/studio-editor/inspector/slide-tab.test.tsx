@@ -18,6 +18,8 @@ import {
   testDashboard,
   testLoad,
   type,
+  focusOn,
+  undoAll,
 } from "./test-studio";
 
 /*
@@ -231,3 +233,55 @@ const pinned = {
   },
   options: { view: "value", limit: 20 },
 } as unknown as DashboardWidget;
+
+describe("one Undo per action in the Slide tab (#1466)", () => {
+  const SCORE: DashboardDataFilter = {
+    id: "score",
+    name: "Score",
+    type: "integer",
+    mode: "range",
+    mappings: [],
+    defaultValue: null,
+  } as DashboardDataFilter;
+
+  it("the name typed joins one step; each dim change let go, show on screens, the logo, a scope and the background are one each", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard(
+        [{ id: ID(2), background: { imageId: PHOTO.id, dim: 40 } }],
+        {
+          settings: { ...testDashboard([]).settings, dataFilters: [SCORE] },
+        },
+      ),
+      testLoad({ images: [PHOTO] }),
+    ));
+    const name = byRole("textbox", t.name, inspector());
+    await focusOn(name);
+    await type(name, "S");
+    await type(name, "Sa");
+    // Two changes of the slider, each let go (a key, a click on its
+    // track): two steps. Joined while dragged: slide-tab-dim.test.tsx.
+    const dim = byRole("slider", undefined, inspector());
+    await focusOn(dim);
+    await type(dim, "45");
+    await type(dim, "50");
+    await click(byRole("switch", t.showOnScreens, inspector()));
+    const logo = byRole("group", t.logo, inspector());
+    await click(byRole("button", images.change, logo));
+    await click(
+      byRole("button", "Office.jpg", byRole("dialog", images.chooseTitle)),
+    );
+    // A scope: the filter ticked and its range typed.
+    await click(byRole("checkbox", "Score", inspector()));
+    const from = byRole("textbox", "From", inspector());
+    await focusOn(from);
+    await type(from, "5");
+    await click(
+      byRole(
+        "button",
+        images.remove,
+        byRole("group", t.background, inspector()),
+      ),
+    );
+    expect(await undoAll()).toBe(7);
+  });
+});

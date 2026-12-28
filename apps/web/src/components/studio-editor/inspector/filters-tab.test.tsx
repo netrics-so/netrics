@@ -19,7 +19,10 @@ import {
   stubStudioBrowser,
   testDashboard,
   type,
+  focusOn,
+  undoAll,
 } from "./test-studio";
+import { choose } from "@/test/interact";
 
 /*
  * The Filters tab (spec "The slide inspector", "Filters tab"; web UI
@@ -357,3 +360,57 @@ function sectionOf(title: string): HTMLElement | undefined {
 function labelOf(title: string): HTMLInputElement {
   return byRole("textbox", t.label, sectionOf(title)!) as HTMLInputElement;
 }
+
+describe("one Undo per action in the Filters tab (#1466)", () => {
+  it("a label typed joins one step; a mapping, an orphaned mapping removed, a filter added and one removed are one each", async () => {
+    const gone = `prepared:${ID(60)}:gone`;
+    // A published model: Add filter starts a filter on its dimension.
+    const others = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        String(input).includes("/dashboards/published-models")
+          ? Response.json({
+              models: [
+                {
+                  modelId: ID(70),
+                  modelName: "Sales",
+                  measures: [{ id: "n", name: "N" }],
+                  dimensions: [{ id: "team", name: "Team", type: "string" }],
+                },
+              ],
+            })
+          : others(input, init),
+      ),
+    );
+    ({ unmount } = await mountStudio(
+      dashboard([
+        filter("region", "Region", [
+          { table: SALES, fieldId: "region" },
+          { table: gone, fieldId: "area" },
+        ]),
+        filter("channel", "Channel", []),
+      ]),
+    ));
+    await openFilters();
+    await focusOn(labelOf("Channel"));
+    await type(labelOf("Channel"), "Channels");
+    await type(labelOf("Channels"), "Channels!");
+    // One mapping: the Channel filter on the sales output's Region.
+    await choose(
+      allByRole("combobox", SALES, sectionOf("Channels!"))[0]!,
+      "Region",
+    );
+    await click(
+      byRole(
+        "button",
+        t.orphanedRemove.replace("{source}", t.unknownSource),
+        inspector(),
+      ),
+    );
+    await click(byRole("button", t.addFilter, inspector()));
+    expect(allByRole("button", t.removeFilter, inspector())).toHaveLength(3);
+    await click(byRole("button", t.removeFilter, sectionOf("Region")!));
+    expect(await undoAll()).toBe(5);
+  });
+});

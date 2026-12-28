@@ -13,6 +13,8 @@ import {
   settle,
   stubStudioBrowser,
   type,
+  focusOn,
+  undoAll,
 } from "../test-studio";
 import {
   captureSaves,
@@ -165,5 +167,20 @@ describe("the text's limit, heard once (fix round 1)", () => {
     await type(field(), "x".repeat(498));
     expect(errorOf().join(" ")).toContain("Within 500 characters again.");
     expect(errorOf().join(" ")).not.toContain("498");
+  });
+});
+
+describe("one Undo per action in the text editor (#1466)", () => {
+  it("the text typed joins one step; Size and Align are one each", async () => {
+    unmount = await openOn(text("Hi"), "Content");
+    const field = byRole("textbox", "Text", tabPanel());
+    await focusOn(field);
+    await type(field, "Hi!");
+    await type(field, "Hi!!");
+    await type(field, "Hi!!!");
+    await click(byRole("tab", /^Style/, inspector()));
+    await click(byRole("radio", "Body", byRole("radiogroup", "Size")));
+    await click(byRole("radio", "Right", byRole("radiogroup", "Align")));
+    expect(await undoAll()).toBe(3);
   });
 });

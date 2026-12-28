@@ -3,7 +3,7 @@
 import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
 import { Select } from "@netrics/ui/components/select";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import type { MetricAggregation, WorkspaceMetric } from "@netrics/contracts";
 import {
@@ -17,6 +17,7 @@ import { ConnectorMark } from "@/components/data-area/connector-mark";
 import { metricPickerLabel } from "@/lib/format-metric";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { StudioAction, WidgetPatch } from "@/lib/studio-document";
+import { useTrackEdit } from "@/lib/studio-pending";
 import {
   bindMetricPatch,
   connectionsForType,
@@ -26,7 +27,11 @@ import {
   scopePatch,
 } from "@/lib/studio-inspector";
 import type { DataWidget, StudioConnection } from "@/lib/studio-widgets";
-import { offersResourceChoice, resourceFieldLabel } from "@/lib/tile-resource";
+import {
+  hasResources,
+  offersResourceChoice,
+  resourceFieldLabel,
+} from "@/lib/tile-resource";
 
 import type { StudioCurrency } from "../../shared/studio-types";
 import { useListLoadError } from "../../shared/use-option-list";
@@ -34,7 +39,7 @@ import { CurrencyField } from "./metric-currency";
 import { ALL_APPS, AppPicker } from "./table/app-picker";
 import { PeriodField } from "./table/period-field";
 import { useSidePlace } from "./metric-side";
-import { useResources } from "./use-metric-choices";
+import { useResources, useResourcesReader } from "./use-metric-choices";
 
 /*
  * The metric binding of the metric family and of each side of a compare
@@ -77,10 +82,51 @@ export function MetricBinding(props: MetricBindingProps) {
   const ofConnection = candidates.filter(
     (candidate) => candidate.connectionId === widget.connectionId,
   );
+  const readResources = useResourcesReader(props.workspaceId);
+  const track = useTrackEdit();
+  // The latest pick, and whether the fields are still shown: an answer
+  // for an earlier pick, or for fields gone, is dropped.
+  const picked = useRef(0);
+  const shown = useRef(true);
+  // An answer applies to the widget as it is then (a compare widget's
+  // side is written into the widget of that render).
+  const latestUpdate = useRef(update);
+  useEffect(() => {
+    latestUpdate.current = update;
+  });
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+  /**
+   * Another metric, in one undo step with the name of its scope (#194):
+   * a widget of all its resources is named by them ("All apps") once they
+   * are read, here when it is picked, never later by an effect (#1466).
+   */
   const bind = (next: WorkspaceMetric | undefined) => {
     if (!next) return;
     const patch = bindMetricPatch(widget, next);
-    if (patch) update(patch);
+    if (!patch) return;
+    const pick = ++picked.current;
+    // One resource kept, or none to add up: nothing to name.
+    const patched = { ...widget, ...patch } as DataWidget;
+    if (!hasResources(next) || patched.dimensions[RESOURCE_DIMENSION]) {
+      update(patch);
+      return;
+    }
+    const current = () => shown.current && picked.current === pick;
+    const read = readResources(next).then((known) => {
+      if (!current()) return;
+      const scope = known
+        ? scopePatch(patched, known.resources.length, known.noun, locale)
+        : null;
+      latestUpdate.current(
+        scope ? ({ ...patch, ...scope } as WidgetPatch) : patch,
+      );
+    });
+    void track(read, current);
   };
   const markOf = (connectionId: string, name: string) => {
     const connection = props.connections?.[connectionId];
@@ -186,14 +232,13 @@ export function MetricBinding(props: MetricBindingProps) {
 /**
  * "App or site" (the connector's noun): all of them added up, or one
  * (#194). A widget of all resources is named by their scope ("Downloads ·
- * All apps") on the canvas as soon as they are known. Not while a bar or
- * table groups by the resource.
+ * All apps"): written with the metric's pick, or with "All" chosen here.
+ * Not while a bar or table groups by the resource.
  */
 function ResourceField({
   widget,
   metric,
   workspaceId,
-  dispatch,
   side,
   update,
 }: MetricBindingProps & { update: (patch: WidgetPatch) => void }) {
@@ -207,22 +252,6 @@ function ResourceField({
     { resources: resources.list },
     { plural: noun.plural, place },
   );
-  const scope = scopePatch(
-    widget,
-    resources.resources?.length ?? null,
-    resources.noun,
-    locale,
-  );
-  const scopeKey = scope ? JSON.stringify(scope) : "";
-  useEffect(() => {
-    if (scopeKey) {
-      dispatch({
-        type: "updateWidget",
-        widgetId: widget.id,
-        patch: JSON.parse(scopeKey) as WidgetPatch,
-      });
-    }
-  }, [scopeKey, widget.id, dispatch]);
   const resourceId = widget.dimensions[RESOURCE_DIMENSION] ?? null;
   const groupedByResource =
     (widget.type === "bar" || widget.type === "table") &&

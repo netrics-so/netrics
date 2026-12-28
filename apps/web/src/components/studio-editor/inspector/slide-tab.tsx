@@ -20,7 +20,7 @@ import {
 import { ScopeFields } from "@/components/build/scope-fields";
 import { pinnedTableVersions } from "@/lib/dashboard-data-api";
 import { useT } from "@/lib/i18n/client";
-import type { StudioSlide } from "@/lib/studio-document";
+import type { EditStep, StudioSlide } from "@/lib/studio-document";
 
 import { useStudio } from "../context/studio-context";
 import { heldNumber, useHeld } from "../session/use-held";
@@ -66,6 +66,9 @@ export function SlideTab({
   const { draft, dispatch } = useStudio();
   const update = (patch: Parameters<typeof updateSlide>[0]) =>
     dispatch(updateSlide(patch, slide.id));
+  // Typed (or dragged): its changes join one undo step while it goes on.
+  const type = (patch: Parameters<typeof updateSlide>[0]) =>
+    dispatch(updateSlide(patch, slide.id, "typing"));
   const defaultSeconds = draft.settings.defaultSlideSeconds;
   const filters = draft.settings.dataFilters ?? [];
   // A whole number outside 5 to 3,600 goes into the draft as before:
@@ -104,7 +107,7 @@ export function SlideTab({
           maxLength={STUDIO_LIMITS.slideNameLength}
           placeholder={rail("slide", { number: index + 1 })}
           onChange={(event) =>
-            update({
+            type({
               name: event.target.value === "" ? null : event.target.value,
             })
           }
@@ -126,9 +129,9 @@ export function SlideTab({
             // take, here.
             const read = duration.onTextChange(text, parsed);
             if (read.ok && read.value !== null && parsed === null)
-              update({ durationSeconds: read.value });
+              type({ durationSeconds: read.value });
           }}
-          onValueChange={(durationSeconds) => update({ durationSeconds })}
+          onValueChange={(durationSeconds) => type({ durationSeconds })}
           labels={{
             increment: inspector("increase"),
             decrement: inspector("decrease"),
@@ -165,10 +168,12 @@ export function SlideTab({
           step={5}
           valueText={(percent) => t("dimValue", { percent })}
           onValueChange={(dim) =>
-            update({
+            type({
               background: { imageId: slide.background!.imageId, dim },
             })
           }
+          // A drag (or a key) ends: the next one is a step of its own.
+          onValueCommitted={() => dispatch({ type: "endTyping" })}
         />
       ) : null}
       <ImageField
@@ -188,7 +193,7 @@ export function SlideTab({
             valuesFrom={{ versions: pinnedTableVersions(draft.slides) }}
             filters={filters}
             value={scope}
-            onChange={(next) => {
+            onChange={(next, step) => {
               const kept = Object.entries(next);
               setTicked({
                 slideId: slide.id,
@@ -196,7 +201,7 @@ export function SlideTab({
                   kept.filter(([, value]) => !restricts(value)),
                 ),
               });
-              update({
+              (step === "typing" ? type : update)({
                 scope: Object.fromEntries(
                   kept.filter(([, value]) => restricts(value)),
                 ) as StudioSlide["scope"],
@@ -232,6 +237,12 @@ function updateSlide(
     { type: "updateSlide" }
   >["patch"],
   slideId: string,
+  step?: EditStep,
 ) {
-  return { type: "updateSlide" as const, slideId, patch };
+  return {
+    type: "updateSlide" as const,
+    slideId,
+    patch,
+    ...(step ? { step } : {}),
+  };
 }

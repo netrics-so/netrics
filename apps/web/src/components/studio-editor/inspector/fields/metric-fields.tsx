@@ -80,7 +80,7 @@ export function MetricGrouping({
   updateOptions,
 }: Pick<FamilyContext<Grouped["type"]>, "widget" | "slideId" | "dispatch"> & {
   /** A bar's or a table's `updateOptions`. */
-  updateOptions: (patch: { limit: number }) => void;
+  updateOptions: (patch: { limit: number }, step?: "typing") => void;
   metric: WorkspaceMetric | undefined;
   workspaceId: string;
 }) {
@@ -138,7 +138,7 @@ export function MetricGrouping({
           text={number.text}
           onTextChange={number.onTextChange}
           onValueChange={(next) => {
-            if (next !== null) updateOptions({ limit: next });
+            if (next !== null) updateOptions({ limit: next }, "typing");
           }}
           labels={{ increment: t("increase"), decrement: t("decrease") }}
         />

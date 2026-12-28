@@ -1,9 +1,15 @@
-import { act } from "react";
-import { vi } from "vitest";
+import { act, useReducer, type ReactNode } from "react";
+import { expect, vi } from "vitest";
 
 import type { Dashboard, DashboardWidget } from "@netrics/contracts";
 
 import { mountI18n } from "@/lib/i18n/test-render";
+import {
+  createStudioReducer,
+  initialStudioState,
+  type StudioAction,
+  type StudioState,
+} from "@/lib/studio-document";
 import type { Locale } from "@netrics/domain";
 
 import { StudioEditor } from "../studio-editor";
@@ -267,4 +273,83 @@ export async function type(element: HTMLElement, value: string) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await settle();
+}
+
+/*
+ * For the "N actions, N Undos" tests (#1466, Review Focus 2): how many
+ * undo steps a person's actions in an editor made. In the mounted Studio
+ * the bar's Undo is pressed until it is disabled (nothing left to undo);
+ * for an editor's fields mounted on their own, the real reducer holds
+ * the draft (`mountDraft`) and its history is read.
+ */
+
+/** Presses the bar's Undo until nothing is left; how many presses. */
+export async function undoAll(): Promise<number> {
+  const bar = document.querySelector<HTMLElement>(
+    '[data-testid="studio-bar"]',
+  )!;
+  let presses = 0;
+  for (;;) {
+    const undo = byRole("button", "Undo", bar);
+    if (
+      undo.getAttribute("aria-disabled") === "true" ||
+      undo.hasAttribute("disabled")
+    )
+      return presses;
+    await click(undo);
+    presses += 1;
+    if (presses > 50) throw new Error("Undo never ran out");
+  }
+}
+
+/** Gives `element` the focus (a person entering the field). */
+export async function focusOn(element: HTMLElement): Promise<void> {
+  await act(async () => element.focus());
+}
+
+/**
+ * Fields mounted on their own over the real reducer: `render` draws them
+ * from the state, with its dispatch, and redraws after each action.
+ */
+export async function mountDraft(
+  dashboard: Dashboard,
+  render: (
+    state: StudioState,
+    dispatch: (action: StudioAction) => void,
+  ) => ReactNode,
+  locale: "en" | "de" = "en",
+) {
+  let next = 5000;
+  const reducer = createStudioReducer(
+    () => `00000000-0000-4000-8000-${String(next++).padStart(12, "0")}`,
+  );
+  const start = initialStudioState(dashboard, locale);
+  let latest = start;
+  let send: (action: StudioAction) => void = () => undefined;
+  function Draft() {
+    const [state, dispatch] = useReducer(reducer, start);
+    latest = state;
+    send = dispatch;
+    return render(state, dispatch);
+  }
+  const mounted = await mountI18n(<Draft />, locale);
+  return {
+    state: () => latest,
+    dispatch: (action: StudioAction) => act(async () => send(action)),
+    /**
+     * The undo steps made since mounting: each Undo takes one back, and
+     * after exactly that many the draft is the one it started from.
+     */
+    steps(): number {
+      let state = latest;
+      const steps = state.past.length;
+      for (let n = 0; n < steps; n += 1) {
+        state = reducer(state, { type: "undo" });
+        if (n < steps - 1) expect(state.draft).not.toEqual(start.draft);
+      }
+      expect(state.draft).toEqual(start.draft);
+      return steps;
+    },
+    unmount: mounted.unmount,
+  };
 }

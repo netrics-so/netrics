@@ -40,7 +40,7 @@ export const groupingGroup: SharedGroup<
   Pick<
     FamilyContext<"bar" | "table">,
     "widget" | "studio" | "slideId" | "dispatch"
-  > & { updateOptions(patch: { limit: number }): void }
+  > & { updateOptions(patch: { limit: number }, step?: "typing"): void }
 > = {
   id: "grouping",
   render: ({ widget, studio, slideId, dispatch, updateOptions }) => (

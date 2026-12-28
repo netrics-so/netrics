@@ -81,8 +81,8 @@ export type FamilyContext<T extends WidgetType> = {
   dispatch: Dispatch<StudioAction>;
   /**
    * Merges `patch` into the widget's options: the inspector's one
-   * `updateWidgetOptions`. `step` says a change comes from typing; the
-   * action does not take it yet, so it changes nothing today. A property,
+   * `updateWidgetOptions`, an undo step of its own; `step` "typing" says
+   * a change comes from typing, whose keystrokes join one step. A property,
    * not a method: its parameter is checked strictly, so no context of
    * another type's options is taken for this one.
    */

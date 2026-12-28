@@ -4,7 +4,7 @@ import {
   type DashboardDataFilter,
   type TableMeasureWidgetBinding,
 } from "@netrics/domain";
-import type { StudioAction } from "@/lib/studio-document";
+import type { EditStep, StudioAction } from "@/lib/studio-document";
 import {
   tableCatalogModel,
   tableWidgetPatch,
@@ -38,6 +38,8 @@ export type TablePick = BoundTable & {
     patch: Partial<TableMeasureWidgetBinding>,
     touched?: readonly string[],
     options?: TableMeasureWidget["options"],
+    /** "typing": typed (a reason), its keystrokes join one step. */
+    step?: EditStep,
   ): void;
   setFilters(dataFilters: DashboardDataFilter[]): void;
   /** Binds the widget to another table, with the mappings proposed. */
@@ -73,7 +75,7 @@ export function useTablePick({
     ...bound,
     binding,
     model: table ? tableCatalogModel(table, binding) : undefined,
-    update: (patch, touched = [], options = widget.options) =>
+    update: (patch, touched = [], options = widget.options, step) =>
       dispatch({
         type: "updateWidget",
         widgetId: widget.id,
@@ -85,6 +87,7 @@ export function useTablePick({
           touched,
           options,
         ),
+        ...(step ? { step } : {}),
       }),
     setFilters: (dataFilters) =>
       dispatch({ type: "updateSettings", patch: { dataFilters } }),
