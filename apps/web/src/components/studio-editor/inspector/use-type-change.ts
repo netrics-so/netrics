@@ -102,20 +102,20 @@ export function useTypeChange({
     const target = widget.id;
     const current = () =>
       sequence.isLatest(token) && selected.current === target;
-    const next = await prepare(made.widget, current);
-    if (!next || !current()) return;
-    // The mappings proposed for its table come along, into the filters as
-    // they are when the change is made (#948).
-    const added = made.filters
-      ? addedMappings(dataFilters ?? [], made.filters)
-      : [];
-    dispatch({
-      type: "changeWidgetType",
-      widgetId: widget.id,
-      widget: naming.named(next),
-      ...(added.length ? { addMappings: added } : {}),
+    await prepare(made.widget, current, (next) => {
+      // The mappings proposed for its table come along, into the filters
+      // as they are when the change is made (#948).
+      const added = made.filters
+        ? addedMappings(dataFilters ?? [], made.filters)
+        : [];
+      dispatch({
+        type: "changeWidgetType",
+        widgetId: widget.id,
+        widget: naming.named(next),
+        ...(added.length ? { addMappings: added } : {}),
+      });
+      naming.later(widget.id, next);
     });
-    naming.later(widget.id, next);
   };
   const blocked = options.filter(
     (option) => option.type !== widget.type && "reason" in option.made,

@@ -121,18 +121,26 @@ export function useRowsWidgetConsent(
   };
   /**
    * The widget to make once checked. The check counts as a pending edit
-   * of the Studio until it answers (#1022); the caller's dispatch follows
-   * in the same turn, so no save comes between.
+   * of the Studio until it answers (#1022). `apply` makes it (the
+   * caller's dispatch) while it is still wanted, before the check stops
+   * counting: a save waiting for the count, or Save enabled again, finds
+   * the widget in the draft.
    */
   const prepare = <W extends { type: string }>(
     widget: W,
     /** Whether it is still wanted once the server answered (#948 review). */
     isCurrent: () => boolean = () => true,
-  ): Promise<W | null> =>
-    widget.type !== "rows"
-      ? Promise.resolve(widget)
+    apply?: (made: W) => void,
+  ): Promise<W | null> => {
+    const applied = (made: W | null) => {
+      if (made && apply && isCurrent()) apply(made);
+      return made;
+    };
+    return widget.type !== "rows"
+      ? Promise.resolve(widget).then(applied)
       : // Moot (another slide, a newer choice): no longer pending.
-        track(check(widget, isCurrent), isCurrent);
+        track(check(widget, isCurrent).then(applied), isCurrent);
+  };
   return { prepare, dialog };
 }
 
