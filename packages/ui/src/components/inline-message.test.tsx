@@ -181,6 +181,23 @@ describe("InlineMessage", () => {
     expect(muted).toContain("hyphens-auto");
   });
 
+  it("the action may wrap at its spaces, starting at its own start, in a column narrower than its label", () => {
+    // A 64 px rail: "Zu Hochformat-TV wechseln" is wider than the column.
+    // The action stays one control; its words wrap inside it, so it never
+    // runs past the column's edge.
+    const html = render(
+      <InlineMessage
+        tone="muted"
+        action={{ label: "Zu Hochformat-TV wechseln", onAction: () => {} }}
+      >
+        Widgets fügst du im primären Format hinzu.
+      </InlineMessage>,
+    );
+    const button = /<button[^>]*class="([^"]*)"/.exec(html)![1]!.split(" ");
+    expect(button).not.toContain("whitespace-nowrap");
+    expect(button).toContain("text-start");
+  });
+
   it("lang marks the text, not the action", () => {
     const html = render(
       <InlineMessage

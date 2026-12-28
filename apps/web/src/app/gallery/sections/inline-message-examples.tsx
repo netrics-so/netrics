@@ -184,6 +184,20 @@ export function InlineMessageStates() {
           {t("long")}
         </InlineMessage>
       </GalleryNarrow>
+      <GalleryGroup label={t("narrowAction")}>
+        {/* The Studio's compact rail: 64 px for its note and the action,
+            whose words wrap rather than run past the column. */}
+        <div className="w-fit rounded-control border border-dashed border-line-strong p-2">
+          <div className="w-16">
+            <InlineMessage
+              tone="muted"
+              action={{ label: t("switchFormat"), onAction: inert }}
+            >
+              {t("primaryNote")}
+            </InlineMessage>
+          </div>
+        </div>
+      </GalleryGroup>
       <GalleryGroup label={t("inFields")}>
         <GalleryStates>
           <GalleryState caption={t("fieldWarning")}>
