@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { layers } from "@netrics/ui/lib/layer-stack";
 
 import { menuCookie, type MenuPreference } from "@/lib/preferences";
-import { SHORTCUT_MARKS } from "@/lib/shortcut-marks";
+import { markShortcut, SHORTCUT_MARKS } from "@/lib/shortcut-marks";
 
 /**
  * The left menu's state (spec "Left menu"): full or minimized, remembered
@@ -75,11 +75,10 @@ export function useMenuShortcut(toggle: () => void, enabled: boolean): void {
       toggle();
     }
     window.addEventListener("keydown", onKeyDown);
-    const root = document.documentElement;
-    root.dataset[SHORTCUT_MARKS.menu] = "on";
+    const unmark = markShortcut(SHORTCUT_MARKS.menu);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      delete root.dataset[SHORTCUT_MARKS.menu];
+      unmark();
     };
   }, [toggle, enabled]);
 }

@@ -12,7 +12,7 @@ import {
   type RefObject,
 } from "react";
 
-import { SHORTCUT_MARKS } from "@/lib/shortcut-marks";
+import { markShortcut, SHORTCUT_MARKS } from "@/lib/shortcut-marks";
 
 import { nativeModalOpen } from "./use-menu-state";
 import { isApple } from "./use-shortcut-label";
@@ -102,11 +102,10 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
     // Marks the page while the key is heard (SHORTCUT_MARKS): the listener
     // comes after hydration, in this effect, and a key pressed before it
     // does nothing (e2e waits for the mark after loading a page).
-    const root = document.documentElement;
-    root.dataset[SHORTCUT_MARKS.palette] = "on";
+    const unmark = markShortcut(SHORTCUT_MARKS.palette);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
-      delete root.dataset[SHORTCUT_MARKS.palette];
+      unmark();
     };
   }, []);
 
