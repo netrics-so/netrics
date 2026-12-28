@@ -314,6 +314,7 @@ export function ConnectDefinition({
   const leaveDialog = useLeaveGuard(
     touched && !finished,
     common("leaveUnsaved"),
+    { history: true },
   );
   // Off to the provider once the guard has let go.
   useEffect(() => {

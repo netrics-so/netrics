@@ -389,7 +389,7 @@ export function ProjectSelection({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
-  const leaveDialog = useLeaveGuard(dirty, t("unsaved"));
+  const leaveDialog = useLeaveGuard(dirty, t("unsaved"), { history: true });
   // Updates of the panel remove or disable what may have the keyboard
   // focus: the list of selected projects with its buttons and "Change
   // project selection" when the picker opens; the picker when it closes

@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { Drawer } from "../components/drawer";
 import { Flyout } from "../components/flyout";
 import { Modal } from "../components/modal";
 import { cleanup, click, mount, press, settle, waitFor } from "../test/dom";
@@ -140,6 +141,43 @@ describe("afterFocusReturn", () => {
     await click(byTestId("close-flyout"));
     await waitFor(() => then.mock.calls.length > 0);
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+  });
+
+  it("calls back after a Drawer closes: no layer keeps its popup in the document once closed, so no owed wait is left hanging (#1404)", async () => {
+    function WithDrawer() {
+      const [open, setOpen] = useState(true);
+      const opener = useRef<HTMLButtonElement>(null);
+      return (
+        <>
+          <button type="button" data-testid="menu" ref={opener}>
+            Menu
+          </button>
+          <Drawer
+            open={open}
+            onOpenChange={setOpen}
+            label="Navigation"
+            returnFocusTo={opener}
+          >
+            <button
+              type="button"
+              data-testid="close-drawer"
+              onClick={() => setOpen(false)}
+            >
+              Close
+            </button>
+          </Drawer>
+        </>
+      );
+    }
+    await mount(<WithDrawer />);
+    await waitFor(() => modal() !== null);
+    const then = vi.fn();
+    afterFocusReturn(then);
+    await settle(20);
+    expect(then).not.toHaveBeenCalled();
+    await click(byTestId("close-drawer"));
+    await waitFor(() => then.mock.calls.length > 0);
+    expect(modal()).toBeNull();
   });
 
   it("calls back when the layer goes with the page while open", async () => {

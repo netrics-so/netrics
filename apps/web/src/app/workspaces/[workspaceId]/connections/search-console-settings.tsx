@@ -124,7 +124,9 @@ export function SearchConsoleSettings({
     toDimensionsValue(dimensions) !==
       toDimensionsValue(initial.current.dimensions) ||
     (dimensions.length > 0 && rowLimit !== initial.current.rowLimit);
-  const leaveDialog = useLeaveGuard(dirty, common("leaveUnsaved"));
+  const leaveDialog = useLeaveGuard(dirty, common("leaveUnsaved"), {
+    history: true,
+  });
 
   const needsReconnect = connection.state.authState === "needs_reauthorization";
 

@@ -73,10 +73,20 @@ around the canvas do.
   focus, whatever the timing of the layer's focus guards (#1399). What
   stays usable: the layer's own portal with the portals nested in it (a
   Select, menu or Combobox opened from inside, a question over it), a
-  portal opened later, and every `[aria-live]` region (give a notice
-  region `aria-live`, not only a role). Each element counts the layers
+  portal opened later, and the announcers: live regions that only speak,
+  marked `data-announcer` (`ANNOUNCER` from `lib/inert-outside.ts`; the
+  notices' two regions, `BusyLive`, the Studio's). Any other live region
+  of the page behind is inert like the rest: it may hold controls, and
+  what it says belongs to that page, so a page's own status line (the
+  Studio bar's save state, a table's count) is not heard while a layer
+  is open; do not mark such a region `data-announcer`. Each element counts the layers
   that made it inert; it is released when the last one closes, in any
-  order, and on unmount.
+  order, and on unmount; one outside the app's root too.
+- Known limit: the visible notice bar (and its actions, Undo, a link)
+  cannot be used while a layer is open, although it is drawn above the
+  scrim; its notice is still said by the announcers. Close the layer to
+  use it. A notice that matters inside a layer belongs in the layer
+  (its error line or Banner).
 - After the layers close: `afterFocusReturn(then)` (`lib/final-focus.ts`)
   calls `then` once every Modal, Flyout and Drawer open or closing at
   the call has closed and given the focus back (at once when none is),
@@ -255,21 +265,21 @@ see "Logo"). `src/styles/styles.css` turns them
 into Tailwind names. The theme comes from `data-theme` on `<html>`; tokens
 apply only under it.
 
-| Kind        | Tokens (CSS variable → Tailwind name)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Surfaces    | `--background`, `--surface`, `--subtle`, `--fill`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Text        | `--ink`, `--ink-muted`, `--ink-faint` (decoration only: 3:1; placeholders use `--ink-muted`), `--on-ink`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Lines       | `--line`, `--line-soft`, `--line-strong`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Selected    | `--selected` (a pressed toggle's fill, inverted: the ink; 16:1 or more against a resting tile `--background`, the hover `--subtle` and `--surface`), `--on-selected` (its text, 4.5:1 or more), `--on-selected-muted` (its muted line, 4.5:1 or more) (`bg-selected`, `text-on-selected`, `text-on-selected-muted`); in forced colours `--system-selected` (`Highlight`), `--system-on-selected` (`HighlightText`) and `--system-outline` (`CanvasText`, a pressed tile's focus ring) (`forced-colors:bg-system-selected`, `forced-colors:text-system-on-selected`, `forced-colors:outline-system-outline`) |
-| Accent      | `--accent`, `--on-accent` (equal to ink: the brand has no accent colour, decided on 2026-12-21; signal orange is in the logo only)                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Status      | `--ok`, `--ok-tint`, `--warn`, `--warn-tint`, `--warn-ink`, `--bad`, `--bad-tint`, `--ok-on-ink`, `--warn-on-ink`, `--bad-on-ink` (status marks on ink: the notification pill, a pressed tile's dot)                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Layers      | `--scrim` (`bg-scrim`), `--shadow-layer`, `--shadow-menu`, `--shadow-pill`, `--shadow-raised` (`shadow-layer`, `shadow-menu`, `shadow-pill`, `shadow-raised`), `--z-layer` (`z-(--z-layer)`: every layer and popup, the later-opened above), `--z-notice` (the phone's notice bar, under them)                                                                                                                                                                                                                                                                                                              |
-| Type        | `--font-sans` (`font-sans`; Manrope, the brand's typeface); beside Tailwind's type scale `text-title` (15 px on a 24 px line, -0.005em: a bar's or a panel's title) and `text-2xs` (11 px on a 14 px line: the smallest words of a dense place), in `styles.css`'s theme and known to `cn`; raw `text-[15px]` (Card's title, Heading's level 3, PageHeader's phone title) and `text-[11px]` (Avatar's small size, SlideThumbnail's badge) still spell the same sizes: moving them retakes their gallery sections, left for #1220's pass                                                                     |
-| Radius      | `--radius-small` 8 px, `--radius-control` 12 px, `--radius-card` 16 px, `--radius-layer` 22 px, `--radius-frame` 24 px (`rounded-small` … `rounded-frame`; pills are `rounded-full`)                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Motion      | `--ease` (`ease-standard`), `--dur-fast` 150 ms, `--dur-base` 250 ms, `--dur-slow` 400 ms (`duration-fast` …); `animate-rise-in`, `animate-pop-in`, `animate-bump`, `animate-fade-in` (`duration-slow`: a slide coming in); `animate-shimmer` only with `motion-safe:`; `--dur-flip` 800 ms and `animate-flip-fall`, `animate-flip-land`, the brand's flip (Logo only, `motion-safe:`)                                                                                                                                                                                                                      |
-| Brand       | `--brand-signal`, `--brand-signal-deep`, `--brand-graphite`, `--brand-paper` (netrics-so/brand's colours, the same in both themes; no Tailwind names: only `Logo` and `EntryFrame`'s brand pane read them, `brand.test.ts`)                                                                                                                                                                                                                                                                                                                                                                                 |
-| Canvas      | `--canvas-grid`, `--canvas-grid-strong` (the Studio canvas's grid lines, resting and while dragging: drawn on the dashboard's colours, so the same in both themes; no Tailwind names, only the editing overlay reads them, as `border-(--canvas-grid)`)                                                                                                                                                                                                                                                                                                                                                     |
-| Breakpoints | `phone` 720 px, `compact` 900 px, `narrow` 1020 px, `wide` 1280 px, `xwide` 1440 px (StageFrame's wide panels) (`phone:` from 720 px up, `max-phone:` below; `src/lib/breakpoints.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Kind        | Tokens (CSS variable → Tailwind name)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Surfaces    | `--background`, `--surface`, `--subtle`, `--fill`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Text        | `--ink`, `--ink-muted`, `--ink-faint` (decoration only: 3:1; placeholders use `--ink-muted`), `--on-ink`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Lines       | `--line`, `--line-soft`, `--line-strong`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Selected    | `--selected` (a pressed toggle's fill, inverted: the ink; 16:1 or more against a resting tile `--background`, the hover `--subtle` and `--surface`), `--on-selected` (its text, 4.5:1 or more), `--on-selected-muted` (its muted line, 4.5:1 or more) (`bg-selected`, `text-on-selected`, `text-on-selected-muted`); in forced colours `--system-selected` (`Highlight`), `--system-on-selected` (`HighlightText`) and `--system-outline` (`CanvasText`, a pressed tile's focus ring) (`forced-colors:bg-system-selected`, `forced-colors:text-system-on-selected`, `forced-colors:outline-system-outline`)                                                                                           |
+| Accent      | `--accent`, `--on-accent` (equal to ink: the brand has no accent colour, decided on 2026-12-21; signal orange is in the logo only)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Status      | `--ok`, `--ok-tint`, `--warn`, `--warn-tint`, `--warn-ink`, `--bad`, `--bad-tint`, `--ok-on-ink`, `--warn-on-ink`, `--bad-on-ink` (status marks on ink: the notification pill, a pressed tile's dot)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Layers      | `--scrim` (`bg-scrim`), `--shadow-layer`, `--shadow-menu`, `--shadow-pill`, `--shadow-raised` (`shadow-layer`, `shadow-menu`, `shadow-pill`, `shadow-raised`), `--z-layer` (`z-(--z-layer)`: every layer and popup, the later-opened above), `--z-notice` (the phone's notice bar, under them)                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Type        | `--font-sans` (`font-sans`; Manrope, the brand's typeface); beside Tailwind's type scale `text-title` (15 px on a 24 px line, -0.005em: a bar's or a panel's title) and `text-2xs` (11 px on a 14 px line: the smallest words of a dense place), in `styles.css`'s theme and known to `cn`; raw `text-[15px]` (Card's title, Heading's level 3, PageHeader's phone title) and `text-[11px]` (Avatar's small size, SlideThumbnail's badge) still spell the same sizes: moving them retakes their gallery sections, left for #1220's pass; the `eyebrow` utility is `text-2xs`'s size; 13 px (`text-[13px]`: the shell's notice line and notice buttons, TextLink's small size) has no token of its own |
+| Radius      | `--radius-small` 8 px, `--radius-control` 12 px, `--radius-card` 16 px, `--radius-layer` 22 px, `--radius-frame` 24 px (`rounded-small` … `rounded-frame`; pills are `rounded-full`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Motion      | `--ease` (`ease-standard`), `--dur-fast` 150 ms, `--dur-base` 250 ms, `--dur-slow` 400 ms (`duration-fast` …); `animate-rise-in`, `animate-pop-in`, `animate-bump`, `animate-fade-in` (`duration-slow`: a slide coming in); `animate-shimmer` only with `motion-safe:`; `--dur-flip` 800 ms and `animate-flip-fall`, `animate-flip-land`, the brand's flip (Logo only, `motion-safe:`)                                                                                                                                                                                                                                                                                                                |
+| Brand       | `--brand-signal`, `--brand-signal-deep`, `--brand-graphite`, `--brand-paper` (netrics-so/brand's colours, the same in both themes; no Tailwind names: only `Logo` and `EntryFrame`'s brand pane read them, `brand.test.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Canvas      | `--canvas-grid`, `--canvas-grid-strong` (the Studio canvas's grid lines, resting and while dragging: drawn on the dashboard's colours, so the same in both themes; no Tailwind names, only the editing overlay reads them, as `border-(--canvas-grid)`)                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Breakpoints | `phone` 720 px, `compact` 900 px, `narrow` 1020 px, `wide` 1280 px, `xwide` 1440 px (StageFrame's wide panels) (`phone:` from 720 px up, `max-phone:` below; `src/lib/breakpoints.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 Every colour token but the brand's and the canvas's is a Tailwind
 colour: `bg-surface`, `text-ink-muted`, `border-line`, `bg-ok-tint` and
@@ -285,6 +295,11 @@ compact StatTileGroup, below 720 px), and the `review:` variant (with
 where an editor that needs room (the Studio) shows its review mode
 instead; `EDITING_QUERY` and `REVIEW_HEIGHT` in `src/lib/breakpoints.ts`
 are the same window for behaviour (`matchMedia`).
+
+Raw pixel sizes left in the shell, a stated limit: 13 px text (the
+Type row above) and the menu edge toggle's `left-[9.5px]` (a line
+through the middle of its 18 px circle, between the spacing scale's
+quarter steps). The rest of its spacing is on the scale.
 
 Text contrast is at least 4.5:1 in both themes; `tokens.test.ts` checks
 the pairs. A token change is a change to every screen: run the visual
@@ -374,6 +389,13 @@ The gallery is `apps/web/src/app/gallery`. To add a component:
 both languages and themes, in Chromium, WebKit and Firefox, with axe on
 each state. See "Visual checks" in the repository's `CLAUDE.md` for the
 container and how baselines are made.
+
+Known limit: the shell's open-menu images (`shell-account-open`,
+`shell-bell-open`, `shell-switcher-open`) picture the popover alone, not
+the page behind it: the content container is masked in the shell's
+images, and a mask paints over a popover that overlaps it. The chrome
+around an open menu is the chrome of `shell-full`, pictured on its own;
+axe runs on the whole page with the menu open.
 
 ## Form parts
 
@@ -1185,7 +1207,7 @@ href={back} /></IconButton>`. The child brings no content; the icon,
 - A wizard that makes something (an install) shows its done step for
   what it made from then on, on every `?step=`, so it never offers to
   make it again; and the app marks that flow finished
-  (`useFinishedPageStates(done)`, `apps/web/src/lib/leave-guard.ts`):
+  (`useFinishedPageStates(done)`, `apps/web/src/lib/leave-guard/finished.ts`):
   one Back from done leaves the wizard, past every step it pushed, to
   where the person came from, instead of showing done once per step.
 - One exception: a wizard whose step is state on the server, not the
@@ -1396,7 +1418,7 @@ them in the patterns below; the next stage reuses them as they are.
 
   1. Every URL change a page makes itself goes through the guard module:
      `useUrlState().shallow`, `ShallowLink`, `useFlyoutParam`, or
-     `pushPageState` / `replacePageState` (`lib/leave-guard.ts`); never a
+     `pushPageState` / `replacePageState` (`lib/leave-guard`); never a
      raw `history.pushState` or `replaceState` (lint reports the usual
      forms). Next links, `RouteTabs` and `router.push` / `replace` to the
      same path (`useUrlState().set`) are fine too: the module marks
@@ -1433,7 +1455,7 @@ them in the patterns below; the next stage reuses them as they are.
 ### Known limits
 
 Of the leave guard at browser Back (rule 2 above), accepted; the model
-is in the header of `lib/leave-guard.ts`. Each with what the reader
+is in the header of `lib/leave-guard/model.ts`. Each with what the reader
 sees:
 
 - Stay drops Forward entries above the guard's extra entry: after the
@@ -1467,11 +1489,23 @@ sees:
   change goes with the next untouched Back).
 - A key press or a click while a slow page still shows the form just
   left leaves one entry: one Back shows the same view once.
-- A jump through the browser's history list while dirty is not asked
-  about. To another page: the work is gone. To an earlier entry of the
-  same page: the work is still shown and the next untouched Back
-  leaves without a question. A Forward press after such a jump can do
-  nothing.
+- A jump through the browser's history list (a long press on Back)
+  past the work is asked about where the browser lets the page hold
+  it (the Navigation API's `navigate` event). Where it does not (no
+  Navigation API, no user activation since the page last held a jump,
+  another document), the jump goes through unasked: to another page
+  the work is gone; to an earlier entry of the same page the work is
+  still shown, and with the Navigation API the next Back asks (without
+  it, the next untouched Back leaves without a question, and a Forward
+  press after such a jump can do nothing). Where the refused jump lands
+  on a state of the page that does not show the work (another tab), the
+  entry armed there is taken back as the work's guard goes, so no Back
+  shows the same view twice. Tested in Chromium only: whether Safari
+  and Firefox make such a jump cancelable is not tested (where they do
+  not, the jump takes the path above), and the journey makes the jump
+  with Chromium's DevTools protocol (`Page.navigateToHistoryEntry`), a
+  stand-in for a long press on Back whose user activation is assumed
+  to be the same.
 - Without the Navigation API, a Leave whose traversal takes over
   500 ms also runs `onLeaveInPlace`, and the reader lands one entry
   further back.
@@ -1865,12 +1899,25 @@ inside `[data-slot="page-header"]` or inside `getByTestId("page-bar")`.
 ## Leave guards
 
 Every dirty editor, a Flyout with unsaved changes included, registers a
-leave guard (`useLeaveGuard`, `apps/web/src/lib/leave-guard.ts`), so a
+leave guard (`useLeaveGuard`, `apps/web/src/lib/leave-guard`), so a
 navigation from the palette, the menu or a link asks before it drops the
 changes. The app's `GuardedFlyout` registers one for its `dirty` flyout.
 A page with several dirty forms (a settings tab) asks once for all of
 them, and after "Stay" the focus is back where it was (or, when that is
 gone, on the palette's trigger).
+
+## Content scroll
+
+Only the shell's content container scrolls, so the browser's own scroll
+restoration (the window's) does nothing for it: `useContentScroll` keeps
+the container's position per history entry. A new navigation starts at
+the top (unless its URL has an anchor); Back and Forward bring the
+position back once the page is tall enough again. Known limit: without
+the Navigation API (older Safari and Firefox) positions are kept per URL
+and a Back or Forward is only known from its popstate, which the router
+may fire after it has rendered: there restoring is best effort, two
+entries with the same URL share one position, and a page that renders
+before the popstate may show the top first.
 
 ## Pages that fill the height
 

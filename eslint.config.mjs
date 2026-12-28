@@ -695,7 +695,7 @@ const layering = [
     },
   },
   // Pages use the app's GuardedFlyout, which registers a leave guard for
-  // a dirty flyout (lib/leave-guard.ts); only it wraps the bare one.
+  // a dirty flyout (lib/leave-guard); only it wraps the bare one.
   {
     files: ["apps/web/src/**/*.{ts,tsx}"],
     ignores: ["apps/web/src/components/guarded-flyout.tsx", "**/*.test.tsx"],
@@ -810,7 +810,7 @@ const layering = [
   {
     files: ["apps/web/src/**/*.{ts,tsx}"],
     ignores: [
-      "apps/web/src/lib/leave-guard.ts",
+      "apps/web/src/lib/leave-guard/**",
       "apps/web/src/**/*.test.{ts,tsx}",
       "apps/web/src/lib/leave-guard-test-history.ts",
     ],

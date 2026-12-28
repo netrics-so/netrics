@@ -45,4 +45,18 @@ describe("leave guard", () => {
     ).toBe(false);
     expect(leavesPage(anchor("/x", "", true), click, location)).toBe(false);
   });
+
+  it("leaves a click with any modifier, or another button, to the browser (a new tab, window or download)", () => {
+    for (const changed of [
+      { metaKey: true },
+      { ctrlKey: true },
+      { shiftKey: true },
+      { altKey: true },
+      { button: 1 },
+    ])
+      expect(
+        leavesPage(anchor("/workspaces/w"), { ...click, ...changed }, location),
+        JSON.stringify(changed),
+      ).toBe(false);
+  });
 });

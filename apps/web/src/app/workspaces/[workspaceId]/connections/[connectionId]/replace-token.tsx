@@ -60,7 +60,9 @@ export function ReplaceToken({
   const opener = useRef<HTMLButtonElement>(null);
   /** Where the focus goes once the form opens or closes by the user. */
   const [moveFocus, setMoveFocus] = useState<"field" | "opener" | null>(null);
-  const leaveDialog = useLeaveGuard(token !== "", common("leaveUnsaved"));
+  const leaveDialog = useLeaveGuard(token !== "", common("leaveUnsaved"), {
+    history: true,
+  });
   const focus = useKeepFocus();
 
   useEffect(() => {

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DeveloperProducts } from "@netrics/contracts";
 
-import { mountI18n } from "@/lib/i18n/test-render";
+import { mountI18n, settled } from "@/lib/i18n/test-render";
 import { dashboardsDe } from "@/messages/dashboards/de";
 import { dashboardsEn } from "@/messages/dashboards/en";
 
@@ -304,6 +304,50 @@ describe("ProductsList", () => {
     });
     expect(changeDeveloperProducts).not.toHaveBeenCalled();
     expect(rows()[0]!.textContent).toContain("Shop");
+  });
+
+  it("while a change runs, leaving asks (a link, a reload); once it is done, not", async () => {
+    let finish: (value: DeveloperProducts) => void = () => {};
+    changeDeveloperProducts.mockReturnValue(
+      new Promise<DeveloperProducts>((resolve) => (finish = resolve)),
+    );
+    await mount();
+    const elsewhere = document.createElement("a");
+    elsewhere.href = "/elsewhere";
+    document.body.append(elsewhere);
+    const leaving = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(leaving()).toBe(false);
+
+    const items = await openMenu("Actions for Shop");
+    await act(async () => items[2]!.click());
+    expect(await settled()).toBe(true);
+    await act(async () => {
+      button(p.unlinkConfirm)!.click();
+    });
+    expect(await settled()).toBe(true);
+    expect(changeDeveloperProducts).toHaveBeenCalledTimes(1);
+    expect(leaving()).toBe(true);
+    await act(async () => {
+      elsewhere.click();
+    });
+    expect(await settled()).toBe(true);
+    expect(
+      document.querySelector('[role="alertdialog"]')?.textContent,
+    ).toContain(p.leaveRunning);
+    await act(async () => {
+      button("Stay")!.click();
+    });
+    expect(await settled()).toBe(true);
+
+    await act(async () => {
+      finish({ ...read, projects: read.projects.slice(1) });
+    });
+    expect(await settled()).toBe(true);
+    expect(leaving()).toBe(false);
   });
 
   it("?product=new opens the add flyout without crypto.randomUUID (a plain-HTTP origin, #879)", async () => {

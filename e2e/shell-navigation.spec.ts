@@ -248,6 +248,35 @@ test("a focused menu item keeps the focus when Cmd/Ctrl+B toggles the menu", asy
   }
 });
 
+/**
+ * Presses `keys` and waits until the page has handled the last key's
+ * press and drawn twice since: a press that changes nothing shows so by
+ * then (the app handles a key at once and React renders a discrete
+ * event's update before the next frame). A condition, not a fixed wait.
+ */
+async function pressHandled(page: Page, keys: string) {
+  const key = keys.split("+").at(-1)!;
+  await page.evaluate((key) => {
+    const w = window as unknown as { keyDrawn?: boolean };
+    w.keyDrawn = false;
+    const heard = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== key.toLowerCase()) return;
+      window.removeEventListener("keydown", heard, true);
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          w.keyDrawn = true;
+        }),
+      );
+    };
+    // Capture on the window: heard whatever the page does with the key.
+    window.addEventListener("keydown", heard, true);
+  }, key);
+  await page.keyboard.press(keys);
+  await page.waitForFunction(
+    () => (window as unknown as { keyDrawn?: boolean }).keyDrawn === true,
+  );
+}
+
 test("Cmd/Ctrl+B does nothing behind a native modal dialog", async ({
   page,
 }, testInfo) => {
@@ -272,8 +301,7 @@ test("Cmd/Ctrl+B does nothing behind a native modal dialog", async ({
   ).toBe(true);
   // The shortcut listens (else this would pass for the wrong reason).
   await shortcutReady(page, "menu");
-  await page.keyboard.press("ControlOrMeta+b");
-  await page.waitForTimeout(300);
+  await pressHandled(page, "ControlOrMeta+b");
   await expect(menu(page)).toHaveAttribute("data-menu", "full");
   expect(await menuCookie(page)).toBeUndefined();
   await expect(dialog).toBeVisible();
@@ -310,8 +338,7 @@ test("Cmd/Ctrl+B typed in a field does not toggle the menu", async ({
   await shortcutReady(page, "menu");
   const field = page.getByRole("main").getByRole("textbox").first();
   await field.click();
-  await page.keyboard.press("ControlOrMeta+b");
-  await page.waitForTimeout(300);
+  await pressHandled(page, "ControlOrMeta+b");
   await expect(menu(page)).toHaveAttribute("data-menu", "full");
   expect(await menuCookie(page)).toBeUndefined();
   await expect(field).toBeFocused();

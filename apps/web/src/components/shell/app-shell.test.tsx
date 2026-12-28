@@ -39,6 +39,21 @@ function tag(html: string, testId: string): string {
   return match[0];
 }
 
+/**
+ * The element with `testId`: its name and attributes, read in whatever
+ * order React writes them.
+ */
+function element(
+  html: string,
+  testId: string,
+): { name: string; attributes: Record<string, string> } {
+  const opening = tag(html, testId);
+  const attributes: Record<string, string> = {};
+  for (const [, name, value] of opening.matchAll(/([\w:-]+)="([^"]*)"/g))
+    attributes[name!] = value!;
+  return { name: /^<(\w+)/.exec(opening)![1]!, attributes };
+}
+
 beforeEach(() => {
   pathname = `/workspaces/${W}`;
 });
@@ -47,11 +62,15 @@ describe("AppShell", () => {
   it("frames the page: banner, named navigation, the content as main", () => {
     const html = render();
     expect(html).toContain("<header");
-    expect(html).toMatch(
-      /<nav aria-label="Areas"[^>]*data-testid="area-switcher"/,
-    );
-    expect(html).toMatch(/<nav data-testid="side-nav" aria-label="Build menu"/);
-    expect(tag(html, "content")).toMatch(/^<main id="main"/);
+    const areas = element(html, "area-switcher");
+    expect(areas.name).toBe("nav");
+    expect(areas.attributes["aria-label"]).toBe("Areas");
+    const menu = element(html, "side-nav");
+    expect(menu.name).toBe("nav");
+    expect(menu.attributes["aria-label"]).toBe("Build menu");
+    const content = element(html, "content");
+    expect(content.name).toBe("main");
+    expect(content.attributes.id).toBe("main");
     expect(html).toContain("<p>Page</p>");
   });
 

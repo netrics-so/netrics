@@ -181,7 +181,7 @@ function MenuItem({
       // name, and the tooltip shows it.
       onClick={onNavigate}
       className={cn(
-        "group/item relative flex h-10 items-center gap-3 rounded-control px-[13px] font-medium whitespace-nowrap",
+        "group/item relative flex h-10 items-center gap-3 rounded-control px-3.25 font-medium whitespace-nowrap",
         "text-ink-muted transition-[background-color,color] duration-fast ease-standard",
         "hover:bg-fill hover:text-ink",
         "outline-none focus-visible:focus-ring",
@@ -208,7 +208,7 @@ function MenuItem({
       {badge ? (
         <span
           className={cn(
-            "shrink-0 rounded-full bg-bad-tint px-[7px] py-px text-xs font-semibold text-bad tabular-nums",
+            "shrink-0 rounded-full bg-bad-tint px-1.75 py-px text-xs font-semibold text-bad tabular-nums",
             "transition-opacity duration-fast ease-standard",
             minimized && "opacity-0",
           )}

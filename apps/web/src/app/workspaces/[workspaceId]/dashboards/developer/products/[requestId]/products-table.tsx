@@ -40,6 +40,7 @@ import {
 } from "@/lib/developer-products";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useLeaveGuard } from "@/lib/leave-guard";
 
 import { ProductFlyout } from "./product-flyout";
 import { PublishModal } from "./publish-modal";
@@ -341,6 +342,11 @@ export function ProductsList({
   });
   const { outcome } = products;
   const statusList = useRef<HTMLUListElement>(null);
+  // A change runs on in the App Portfolio after its own write: leaving
+  // asks while it runs, so its outcome is not missed unasked.
+  const leaveDialog = useLeaveGuard(products.saving, t("leaveRunning"), {
+    history: true,
+  });
 
   // Every product's row opens its flyout (an archived one read-only: it
   // can only be unlinked); only one that is not archived is renamed.
@@ -616,6 +622,7 @@ export function ProductsList({
         }}
       />
       {confirm.dialog}
+      {leaveDialog}
     </>
   );
 }

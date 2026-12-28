@@ -96,6 +96,13 @@ describe("project scope (#573)", () => {
       "listProjects(forwarded, workspaceId).catch(() => ({ projects: [] }))",
       "listProjects(forwarded, id).then((read) => read.projects, () => [])",
       "fetchProjects(workspaceId).catch((error) => [])",
+      // Typed, and block-bodied handlers.
+      "fetchProjects(workspaceId).catch((error: unknown) => [])",
+      "fetchProjects(workspaceId).catch((): Project[] => [])",
+      "listProjects(forwarded, workspaceId).catch(\n  (): { projects: Project[] } => ({ projects: [] }),\n)",
+      "listProjects(forwarded, workspaceId).catch(() => {\n  return { projects: [] };\n})",
+      "fetchProjects(workspaceId).catch((error: unknown) => {\n  report(error);\n  return [];\n})",
+      "listProjects(forwarded, id).then((read) => read.projects, function () {\n  return [];\n})",
     ];
     for (const sample of banned)
       expect(
@@ -109,6 +116,8 @@ describe("project scope (#573)", () => {
       // A list that is not needed, not a failed read.
       "connectionParam ? listProjects(forwarded, workspaceId) : Promise.resolve({ projects: [] })",
       "listProjects(forwarded, id).then((read) => read.projects, () => null)",
+      "listProjects(forwarded, workspaceId).catch(() => {\n  report();\n  return null;\n})",
+      "fetchProjects(workspaceId).catch((): Project[] | null => null)",
     ])
       expect(
         UNKNOWN_AS_EMPTY.some((ban) => ban.test(allowed)),
@@ -149,8 +158,14 @@ describe("project scope (#573)", () => {
 const ARG = String.raw`(?:[^(),]|\([^()]*\))*?`;
 /** A projects read's call, its arguments one level deep. */
 const READ = String.raw`(?:listProjects|fetchProjects)\((?:[^()]|\([^()]*\))*\)`;
-/** A handler that answers an empty list: `() => []`, `() => ({ projects: [] })`. */
-const TO_EMPTY = String.raw`(?:\([^)]*\)|\w+)\s*=>\s*\(?\s*(?:\{\s*projects\s*:\s*)?\[\s*\]`;
+/** An empty list, bare or as a read's answer: `[]`, `({ projects: [] })`. */
+const EMPTY = String.raw`\(?\s*(?:\{\s*projects\s*:\s*)?\[\s*\]`;
+/**
+ * A handler that answers an empty list: `() => []`, `() => ({ projects:
+ * [] })`, with typed parameters or a return type, or a block body (an
+ * arrow's or a function's) whose statements end in `return []`.
+ */
+const TO_EMPTY = String.raw`(?:(?:\([^)]*\)|\w+)(?:\s*:[^=;]{1,120}?)?\s*=>|function\s*\w*\s*\([^)]*\)(?:\s*:[^{;]{1,120}?)?)\s*(?:${EMPTY}|\{[^{}]{0,300}?\breturn\s+${EMPTY})`;
 
 /**
  * An unknown projects list written as an empty one: passed to

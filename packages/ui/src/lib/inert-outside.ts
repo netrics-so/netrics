@@ -18,10 +18,13 @@ import { useCallback, useEffect, useState, type RefObject } from "react";
  * What stays usable, walking from `<body>` as Base UI's own `aria-hidden`
  * does (utils/markOthers): the layer's own portal (its backdrop, focus
  * guards and popup, and the portals nested in it: a Select, menu or
- * Combobox opened from inside, a confirmation over it), and every live
- * region (`[aria-live]`: the notices' announcers), with the elements on
- * the way to them. Everything else at each level is made inert. A portal
- * opened later (a menu from inside the layer) is untouched.
+ * Combobox opened from inside, a confirmation over it), and the
+ * announcers (`[data-announcer]`: the notices' live regions, a busy
+ * button's BusyLive, the Studio's), with the elements on the way to
+ * them. Everything else at each level is made inert, other live regions
+ * included: a live region of the page behind may hold controls, and what
+ * it says belongs to that page. A portal opened later (a menu from
+ * inside the layer) is untouched.
  *
  * Layers nest and close in any order: each element counts the layers
  * that made it inert and is released by the last; one that was inert
@@ -29,7 +32,12 @@ import { useCallback, useEffect, useState, type RefObject } from "react";
  */
 
 const PORTAL = "[data-base-ui-portal]";
-const LIVE = "[aria-live]";
+/**
+ * Marks an announcer: a live region that only speaks (no controls),
+ * heard while a layer is open. Set it as `{ [ANNOUNCER]: "" }`.
+ */
+export const ANNOUNCER = "data-announcer";
+const LIVE = `[${ANNOUNCER}]`;
 
 const counts = new WeakMap<Element, number>();
 /** Elements that were inert before a layer touched them. */
