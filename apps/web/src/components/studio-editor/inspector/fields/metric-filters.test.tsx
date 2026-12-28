@@ -371,4 +371,34 @@ describe("filters a person can count", () => {
     await settle(20);
     expect(allByRole("listitem", undefined, filters())).toHaveLength(2);
   });
+
+  it("a stored filter's Remove moves the focus to the next row's Remove, else the previous one's, else the field before the filters", async () => {
+    const w = widget({ territory: "DE", device: "ios", os: "17" });
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2), widgets: [w] }]),
+      testLoad({ metrics: [] }),
+    ));
+    await settle(20);
+    await click(document.getElementById(widgetTargetId(w.id))!);
+    const remove = (n: number) =>
+      byRole("button", `Remove filter ${n}`, filters());
+    // The first of three: the next row (now the first) takes the focus.
+    await click(remove(1));
+    await settle(20);
+    expect(document.activeElement).toBe(remove(1));
+    expect(document.activeElement?.closest("li")?.textContent).toContain(
+      "Device",
+    );
+    // The last of two: the previous row's Remove.
+    await click(remove(2));
+    await settle(20);
+    expect(document.activeElement).toBe(remove(1));
+    // The only one: the list goes; the focus to the field before it, not
+    // the page.
+    await click(remove(1));
+    await settle(20);
+    expect(queryByRole("group", "Filters", inspector())).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(inspector().contains(document.activeElement)).toBe(true);
+  });
 });

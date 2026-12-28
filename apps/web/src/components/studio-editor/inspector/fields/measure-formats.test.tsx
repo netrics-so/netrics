@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardWidget } from "@netrics/contracts";
@@ -15,7 +16,7 @@ import { tableCatalogModel, tableValueType } from "@/lib/studio-tables";
 import { studioEn } from "@/messages/studio/en";
 import { queryByRole } from "@/test/roles";
 
-import { widgetTargetId } from "../../shared/studio-targets";
+import { slideTargetId, widgetTargetId } from "../../shared/studio-targets";
 import {
   ID,
   allByRole,
@@ -26,9 +27,11 @@ import {
   settle,
   stubStudioBrowser,
   testDashboard,
+  testLoad,
   type,
   undoAll,
 } from "../test-studio";
+import type { StudioLoad } from "../../context/studio-load";
 import {
   currencyBoxId,
   identityOf,
@@ -290,6 +293,88 @@ describe("a partial currency code in the Studio (spec call 24)", () => {
         "Finish or clear “Revenue: currency code”.",
       ),
     ).toBe(false);
+  });
+
+  it("a held code whose box is not drawn (the catalog no longer lists its model) holds Save up no more and lists no link to nothing", async () => {
+    // The models are read for the active project; once the projects are
+    // read and that project is archived, every model is read again, and
+    // that read fails: the catalog lists no model, the box is not drawn.
+    const PROJECT = ID(70);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/projects"))
+          return new Response(
+            JSON.stringify({
+              projects: [
+                {
+                  id: PROJECT,
+                  name: "Old",
+                  archivedAt: "2026-12-01T00:00:00.000Z",
+                  createdAt: "2026-11-01T00:00:00.000Z",
+                },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        if (url.includes("/dashboards/published-models")) {
+          if (url.includes("project=all"))
+            return new Response("{}", { status: 503 });
+          return new Response(
+            JSON.stringify({
+              models: [
+                {
+                  modelId: MODEL,
+                  modelName: "Sales",
+                  measures: [
+                    { id: "revenue", name: "Revenue", type: "decimal" },
+                  ],
+                  dimensions: [],
+                },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response("{}", { status: 503 });
+      }),
+    );
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2), widgets: [measure] }]),
+      testLoad({
+        activeProjectId: PROJECT,
+        degradable: {
+          projects: null,
+          devices: [],
+          convertible: [],
+          goals: [],
+        },
+      } as Partial<StudioLoad>),
+    ));
+    await settle(20);
+    await click(document.getElementById(widgetTargetId(measure.id))!);
+    await click(byRole("tab", "Style", inspector()));
+    await type(box()!, "eu");
+    expect(held("Revenue: currency code")).toBe(false);
+    // The projects are read again (Try again on the Dashboard tab's
+    // Project field): the active one is archived, the models read anew.
+    // The slide (its row in the rail): the Dashboard tab.
+    await act(async () =>
+      document.getElementById(slideTargetId(ID(2)))!.click(),
+    );
+    await settle(20);
+    await click(byRole("tab", /^Dashboard/, inspector()));
+    await click(byRole("combobox", /^Project/, inspector()));
+    await click(byRole("button", "Try again: projects"));
+    await settle(50);
+    await click(document.getElementById(widgetTargetId(measure.id))!);
+    await click(byRole("tab", /^Style/, inspector()));
+    expect(box()).toBeNull();
+    // Save does not wait on a code whose box cannot be reached.
+    await click(byRole("button", "Save", bar()));
+    await settle();
+    expect(held("Revenue: currency code")).toBe(false);
   });
 
   it("a held code goes with its field: another type, then Save and Done do not wait on it", async () => {

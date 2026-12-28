@@ -91,12 +91,20 @@ type MeasureShape = {
  * `measureId`: it shows that measure and its own format is an amount of
  * money.
  */
-export function currencyShown(widget: unknown, measureId: string): boolean {
+export function currencyShown(
+  widget: unknown,
+  measureId: string,
+  /** Whether the catalog lists the model's measure (the box is drawn then). */
+  modelLists?: (modelId: string, measureId: string) => boolean,
+): boolean {
   const measure = widget as MeasureShape;
   if (measure.type !== "measure") return false;
+  const modelId = (measure.binding as { modelId?: string } | undefined)
+    ?.modelId;
   return (
     (measure.binding?.measureIds ?? []).includes(measureId) &&
-    measure.options?.formats?.[measureId]?.kind === "currency"
+    measure.options?.formats?.[measureId]?.kind === "currency" &&
+    (!modelLists || (modelId !== undefined && modelLists(modelId, measureId)))
   );
 }
 
@@ -181,6 +189,7 @@ export function MeasureFormats({
   measures,
   values,
   dispatch,
+  modelLists,
 }: {
   widgetId: string;
   slideId: string | null;
@@ -198,6 +207,11 @@ export function MeasureFormats({
   /** A table-bound widget's values (its measures are `v1`…). */
   values?: readonly unknown[];
   dispatch: (action: StudioAction) => void;
+  /**
+   * Whether the catalog lists a model's measure now: a model-bound box is
+   * drawn only then, and its held code counts only then.
+   */
+  modelLists?: (modelId: string, measureId: string) => boolean;
 }) {
   const t = useT("data.dashboard"),
     fields = useT("studio.fields.measure"),
@@ -252,7 +266,7 @@ export function MeasureFormats({
               label: fields("currencyOf", { name: measure.name }),
               live:
                 identity === undefined
-                  ? (widget) => currencyShown(widget, measure.id)
+                  ? (widget) => currencyShown(widget, measure.id, modelLists)
                   : (widget) => valueCurrencyBox(widget, identity),
             }}
             label={measure.name}

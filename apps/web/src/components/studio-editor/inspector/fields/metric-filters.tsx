@@ -6,7 +6,8 @@ import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { IconButton } from "@netrics/ui/components/icon-button";
 import { Select } from "@netrics/ui/components/select";
-import { useState } from "react";
+import { focusables } from "@netrics/ui/lib/focusable";
+import { useEffect, useRef, useState } from "react";
 
 import type { WorkspaceMetric } from "@netrics/contracts";
 import { CURRENCY_DIMENSION, RESOURCE_DIMENSION } from "@netrics/domain";
@@ -155,7 +156,82 @@ export function StoredFilters({
     ([dimension]) =>
       dimension !== RESOURCE_DIMENSION && dimension !== CURRENCY_DIMENSION,
   );
-  if (stored.length === 0) return null;
+  // After a Remove (its row goes with the focus in it): the next row's
+  // Remove, else the previous row's, else, the list gone, the next control
+  // in the tab, or the one before it. Acted on only when the change is
+  // that removal.
+  const group = useRef<HTMLDivElement>(null);
+  const removes = useRef(new Map<string, HTMLButtonElement>());
+  const pending = useRef<{
+    dimension: string;
+    index: number;
+    count: number;
+    parent: Element | null;
+  } | null>(null);
+  const shown = stored.map(([dimension]) => dimension);
+  const key = shown.join(" ");
+  useEffect(() => {
+    const after = pending.current;
+    if (!after) return;
+    pending.current = null;
+    const now = key === "" ? [] : key.split(" ");
+    if (now.length !== after.count - 1 || now.includes(after.dimension)) return;
+    const next = now[Math.min(after.index, now.length - 1)];
+    if (next !== undefined) {
+      removes.current.get(next)?.focus();
+      return;
+    }
+    // The last one: the next control after where the list was, else the
+    // one before it (the binding's last field).
+    const place = group.current;
+    if (!place) return;
+    const controls = focusables(after.parent);
+    const following = controls.find(
+      (element) =>
+        place.compareDocumentPosition(element) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    (
+      following ?? controls.filter((element) => element !== place).at(-1)
+    )?.focus();
+  }, [key]);
+  return (
+    <div ref={group} className="contents">
+      {stored.length > 0 ? (
+        <StoredFilterList
+          stored={stored}
+          removes={removes}
+          onRemove={(dimension, index) => {
+            pending.current = {
+              dimension,
+              index,
+              count: stored.length,
+              parent: group.current?.closest('[role="tabpanel"]') ?? null,
+            };
+            update(dimensionPatch(widget, dimension, null));
+            removed?.({
+              text: t("filterRemoved", {
+                dimension: dimensionLabel(dimension),
+              }),
+            });
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** The stored filters' list, each with Remove. */
+function StoredFilterList({
+  stored,
+  removes,
+  onRemove,
+}: {
+  stored: [string, string][];
+  removes: { current: Map<string, HTMLButtonElement> };
+  onRemove: (dimension: string, index: number) => void;
+}) {
+  const t = useT("studio.fields.metric");
   return (
     <FieldGroup label={t("filters")} description={t("filtersKept")}>
       <ul role="list" className="m-0 flex min-w-0 flex-col gap-2 p-0">
@@ -171,17 +247,14 @@ export function StoredFilters({
               })}
             </span>
             <IconButton
+              ref={(element: HTMLButtonElement | null) => {
+                if (element) removes.current.set(dimension, element);
+                else removes.current.delete(dimension);
+              }}
               icon="close"
               variant="ghost"
               label={t("removeFilter", { number: index + 1 })}
-              onClick={() => {
-                update(dimensionPatch(widget, dimension, null));
-                removed?.({
-                  text: t("filterRemoved", {
-                    dimension: dimensionLabel(dimension),
-                  }),
-                });
-              }}
+              onClick={() => onRemove(dimension, index)}
             />
           </li>
         ))}
