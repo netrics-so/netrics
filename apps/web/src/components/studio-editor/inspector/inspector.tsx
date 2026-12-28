@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { useT } from "@/lib/i18n/client";
+import { useNotify } from "@/lib/notify/notify-provider";
 import { widgetTypeName } from "@/lib/studio-document";
 import {
   heldLayoutTextFree,
@@ -55,15 +57,26 @@ export function InspectorRegion() {
   // A Layout number held in one format is not a draft value: when the
   // stage leaves that format its field is gone, and so is its text (it
   // could neither be seen nor cleared from the format shown).
+  // It says so (a problem's link that leads to the primary format leaves
+  // a custom one too): a notice, heard as it is seen.
   const edited = format.customFormat ?? primaryFormat;
   const shownFormat = useRef(edited);
+  const notify = useNotify();
+  const inspectorT = useT("studio.inspector");
   useEffect(() => {
     const before = shownFormat.current;
     if (before === edited) return;
     shownFormat.current = edited;
-    for (const item of unfinished.items)
-      if (isLayoutTextIn(item.key, before)) unfinished.clear(item.key);
-  }, [edited, unfinished]);
+    const dropped = unfinished.items.filter((item) =>
+      isLayoutTextIn(item.key, before),
+    );
+    for (const item of dropped) unfinished.clear(item.key);
+    if (dropped.length > 0)
+      notify({
+        kind: "info",
+        title: inspectorT("layoutTextsDropped", { count: dropped.length }),
+      });
+  }, [edited, unfinished, notify, inspectorT]);
   // A Layout number is held only for its refusal (another widget in the
   // way, the grid's edge): once the draft lets the widget take it (the
   // other widget moved), nothing refuses it and nothing is left to say,

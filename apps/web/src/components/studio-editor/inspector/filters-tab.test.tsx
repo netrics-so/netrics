@@ -358,6 +358,34 @@ describe("the Filters tab", () => {
     expect(sectionOf("Area")).toBeDefined();
     expect(labelOf("Area").getAttribute("aria-invalid")).toBeNull();
   });
+
+  it("an emptied Label's issue in the Save banner names it and its link leads back to it from another tab", async () => {
+    ({ unmount } = await mountStudio(
+      dashboard([
+        filter("region", "Region", [{ table: SALES, fieldId: "region" }]),
+      ]),
+    ));
+    await openFilters();
+    await type(labelOf("Region"), "");
+    // Another tab of the slide: the field is out of sight.
+    await click(byRole("tab", inspectorWords.slide, inspector()));
+    const bar = document.querySelector<HTMLElement>(
+      '[data-testid="studio-bar"]',
+    )!;
+    await click(byRole("button", studioEn.studio.bar.keys.save, bar));
+    await settle(20);
+    const words = studioEn.studio.session.unfinished.replace(
+      "{label}",
+      `${t.label} (Region)`,
+    );
+    const link = [...document.querySelectorAll<HTMLAnchorElement>("a")].find(
+      (entry) => entry.textContent === words,
+    );
+    expect(link).toBeDefined();
+    await click(link!);
+    await settle(50);
+    expect(document.activeElement).toBe(labelOf("Region"));
+  });
 });
 
 /** The filter section titled `title`. */

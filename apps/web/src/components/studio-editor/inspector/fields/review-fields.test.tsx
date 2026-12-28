@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
@@ -308,6 +309,63 @@ describe("Hide this review: its outcome", () => {
       )!,
     );
     await settle(20);
+    expect(byRole("status", undefined, panel()).textContent).toBe("");
+  });
+
+  it("a Hide still running belongs to its source: another source's button is not busy, and its answer after the way back shows nothing", async () => {
+    let answer: () => void = () => {};
+    hideReview.mockImplementationOnce(
+      () =>
+        new Promise<undefined>(
+          (resolve) => (answer = () => resolve(undefined)),
+        ),
+    );
+    await open("Data", {
+      [ID(7)]: {
+        name: "Second store",
+        connectorId: "app-store-connect",
+        state: { status: "ok" },
+      },
+    });
+    await click(byRole("button", "Hide this review", panel()));
+    await click(
+      byRole(
+        "button",
+        "Hide review",
+        byRole("alertdialog", "Hide this review on every screen?"),
+      ),
+    );
+    await settle(20);
+    expect(
+      byRole("button", "Hide this review", panel()).getAttribute("aria-busy"),
+    ).toBe("true");
+    // Another connection while the hide runs: its review is not hiding.
+    const choose = async (name: string) => {
+      const connection = byRole("combobox", "Connection", panel());
+      await click(connection);
+      await settle(20);
+      if (connection.getAttribute("aria-expanded") !== "true") {
+        await click(connection);
+        await settle(20);
+      }
+      await click(
+        allByRole("option").find((option) =>
+          option.textContent?.includes(name),
+        )!,
+      );
+      await settle(20);
+    };
+    await choose("Second store");
+    expect(
+      byRole("button", "Hide this review", panel()).getAttribute("aria-busy"),
+    ).not.toBe("true");
+    // Back to the first, then the answer comes: no note, as it was asked
+    // before the widget left that source.
+    await choose("App Store");
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
     expect(byRole("status", undefined, panel()).textContent).toBe("");
   });
 

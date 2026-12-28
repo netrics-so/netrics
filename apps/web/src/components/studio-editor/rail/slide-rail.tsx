@@ -107,11 +107,18 @@ export function SlideRail({
   const t = useT("studio.rail");
   const keysId = useId();
   // After a deletion the focus goes to the row now in its place.
-  // Kept for the next change of the slides only: a deletion the reducer
-  // refused (while a save runs) leaves nothing for a later edit.
-  const focusAt = useRef<{ index: number; count: number } | null>(null);
+  // Kept for the next change of the slides only, and acted on only when
+  // that change is the deletion: one the reducer refused (while a save
+  // runs) changes nothing, and a later change that takes another slide
+  // away must not take the focus.
+  const focusAt = useRef<{
+    slideId: string;
+    index: number;
+    count: number;
+  } | null>(null);
   const remove = (slideId: string) => {
     focusAt.current = {
+      slideId,
       index: slides.findIndex((slide) => slide.id === slideId),
       count: slides.length,
     };
@@ -132,7 +139,12 @@ export function SlideRail({
     const pending = focusAt.current;
     if (!pending) return;
     focusAt.current = null;
-    if (pending.index < 0 || slides.length >= pending.count) return;
+    if (
+      pending.index < 0 ||
+      slides.length !== pending.count - 1 ||
+      slides.some((slide) => slide.id === pending.slideId)
+    )
+      return;
     const next = slides[Math.min(pending.index, slides.length - 1)];
     if (next) buttons.current.get(next.id)?.focus();
   }, [slides, buttons]);

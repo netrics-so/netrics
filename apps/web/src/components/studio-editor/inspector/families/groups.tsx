@@ -4,6 +4,7 @@ import { Fragment, type ReactNode } from "react";
 
 import type { DashboardWidget } from "@netrics/contracts";
 
+import { widgetKey } from "@/lib/studio-document";
 import { isTableMeasureWidget } from "@/lib/studio-tables";
 
 import type { StudioContextValue } from "../../context/studio-context";
@@ -29,7 +30,9 @@ export function Groups<T extends DashboardWidget["type"]>({
       {groups.map((group) => (
         <Fragment
           key={
-            group.keptAcrossWidgets ? group.id : `${group.id}:${ctx.widget.id}`
+            group.keptAcrossWidgets
+              ? group.id
+              : `${group.id}:${widgetKey(ctx.studio.state, ctx.widget.id)}`
           }
         >
           {group.render(ctx)}

@@ -143,7 +143,7 @@ function MeasureFormatsGroup({ ctx }: { ctx: Ctx }) {
       measures={measures}
       {...(isTableMeasureWidget(widget)
         ? { values: widget.binding.values }
-        : {})}
+        : { modelLists: studio.modelLists })}
       dispatch={dispatch}
     />
   );

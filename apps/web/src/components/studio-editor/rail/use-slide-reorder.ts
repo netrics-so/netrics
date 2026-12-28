@@ -42,25 +42,45 @@ export function useSlideReorder({
   const items = useRef(new Map<string, HTMLLIElement>());
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const [drag, setDrag] = useState<DragState | null>(null);
-  /** The slide moved and the place it left: kept for one change only. */
-  const focusAfterMove = useRef<{ slideId: string; from: number } | null>(null);
+  /**
+   * The slide moved, where it was asked to go, and the order it was
+   * moved in: kept for one change only.
+   */
+  const focusAfterMove = useRef<{
+    slideId: string;
+    to: number;
+    order: string;
+  } | null>(null);
 
   // After a keyboard move the moved slide keeps focus in its new place.
-  // The next change of the slides decides, whether or not it was the
-  // move: a move the reducer refused (the rail's end, a save running)
-  // changes nothing, and a later edit must not take the focus.
+  // The next change of the slides decides, and only the move itself
+  // counts: the same slides in an order with that slide where it was
+  // asked to go. A move the reducer refused (the rail's end, a save
+  // running) changes nothing, and a later edit (a slide added before it,
+  // which also shifts it) must not take the focus.
   useEffect(() => {
     const pending = focusAfterMove.current;
     if (!pending) return;
     focusAfterMove.current = null;
     const now = slides.findIndex((slide) => slide.id === pending.slideId);
-    if (now >= 0 && now !== pending.from)
+    const sameSlides =
+      slides
+        .map((slide) => slide.id)
+        .sort()
+        .join(" ") === pending.order;
+    if (now >= 0 && now === pending.to && sameSlides)
       buttons.current.get(pending.slideId)?.focus();
   }, [slides]);
 
   function move(slideId: string, to: number) {
-    const from = slides.findIndex((slide) => slide.id === slideId);
-    focusAfterMove.current = { slideId, from };
+    focusAfterMove.current = {
+      slideId,
+      to,
+      order: slides
+        .map((slide) => slide.id)
+        .sort()
+        .join(" "),
+    };
     dispatch({ type: "moveSlide", slideId, to });
   }
 

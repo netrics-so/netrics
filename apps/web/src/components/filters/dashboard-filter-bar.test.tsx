@@ -18,8 +18,8 @@ import { screensEn } from "@/messages/screens/en";
 import { DashboardFilterBar, filterSummary } from "./dashboard-filter-bar";
 
 /*
- * The shared filter bar (spec "The filter bar", #1302; web UI redesign,
- * stage 5, Task 18): its line per filter, the phone's one button and
+ * The shared filter bar (spec "The filter bar", #1302): its line per
+ * filter, the phone's one button and
  * sheet, Reset only while a value is set, where the values are read, and
  * the preview reset when the filters change (#56).
  */
@@ -248,6 +248,70 @@ describe("DashboardFilterBar", () => {
     ).toEqual([]);
   });
 
+  describe("a chosen value's label is read", () => {
+    const labelled = () =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          requests.push({
+            method: init?.method ?? "GET",
+            path: new URL(String(input), "http://localhost").pathname,
+            body: init?.body ? JSON.parse(String(init.body)) : null,
+          });
+          return Response.json({
+            values: ["EU"],
+            labels: ["Europe"],
+            total: 1,
+            offset: 0,
+          });
+        }),
+      );
+    const regionReads = () =>
+      requests.filter((request) => request.path.includes("/dimensions/region/"))
+        .length;
+    const width = (px: number) =>
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: Number(/min-width: (\d+)px/.exec(query)?.[1] ?? 0) <= px,
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }));
+
+    it("exactly once for the bar's button, however often it renders", async () => {
+      labelled();
+      width(1280);
+      mounted = await mountI18n(
+        <Host
+          filters={[values("region", "Region"), values("store", "Store")]}
+          initial={{ region: { kind: "values", values: ["EU"] } }}
+        />,
+      );
+      await settle(500);
+      expect(byRole("button", "Region: Europe")).toBeDefined();
+      // Another filter's value changes: the bar renders again, the label
+      // is not read again.
+      await click(byRole("button", "Add a filter"));
+      await settle(200);
+      expect(regionReads()).toBe(1);
+    });
+
+    it("not on a phone, where the bar's buttons are hidden: the sheet reads it when it opens", async () => {
+      labelled();
+      width(375);
+      mounted = await mountI18n(
+        <Host
+          filters={[values("region", "Region"), values("store", "Store")]}
+          initial={{ region: { kind: "values", values: ["EU"] } }}
+        />,
+      );
+      await settle(500);
+      expect(regionReads()).toBe(0);
+      await click(byRole("button", t.filtersSet.replace("{count}", "1")));
+      await settle(500);
+      expect(regionReads()).toBe(1);
+    });
+  });
+
   it("Reset filters also clears a range text that is no value", async () => {
     // A whole-number range: "1.5" is a number but not a whole one.
     const ordered: DashboardDataFilter = {
@@ -278,6 +342,45 @@ describe("DashboardFilterBar", () => {
     expect(
       (byRole("spinbutton", screens.scopeTo, sheet) as HTMLInputElement).value,
     ).toBe("");
+    expect(sheet.textContent).not.toContain(invalid);
+  });
+
+  it("Reset filters clears a range text that is no value also when that range's value stays the same", async () => {
+    const ordered: DashboardDataFilter = {
+      id: "at",
+      name: "Orders",
+      type: "integer",
+      mode: "range",
+      mappings: [],
+      defaultValue: null,
+    };
+    const spent: DashboardDataFilter = {
+      ...ordered,
+      id: "spent",
+      name: "Spent",
+    };
+    mounted = await mountI18n(
+      <Host
+        filters={[ordered, spent]}
+        // Orders has a value, so Reset is offered; Spent has none.
+        initial={{ at: { kind: "range", from: 2, to: null } }}
+      />,
+    );
+    await click(byRole("button", t.filtersSet.replace("{count}", "1")));
+    const sheet = byRole("dialog", t.filters);
+    const spentTo = () =>
+      byRole(
+        "spinbutton",
+        screens.scopeTo,
+        byRole("group", "Spent", sheet),
+      ) as HTMLInputElement;
+    await typeInto(spentTo(), "1.5");
+    await settle();
+    expect(spentTo().value).toBe("1.5");
+    expect(sheet.textContent).toContain(invalid);
+    // Spent's value stays none: only Orders' value changes.
+    await click(byRole("button", t.reset, sheet));
+    expect(spentTo().value).toBe("");
     expect(sheet.textContent).not.toContain(invalid);
   });
 

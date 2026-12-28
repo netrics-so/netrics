@@ -90,9 +90,11 @@ export function columnCurrencyBox(
 /**
  * A held code after its column was edited (a heading, the format's other
  * parts): the edit is a new column object, so the code goes with it under
- * the new identity while the column still takes a currency, else it is
- * dropped with its issue. Undo brings the old object back without the
- * code (dormant), Redo the new one with it; no other column's code moves.
+ * the new identity while the column still takes a currency. The old
+ * object's entry stays, dormant while that object is not in the draft:
+ * Undo brings the old column back with the code typed for it, Redo the
+ * new one with its own; no other column's code moves. A save ends the
+ * history, and with it every dormant entry.
  */
 export function followEditedColumn(
   registry: UnfinishedTexts | null,
@@ -106,7 +108,7 @@ export function followEditedColumn(
   const from = columnFormatKey(widgetId, identityOf(before));
   const entry = registry.items.find((item) => item.key === from);
   if (!entry) return;
-  registry.clear(from);
+  // The old column's entry stays, dormant until an Undo brings it back.
   if (after.format?.kind !== "currency") return;
   const identity = identityOf(after);
   registry.set({

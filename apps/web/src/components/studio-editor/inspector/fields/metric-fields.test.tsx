@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
@@ -461,6 +462,35 @@ describe("currencies that failed", () => {
     await click(byRole("button", "Try again: currencies", panel()));
     await settle(20);
     expect(reads()).toBeGreaterThan(before);
+  });
+});
+
+describe("Try again that mends the read", () => {
+  it("goes with the failure and leaves the focus on the Currency field, not the page", async () => {
+    let failing = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes("/metrics/currencies") && !failing
+          ? new Response(JSON.stringify({ currencies: [] }), { status: 200 })
+          : new Response("{}", { status: 503 }),
+      ),
+    );
+    await open({
+      ...metric,
+      metricKey: "proceeds",
+      options: { showSparkline: true, showChange: true },
+    } as DashboardWidget);
+    await settle(20);
+    const retry = byRole("button", "Try again: currencies", panel());
+    failing = false;
+    await act(async () => retry.focus());
+    await click(retry);
+    await settle(50);
+    expect(retry.isConnected).toBe(false);
+    expect(document.activeElement).toBe(
+      byRole("combobox", "Currency", panel()),
+    );
   });
 });
 

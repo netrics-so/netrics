@@ -56,6 +56,12 @@ vi.mock("./use-metric-choices", async (importOriginal) => ({
   }),
 }));
 
+const api = vi.hoisted(() => ({ saveDashboard: vi.fn() }));
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  ...api,
+}));
+
 const notices = vi.hoisted(() => [] as Notice[]);
 // One function, as the app's provider gives one.
 const notify = vi.hoisted(() => (notice: Notice) => {
@@ -70,6 +76,7 @@ vi.mock("@/lib/notify/notify-provider", async (importOriginal) => ({
 let unmount: (() => Promise<void>) | null = null;
 beforeEach(() => {
   notices.length = 0;
+  api.saveDashboard.mockReset();
   stubStudioBrowser();
 });
 afterEach(async () => {
@@ -130,6 +137,8 @@ const dimension = (n: number) =>
 const value = (n: number) =>
   byRole("combobox", `Filter ${n}: value`, filters());
 const add = () => byRole("button", "Add filter", filters());
+const bar = () =>
+  document.querySelector<HTMLElement>('[data-testid="studio-bar"]')!;
 
 /** Opens a Select or Combobox and clicks the option named `name`. */
 async function choose(control: HTMLElement, name: string | RegExp) {
@@ -157,6 +166,65 @@ describe("filter rows keep their place and the focus", () => {
     expect(
       queryByRole("combobox", "Filter 2: dimension", filters()),
     ).toBeNull();
+  });
+
+  it("Undo of a dimension change brings the filter back in its own row and place", async () => {
+    await open({ territory: "DE", device: "ios" });
+    // The first row (Territory = Germany) changes to OS, waiting for a value.
+    await choose(dimension(1), "Os");
+    expect(dimension(1).textContent).toContain("Os");
+    await click(byRole("button", "Undo", bar()));
+    await settle(20);
+    // Territory = Germany is back as Filter 1, no empty row is left, and
+    // Device stays second.
+    expect(dimension(1).textContent).toContain("Territory");
+    expect(value(1).textContent).toContain("Germany");
+    expect(dimension(2).textContent).toContain("Device");
+    expect(allByRole("button", /^Remove filter/, filters())).toHaveLength(2);
+    // Redo takes the change again: the row waits for a value once more.
+    await click(byRole("button", "Redo", bar()));
+    await settle(20);
+    expect(dimension(1).textContent).toContain("Os");
+    expect(allByRole("button", /^Remove filter/, filters())).toHaveLength(2);
+  });
+
+  it("Undo of a value chosen after a dimension change empties the row, and the next Undo brings the first filter back in it", async () => {
+    await open({ territory: "DE", device: "ios" });
+    await choose(dimension(1), "Os");
+    await choose(value(1), "17");
+    await click(byRole("button", "Undo", bar()));
+    await settle(20);
+    await click(byRole("button", "Undo", bar()));
+    await settle(20);
+    expect(dimension(1).textContent).toContain("Territory");
+    expect(value(1).textContent).toContain("Germany");
+    expect(dimension(2).textContent).toContain("Device");
+    expect(allByRole("button", /^Remove filter/, filters())).toHaveLength(2);
+  });
+
+  it("a new widget's rows keep their order at its first Save, which gives the widget its id", async () => {
+    await open({ device: "ios" });
+    await click(add());
+    await choose(value(2), "Germany");
+    expect(dimension(1).textContent).toContain("Device");
+    // The server gives the widget it did not know its own id.
+    api.saveDashboard.mockImplementation(async () => {
+      const saved = {
+        ...widget({ device: "ios", territory: "DE" }),
+        id: ID(90),
+      } as DashboardWidget;
+      return {
+        dashboard: {
+          ...testDashboard([{ id: ID(2), widgets: [saved] }]),
+          version: 2,
+        },
+      };
+    });
+    await click(byRole("button", "Save", bar()));
+    await settle(400);
+    expect(api.saveDashboard).toHaveBeenCalledOnce();
+    expect(dimension(1).textContent).toContain("Device");
+    expect(dimension(2).textContent).toContain("Territory");
   });
 
   it("a row whose value is chosen stays where it is", async () => {
@@ -257,5 +325,80 @@ describe("one Undo per action in the metric editor (#1466)", () => {
     await focusOn(title);
     await type(title, "Down");
     expect(await undoAll()).toBe(2);
+  });
+});
+
+describe("filters a person can count", () => {
+  it("the rows are a list: a screen reader says how many and which", async () => {
+    await open({ territory: "DE", device: "ios" });
+    const list = byRole("list", undefined, filters());
+    expect(allByRole("listitem", undefined, list)).toHaveLength(2);
+    expect(
+      byRole(
+        "combobox",
+        "Filter 2: dimension",
+        allByRole("listitem", undefined, list)[1]!,
+      ),
+    ).toBeDefined();
+  });
+
+  it("a metric that is gone still lists the widget's stored filters, each with Remove and its Undo", async () => {
+    const w = widget({ territory: "DE", device: "ios" });
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2), widgets: [w] }]),
+      // The metric is no longer among the workspace's metrics.
+      testLoad({ metrics: [] }),
+    ));
+    await settle(20);
+    await click(document.getElementById(widgetTargetId(w.id))!);
+    const group = filters();
+    const items = allByRole("listitem", undefined, group);
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Territory: DE",
+      "Device: ios",
+    ]);
+    expect(group.textContent).toContain(
+      studioEn.studio.fields.metric.filtersKept,
+    );
+    await click(byRole("button", "Remove filter 1", group));
+    expect(
+      allByRole("listitem", undefined, filters()).map(
+        (item) => item.textContent,
+      ),
+    ).toEqual(["Device: ios"]);
+    expect(notices[0]!.title).toBe("Filter on “Territory” removed.");
+    await act(async () => notices[0]!.action!.onAction());
+    await settle(20);
+    expect(allByRole("listitem", undefined, filters())).toHaveLength(2);
+  });
+
+  it("a stored filter's Remove moves the focus to the next row's Remove, else the previous one's, else the field before the filters", async () => {
+    const w = widget({ territory: "DE", device: "ios", os: "17" });
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2), widgets: [w] }]),
+      testLoad({ metrics: [] }),
+    ));
+    await settle(20);
+    await click(document.getElementById(widgetTargetId(w.id))!);
+    const remove = (n: number) =>
+      byRole("button", `Remove filter ${n}`, filters());
+    // The first of three: the next row (now the first) takes the focus.
+    await click(remove(1));
+    await settle(20);
+    expect(document.activeElement).toBe(remove(1));
+    expect(document.activeElement?.closest("li")?.textContent).toContain(
+      "Device",
+    );
+    // The last of two: the previous row's Remove.
+    await click(remove(2));
+    await settle(20);
+    expect(document.activeElement).toBe(remove(1));
+    // The only one: the list goes; the focus to the field before it, not
+    // the page.
+    await click(remove(1));
+    await settle(20);
+    expect(queryByRole("group", "Filters", inspector())).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(inspector().contains(document.activeElement)).toBe(true);
   });
 });

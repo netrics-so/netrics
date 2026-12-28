@@ -10,10 +10,12 @@ import { ScrollRow } from "@netrics/ui/components/scroll-row";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 import { Truncate } from "@netrics/ui/components/truncate";
 import type { NativeAttributes } from "@netrics/ui/lib/native";
+import { BREAKPOINTS } from "@netrics/ui/lib/breakpoints";
 import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -37,8 +39,8 @@ import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 import { FilterValueInput } from "./filter-value-input";
 
 /*
- * The shared filter bar of the dashboard page and the Studio (web UI
- * redesign, stage 5, Task 18; spec "The filter bar", #1302): chrome on
+ * The shared filter bar of the dashboard page and the Studio (spec "The
+ * filter bar", #1302): chrome on
  * the package, in the admin tokens, light and dark.
  *
  * - From 720 px a Toolbar "Filters" flush with the content edge: per
@@ -59,6 +61,26 @@ import { FilterValueInput } from "./filter-value-input";
  */
 
 type T = WebTranslator<"filterBar">;
+
+const WIDE = `(min-width: ${BREAKPOINTS.phone}px)`;
+
+/**
+ * Whether the bar's buttons are the form shown (from 720 px): below, CSS
+ * hides them and the sheet's fields name the values, so the buttons read
+ * no labels there. Unknown until the page runs (no reads on the server);
+ * where the browser cannot tell, the buttons are shown.
+ */
+function useBarShown(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const media = window.matchMedia?.(WIDE);
+      media?.addEventListener("change", changed);
+      return () => media?.removeEventListener("change", changed);
+    },
+    () => window.matchMedia?.(WIDE).matches ?? true,
+    () => false,
+  );
+}
 
 /**
  * The filter bar's line for a filter: "Region: All", "Region: EU",
@@ -118,6 +140,9 @@ export function DashboardFilterBar({
 } & NativeAttributes): ReactElement | null {
   const t = useT("filterBar");
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Each reset also drops what was typed and is no value (a range's
+  // text), which the values alone would not show when they stay the same.
+  const [resets, setResets] = useState(0);
   const sheetButton = useRef<HTMLButtonElement>(null);
 
   // A change of the filters (not of their values) resets the preview.
@@ -145,7 +170,10 @@ export function DashboardFilterBar({
       value === undefined ? rest : { ...rest, [filter.id]: value },
     );
   };
-  const reset = () => onValuesChange({});
+  const reset = () => {
+    setResets((count) => count + 1);
+    onValuesChange({});
+  };
   const set = filters.filter((filter) => restricts(shown(filter))).length;
   // A value is set: a filter shows other than its default selection.
   const anySet = filters.some(
@@ -161,6 +189,7 @@ export function DashboardFilterBar({
       label={filter.name}
       value={shown(filter)}
       onChange={(value) => change(filter, value)}
+      resets={resets}
       {...(filter.fixedValue ? { description: t("fixedScope") } : {})}
       {...(valuesFrom ? { valuesFrom } : {})}
     />
@@ -280,9 +309,13 @@ function FilterButton({
       ? filterValueKey(value.values[0])
       : null;
   const mapping = filter.mappings[0];
+  // Read once per chosen value, and only while the button is the form
+  // shown: on a phone it is hidden and its label would cost a read.
+  const shown = useBarShown();
   const labels = useFilterValues(workspaceId, filter, valuesFrom ?? {}, {
     chosen: one === null ? [] : [one],
-    enabled: one !== null && mapping !== undefined && hasValueLabels(mapping),
+    enabled:
+      shown && one !== null && mapping !== undefined && hasValueLabels(mapping),
   });
   const summary = filterSummary(filter, value, t, (raw) =>
     one !== null && filterValueKey(raw) === one

@@ -8,10 +8,8 @@ import {
   typeCurrencyDraft,
 } from "./field-format";
 
-// Moved with the helpers from format-editor.test.tsx and
-// format-field.test.tsx (web UI redesign, stage 5, Task 16): the currency
-// box of a currency format (review of #1019) keeps a partial code while it
-// is typed, and shows the format's code again when that changes from
+// The currency box of a currency format keeps a partial code while it is
+// typed, and shows the format's code again when that changes from
 // outside (another field, a reset).
 describe("the currency box of a format", () => {
   it("keeps a partial code while it is typed", () => {
@@ -48,7 +46,7 @@ describe("the currency box of a format", () => {
     });
   });
 
-  it("calls a partial code invalid, an empty box or a whole code not (review of #1019)", () => {
+  it("calls a partial code invalid, an empty box or a whole code not (#1019)", () => {
     expect(currencyDraftInvalid(typeCurrencyDraft("EU"))).toBe(true);
     expect(currencyDraftInvalid(typeCurrencyDraft(""))).toBe(false);
     expect(currencyDraftInvalid(typeCurrencyDraft("eur"))).toBe(false);
