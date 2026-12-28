@@ -2,7 +2,7 @@
 
 import { afterFocusReturn } from "@netrics/ui/lib/final-focus";
 import { useRouter } from "next/navigation";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef, useTransition } from "react";
 
 /*
  * The one way to read a route's server components again
@@ -22,7 +22,12 @@ import { useCallback } from "react";
  * then on. Several owed refreshes are one. A periodic refresh (a timer)
  * is skipped while a layer is open: the next tick after it closes reads
  * the page anyway. With no URL-state layer open a refresh runs at once,
- * inside the caller's transition if it has one.
+ * in a transition of its own (inside the caller's too, if it has one).
+ *
+ * A refresh already on its way when such a layer opens writes its tree
+ * into the layer's entry as well: one more is owed then, for when the
+ * layers have closed. A refresh is on its way from the call until its
+ * transition is done (useTransition's pending).
  *
  * A flyout that needs fresh data while it stays open reads that data
  * itself (the goal's conflict reads the goal, "Show on screens" reads the
@@ -39,6 +44,10 @@ const open = new Set<symbol>();
 let owed: (() => void) | null = null;
 /** Cancels the wait for the focus to come back, if one runs. */
 let waiting: (() => void) | null = null;
+/** Refreshes on their way now, one token each (useRouteRefresh). */
+const running = new Set<symbol>();
+/** How the refresh started last runs again, for one owed. */
+let again: (() => void) | null = null;
 
 function settle(): void {
   if (open.size > 0 || owed === null) return;
@@ -61,6 +70,7 @@ function settle(): void {
 export function holdRouteRefresh(): () => void {
   const token = Symbol("url-state layer");
   open.add(token);
+  if (running.size > 0 && again) owed = again;
   return () => {
     if (!open.delete(token)) return;
     settle();
@@ -86,14 +96,35 @@ export type RouteRefresh = (options?: {
  */
 export function useRouteRefresh(): RouteRefresh {
   const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  // This caller's refresh on its way, until its transition is done.
+  const own = useRef<symbol | null>(null);
+  useEffect(() => {
+    if (pending || own.current === null) return;
+    running.delete(own.current);
+    own.current = null;
+  }, [pending]);
+  useEffect(
+    () => () => {
+      if (own.current) running.delete(own.current);
+      own.current = null;
+    },
+    [],
+  );
   return useCallback(
     (options = {}) => {
+      const run = () => router.refresh();
       if (open.size === 0) {
-        router.refresh();
+        if (own.current === null) {
+          own.current = Symbol("refresh");
+          running.add(own.current);
+        }
+        again = run;
+        startTransition(run);
         return;
       }
       if (options.periodic) return;
-      owed = () => router.refresh();
+      owed = run;
     },
     [router],
   );

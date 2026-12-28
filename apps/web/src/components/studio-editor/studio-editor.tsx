@@ -1,6 +1,7 @@
 "use client";
 import type { Dashboard } from "@netrics/contracts";
 import { StageFrame } from "@netrics/ui/components/stage-frame";
+import { ANNOUNCER } from "@netrics/ui/lib/inert-outside";
 
 import { DashboardDataProvider } from "@/components/studio/dashboard-data-provider";
 import { useT } from "@/lib/i18n/client";
@@ -125,7 +126,13 @@ function StudioFrame({
   return (
     <>
       <StudioLayers play={<StudioPlay />} />
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
+      {/* An announcer: heard while a layer is open (lib/inert-outside). */}
+      <div
+        className="sr-only"
+        aria-live="polite"
+        aria-atomic="true"
+        {...{ [ANNOUNCER]: "" }}
+      >
         {state.announcement ? (
           <span key={state.announcement.id}>{state.announcement.text}</span>
         ) : null}

@@ -70,7 +70,9 @@ export function AddAdAccountPanel({
   } | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [added, setAdded] = useState<ConnectionDetail[]>([]);
-  const leaveDialog = useLeaveGuard(selected.size > 0, common("leaveUnsaved"));
+  const leaveDialog = useLeaveGuard(selected.size > 0, common("leaveUnsaved"), {
+    history: true,
+  });
 
   const accounts = useMemo(
     () => (listed?.check.ok ? appleAdsAccounts(listed.resources) : []),

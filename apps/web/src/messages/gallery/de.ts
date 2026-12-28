@@ -623,6 +623,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       editorFilter: "Liste filtern",
       editorPartA: "Teil A",
       editorPartB: "Teil B",
+      editorStep: "Nächster Schritt (über den Router)",
       editorFormA: "Formular A",
       editorFormB: "Formular B",
       editorFormText: "Text von Formular {form}",

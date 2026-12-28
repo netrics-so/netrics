@@ -605,6 +605,100 @@ test("Settings: a dirty name then the Sync tab link asks; Stay keeps the text an
   await expect(leaveQuestion(page, locale)).toHaveCount(0);
 });
 
+/**
+ * A jump through the browser's history list to the entry with `url`, as
+ * a long press on Back or the history menu makes it (Chromium's DevTools
+ * protocol: the browser's own traversal, not the page's).
+ */
+async function jumpTo(page: Page, url: string) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { entries } = await cdp.send("Page.getNavigationHistory");
+    const target = entries.find((entry) => entry.url === url);
+    expect(target, `no history entry ${url}`).toBeDefined();
+    await cdp.send("Page.navigateToHistoryEntry", { entryId: target!.id });
+  } finally {
+    await cdp.detach();
+  }
+}
+
+test("Settings: a dirty name, then browser Back asks; Stay keeps the text and the tab", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const c = common(locale);
+  const seed = await seedDataWorkspace(page, { locale });
+  const base = `/workspaces/${seed.workspaceId}/connections/${seed.connectionIds!.healthy}`;
+  await gotoReady(page, base);
+  const f = frame(page, locale);
+  await f.tab("settings").click();
+  await expect(page).toHaveURL(`${base}?tab=settings`);
+  const name = page.getByRole("textbox", {
+    name: t.settings.name,
+    exact: true,
+  });
+  await name.fill("Website analytics EU");
+
+  await page.goBack();
+  const question = leaveQuestion(page, locale);
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: c.stay, exact: true }).click();
+  await expect(question).toHaveCount(0);
+  await expect(page).toHaveURL(`${base}?tab=settings`);
+  await expect(name).toHaveValue("Website analytics EU");
+
+  await page.goBack();
+  await question.getByRole("button", { name: c.leave, exact: true }).click();
+  await expect(name).toHaveCount(0);
+  await expect(f.current).toHaveText(t.tabs.overview);
+});
+
+test("Back through the history list from a dirty form asks; Stay stays; Leave leaves", async ({
+  page,
+}, testInfo) => {
+  // The journeys run in Chromium (playwright.config.ts): its protocol
+  // makes the jump.
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const c = common(locale);
+  const seed = await seedDataWorkspace(page, { locale });
+  const base = `/workspaces/${seed.workspaceId}/connections/${seed.connectionIds!.healthy}`;
+  await gotoReady(page, base);
+  const f = frame(page, locale);
+  // Three entries of the page: Overview, Sync, Settings (the tabs are
+  // the router's pushes).
+  await f.tab("sync").click();
+  await expect(page).toHaveURL(`${base}?tab=sync`);
+  await f.tab("settings").click();
+  await expect(page).toHaveURL(`${base}?tab=settings`);
+  const name = page.getByRole("textbox", {
+    name: t.settings.name,
+    exact: true,
+  });
+  await name.fill("Website analytics EU");
+  const overview = new URL(base, page.url()).href;
+
+  // Past the tab before, to the first: asked before anything moves.
+  await jumpTo(page, overview);
+  const question = leaveQuestion(page, locale);
+  await expect(question).toBeVisible();
+  await expect(page).toHaveURL(`${base}?tab=settings`);
+  await question.getByRole("button", { name: c.stay, exact: true }).click();
+  await expect(question).toHaveCount(0);
+  await expect(page).toHaveURL(`${base}?tab=settings`);
+  await expect(name).toHaveValue("Website analytics EU");
+
+  await name.fill("Website analytics EU 2");
+  await jumpTo(page, overview);
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: c.leave, exact: true }).click();
+  await expect(page).toHaveURL(base);
+  await expect(f.current).toHaveText(t.tabs.overview);
+  await expect(name).toHaveCount(0);
+  await expect(leaveQuestion(page, locale)).toHaveCount(0);
+});
+
 test("Settings: two dirty forms then the palette ask once, and Stay returns focus to the palette's trigger", async ({
   page,
 }, testInfo) => {

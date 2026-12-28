@@ -116,7 +116,9 @@ export function StoreConnectionSettings({
     Record<string, string | undefined>
   >({});
   const [dirty, setDirty] = useState(false);
-  const leaveDialog = useLeaveGuard(dirty, common("leaveUnsaved"));
+  const leaveDialog = useLeaveGuard(dirty, common("leaveUnsaved"), {
+    history: true,
+  });
   const preview = checked?.kind === "ok" ? checked.preview : null;
 
   function change(key: string, value: string) {

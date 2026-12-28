@@ -157,6 +157,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       "Dieses Projekt ist archiviert: Stelle es in den Workspace-Einstellungen wieder her, um es zu ändern oder umzubenennen. Die Verknüpfung aufheben geht trotzdem.",
     cannotRename: "Deine Rolle kann Projekte nicht umbenennen.",
     busyReason: "Warte, bis die Dashboards aktualisiert sind.",
+    leaveRunning:
+      "Die Dashboards werden noch aktualisiert. Trotzdem verlassen? Wie es ausgeht, siehst du dann hier nicht.",
     menuLabel: "Aktionen für {name}",
     change: "Ändern",
     rename: "Umbenennen",

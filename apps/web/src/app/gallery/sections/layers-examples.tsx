@@ -495,6 +495,17 @@ function EditorWithFilter() {
             {t(part === "a" ? "editorPartA" : "editorPartB")}
           </Button>
         ))}
+        {/* A state pushed by the router (useUrlState().set, a push to
+            the same path), as a page that navigates from code does. */}
+        <Button
+          variant="secondary"
+          size="small"
+          onClick={() =>
+            url.set({ galleryStep: String(Number(url.get("galleryStep")) + 1) })
+          }
+        >
+          {t("editorStep")}
+        </Button>
       </div>
       {/* One form per `?galleryForm=`, each with its own guard (one
           form per tab, Task 25's shape), the form changed by the

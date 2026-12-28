@@ -12,6 +12,7 @@ import {
 import { Icon } from "@netrics/ui/components/icon";
 import { SpinnerMark } from "@netrics/ui/components/spinner";
 import { cn } from "@netrics/ui/lib/cn";
+import { ANNOUNCER } from "@netrics/ui/lib/inert-outside";
 
 import { useT } from "@/lib/i18n/client";
 import type { Notice, NoticeKind, QueueEntry } from "@/lib/notify/notice-queue";
@@ -189,9 +190,11 @@ export function NoticeAnnouncer({
       <div
         data-testid="notice-announcer-polite"
         role="status"
-        // Explicit, so an open layer leaves it heard and usable: Base UI's
-        // aria-hidden and the package's inert keep [aria-live] regions.
+        // Explicit, so an open layer leaves it heard: Base UI's
+        // aria-hidden keeps [aria-live] regions, the package's inert its
+        // announcers.
         aria-live="polite"
+        {...{ [ANNOUNCER]: "" }}
         className="sr-only"
       >
         {error ? null : said}
@@ -200,6 +203,7 @@ export function NoticeAnnouncer({
         data-testid="notice-announcer-assertive"
         role="alert"
         aria-live="assertive"
+        {...{ [ANNOUNCER]: "" }}
         className="sr-only"
       >
         {error ? said : null}

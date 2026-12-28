@@ -8,7 +8,7 @@ import {
   type Command,
 } from "@/lib/commands/registry";
 import { RECENT_KEY } from "@/lib/commands/recent";
-import { mountI18n } from "@/lib/i18n/test-render";
+import { mountI18n, settled } from "@/lib/i18n/test-render";
 import {
   NotifyProvider,
   useNoticeView,
@@ -120,11 +120,8 @@ async function open(
   await settle();
 }
 
-async function settle() {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
-}
+/** Until the palette has settled (lib/i18n/test-render: a condition). */
+const settle = async () => expect(await settled()).toBe(true);
 
 const input = () =>
   document.querySelector<HTMLInputElement>('[data-slot="command-input"]')!;

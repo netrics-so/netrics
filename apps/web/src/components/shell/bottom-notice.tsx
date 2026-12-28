@@ -108,7 +108,7 @@ export function BottomNotice({
       data-testid="bottom-notice"
       className={cn(
         "pointer-events-none fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-(--z-notice) font-sans text-sm",
-        everyWidth ? "compact:mx-auto compact:max-w-[560px]" : "compact:hidden",
+        everyWidth ? "compact:mx-auto compact:max-w-140" : "compact:hidden",
       )}
     >
       <div

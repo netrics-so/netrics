@@ -74,6 +74,7 @@ vi.mock("next/navigation", async () => {
 const EDITOR_Q = "Leave the editor?";
 const WIZARD_Q = "Leave the step?";
 const SETTINGS_Q = "Leave the settings?";
+const PROFILE_Q = "Leave the profile?";
 
 type Kit = Awaited<ReturnType<typeof loadKit>>;
 /** A fresh module graph: the guard as a new document has it. */
@@ -99,6 +100,9 @@ async function loadKit() {
     typeEditor: (_: string) => {},
     typeWizard: (_: string) => {},
     typeSettings: (_: string) => {},
+    typeProfile: (_: string) => {},
+    /** The detail page shows a tab's form one task after the tab (a gap). */
+    gap: false,
     /** How long the detail page still shows the tab it is leaving. */
     renderDelay: 0,
   };
@@ -182,7 +186,17 @@ async function loadKit() {
       guard.useLeaveGuard(text !== "", SETTINGS_Q, { history: true }),
     );
   }
-  /** Link tabs; only the settings tab holds a form. */
+  function Profile() {
+    const [text, setText] = useState("");
+    page.typeProfile = setText;
+    return h(
+      Fragment,
+      null,
+      h("output", { "data-testid": "profile" }, text),
+      guard.useLeaveGuard(text !== "", PROFILE_Q, { history: true }),
+    );
+  }
+  /** Link tabs; the settings and profile tabs hold a form each. */
   function Detail() {
     const asked = useSearch().get("tab") ?? "overview";
     // A slow page: the tab it leaves stays for a while (a transition
@@ -197,7 +211,19 @@ async function loadKit() {
       return () => clearTimeout(timer);
     }, [asked]);
     const tab = page.renderDelay === 0 ? asked : late;
-    return tab === "settings" ? h(Settings) : h("p", null, tab);
+    // With a gap: the tab's form in a later commit than the tab itself.
+    const [ready, setReady] = useState(tab);
+    useEffect(() => {
+      if (ready === tab) return;
+      const timer = setTimeout(() => setReady(tab), 0);
+      return () => clearTimeout(timer);
+    }, [ready, tab]);
+    if (page.gap && ready !== tab) return null;
+    return tab === "settings"
+      ? h(Settings)
+      : tab === "profile"
+        ? h(Profile)
+        : h("p", null, tab);
   }
   function App() {
     const [path, setPath] = useState(window.location.pathname);
@@ -618,6 +644,175 @@ describe.each(SETUPS)("the Build area's shapes: $name", (setup) => {
     await answer("Stay");
     expect(url()).toBe("/ed");
     expect(shown("editor")?.textContent).toBe("e");
+  });
+
+  it("two router pushes above a dirty editor's entry, the second back to its URL, then saved and typed in again: Back steps to the tab before without a question, the URL never flips", async () => {
+    await start(setup, ["/before", "/ed"]);
+    await types(() => kit!.page.typeEditor("e"));
+    await does(() => routerPush("/ed?tab=b"));
+    await does(() => routerPush("/ed"));
+    // A render of the editor on the entry that shows the floor's URL.
+    await types(() => kit!.page.typeEditor("ee"));
+    await does(() => kit!.page.typeEditor(""));
+    await types(() => kit!.page.typeEditor("e2"));
+    expect(url()).toBe("/ed");
+
+    await back();
+    if (!setup.navigation) {
+      // A known limit without the Navigation API: the router's entry
+      // that shows the floor's URL is taken for the extra entry, so the
+      // question comes one Back early; Stay keeps everything.
+      expect(question(), describeHistory()).toContain(EDITOR_Q);
+      await answer("Stay");
+      expect(url()).toBe("/ed");
+      expect(shown("editor")?.textContent).toBe("e2");
+      return;
+    }
+    expect(question(), describeHistory()).toBeNull();
+    expect(url(), describeHistory()).toBe("/ed?tab=b");
+    expect(shown("editor")?.textContent).toBe("e2");
+    await back();
+    await back();
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    expect(url(), describeHistory()).toBe("/ed");
+    expect(shown("editor")?.textContent).toBe("e2");
+  });
+
+  it("a jump through the history list past a dirty editor's floor: asked; Stay keeps the work; Leave goes on with the jump", async () => {
+    await start(setup, ["/a", "/before", "/ed"]);
+    await types(() => kit!.page.typeEditor("e"));
+    const place = { index: model.index, length: window.history.length };
+
+    await does(() => user.jump(-3));
+    if (!setup.navigation) {
+      // The known limit without the Navigation API: nothing tells a jump
+      // from a Back, and the jump is not asked about.
+      expect(url()).toBe("/a");
+      return;
+    }
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    expect(url()).toBe("/ed");
+    await answer("Stay");
+    expect(url()).toBe("/ed");
+    expect(shown("editor")?.textContent).toBe("e");
+    expect({ index: model.index, length: window.history.length }).toEqual(
+      place,
+    );
+
+    await does(() => user.jump(-3));
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    await answer("Leave");
+    expect(url(), describeHistory()).toBe("/a");
+    expect(shown("editor")).toBeNull();
+  });
+
+  it("Leave for a jump whose traversal fails (the entry is gone): the work stays guarded, the next Back asks", async () => {
+    if (!setup.navigation) return;
+    await start(setup, ["/a", "/before", "/ed"]);
+    await types(() => kit!.page.typeEditor("e"));
+    await does(() => user.jump(-3));
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    model.traverseFails = true;
+    await answer("Leave");
+    expect(url()).toBe("/ed");
+    expect(shown("editor")?.textContent).toBe("e");
+    model.traverseFails = false;
+    await back();
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    expect(url()).toBe("/ed");
+  });
+
+  it("a jump the browser would not hold, onto an earlier entry of the dirty editor's page: the work is guarded again there, the next Back asks", async () => {
+    await start(setup, ["/before", "/ed"]);
+    await does(() => routerPush("/ed?tab=b"));
+    await types(() => kit!.page.typeEditor("e"));
+
+    await does(() => user.jump(-2, false));
+    expect(question()).toBeNull();
+    expect(url()).toBe("/ed");
+    expect(shown("editor")?.textContent).toBe("e");
+    if (!setup.navigation) return;
+    await back();
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    expect(url()).toBe("/ed");
+    await answer("Stay");
+    expect(shown("editor")?.textContent).toBe("e");
+    await back();
+    await answer("Leave");
+    expect(url(), describeHistory()).toBe("/before");
+  });
+
+  it("a jump the browser would not hold, onto the tab before where the form is not shown: no entry is left behind, the next Back leaves the page", async () => {
+    await start(setup, ["/before", "/det"]);
+    await does(() => routerPush("/det?tab=settings"));
+    await types(() => kit!.page.typeSettings("s"));
+
+    await does(() => user.jump(-2, false));
+    expect(question()).toBeNull();
+    expect(url()).toBe("/det");
+    expect(shown("settings")).toBeNull();
+    await back();
+    expect(question(), describeHistory()).toBeNull();
+    expect(url(), describeHistory()).toBe("/before");
+  });
+
+  describe.each([
+    ["in the same commit", false],
+    ["in a later commit", true],
+  ])(
+    "a jump the browser would not hold, onto a tab with a guarded form of its own (the forms swap %s)",
+    (_, gap) => {
+      async function jumpToProfile() {
+        await start(setup, ["/a", "/before", "/det?tab=profile"]);
+        kit!.page.gap = gap;
+        await does(() => routerPush("/det?tab=settings"));
+        await types(() => kit!.page.typeSettings("s"));
+        const profile = model.index - 2;
+        await does(() => user.jump(-2, false));
+        return profile;
+      }
+
+      it("stays where the reader jumped; one Back leaves the page", async () => {
+        const profile = await jumpToProfile();
+        expect(question()).toBeNull();
+        expect(url(), describeHistory()).toBe("/det?tab=profile");
+        expect(shown("profile")).not.toBeNull();
+        if (setup.navigation)
+          expect(model.index, describeHistory()).toBe(profile);
+        await back();
+        expect(question(), describeHistory()).toBeNull();
+        expect(url(), describeHistory()).toBe("/before");
+      });
+
+      it("typing there, then Back: the profile's question; Leave leaves", async () => {
+        await jumpToProfile();
+        expect(url(), describeHistory()).toBe("/det?tab=profile");
+        await types(() => kit!.page.typeProfile("p"));
+        await back();
+        expect(question(), describeHistory()).toContain(PROFILE_Q);
+        expect(url()).toBe("/det?tab=profile");
+        await answer("Stay");
+        expect(shown("profile")?.textContent).toBe("p");
+        await back();
+        await answer("Leave");
+        expect(url(), describeHistory()).toBe("/before");
+      });
+    },
+  );
+
+  it("two jumps the browser would not hold, one after the other: the page stands where each went", async () => {
+    await start(setup, ["/a", "/before", "/det?tab=profile"]);
+    await does(() => routerPush("/det?tab=settings"));
+    await types(() => kit!.page.typeSettings("s"));
+    const before = model.index - 3;
+    await does(() => user.jump(-2, false));
+    expect(url(), describeHistory()).toBe("/det?tab=profile");
+    await does(() => user.jump(before - model.index, false));
+    expect(question()).toBeNull();
+    expect(url(), describeHistory()).toBe("/before");
+    if (setup.navigation) expect(model.index, describeHistory()).toBe(before);
+    await back();
+    expect(url(), describeHistory()).toBe("/a");
   });
 
   it.each([0, 50, 120, 2000])(
