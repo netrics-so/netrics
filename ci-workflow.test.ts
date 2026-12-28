@@ -380,12 +380,14 @@ describe("selfhost: first setup through the web page", () => {
 
 // --- selfhost's published ports (#1532) ------------------------------
 
+const COMPOSE = "deploy/compose/compose.yml";
+
 /**
- * Where the selfhost job's Caddy publishes, as the override it writes
- * before the first `docker compose up` says: the host addresses of its
- * `ports: !override` entries, or null when there is no such override.
+ * The selfhost job's override of Caddy's ports, written before the first
+ * `docker compose up`: the entries of its `ports: !override` list, or null
+ * when there is no such override.
  */
-function caddyHostAddresses(job: string): string[] | null {
+function caddyOverridePorts(job: string): string[] | null {
   const lines = job.split("\n");
   const start = lines.findIndex((line) =>
     /cat > compose\.override\.yml <<'YAML'$/.test(line.trim()),
@@ -396,25 +398,54 @@ function caddyHostAddresses(job: string): string[] | null {
   const body = lines.slice(start + 1, end).map((line) => line.trim());
   if (!body.includes("caddy:") || !body.includes("ports: !override"))
     return null;
-  return (
-    body
-      .filter((line) => line.startsWith("- "))
-      // An entry names a host address only as an IPv4 literal before the
-      // ports ("127.0.0.1:80:80"); "80:80" binds every address.
-      .map((line) => /^- "(\d+\.\d+\.\d+\.\d+):/.exec(line)?.[1] ?? "")
-  );
+  return body
+    .filter((line) => line.startsWith("- "))
+    .map((line) => line.slice(2).replace(/^"|"$/g, ""));
 }
+
+/**
+ * The `ports:` entries of the `caddy` service in a compose file, as
+ * self-hosters run them (comments left out); empty when there are none.
+ */
+function shippedCaddyPorts(compose: string): string[] {
+  const lines = compose.split("\n");
+  const service = lines.findIndex((line) => line === "  caddy:");
+  if (service === -1) return [];
+  const ports: string[] = [];
+  let inPorts = false;
+  for (const line of lines.slice(service + 1)) {
+    if (/^ {2}\S/.test(line)) break; // the next service
+    if (/^ {4}\S/.test(line)) {
+      inPorts = line.trim() === "ports:";
+      continue;
+    }
+    const entry = /^ {6}- "?([^"]*)"?\s*$/.exec(line);
+    if (inPorts && entry) ports.push(entry[1]!);
+  }
+  return ports;
+}
+
+/** What the override must be: the shipped entries, on loopback only. */
+const onLoopback = (ports: string[]) =>
+  ports.map((port) => `127.0.0.1:${port}`);
 
 describe("selfhost: Caddy publishes on loopback only (#1532)", () => {
   const selfhost = jobs(ci).get("selfhost") ?? "";
+  const shipped = shippedCaddyPorts(readFileSync(COMPOSE, "utf8"));
 
-  it("binds 80 and 443 on 127.0.0.1, before the first docker compose up", () => {
-    // GitHub's egress proxy holds 127.0.0.2:443 on some runners; a bind to
-    // every address fails against it.
-    expect(caddyHostAddresses(selfhost)).toEqual(["127.0.0.1", "127.0.0.1"]);
+  it("reads the shipped ports (it does not pass by seeing nothing)", () => {
+    expect(shipped.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("self-test: no override, or one binding every address, fails it", () => {
+  it("overrides them with the same entries on 127.0.0.1, before the first docker compose up", () => {
+    // GitHub's egress proxy holds 127.0.0.2:443 on some runners; a bind to
+    // every address fails against it. The override restates the shipped
+    // entries, so a change to them must change it too, or selfhost would
+    // no longer run what self-hosters run.
+    expect(caddyOverridePorts(selfhost)).toEqual(onLoopback(shipped));
+  });
+
+  it("self-test: no override, one binding every address, or one that drifted from the shipped entries fails it", () => {
     const write = (ports: string[]) =>
       [
         "        run: |",
@@ -426,12 +457,35 @@ describe("selfhost: Caddy publishes on loopback only (#1532)", () => {
         "          YAML",
         "          docker compose up -d",
       ].join("\n");
+    const compose = [
+      "services:",
+      "  web:",
+      "    ports:",
+      '      - "3000:3000"',
+      "  caddy:",
+      "    image: caddy",
+      "    ports:",
+      "      # a comment",
+      '      - "${HTTP:-80}:80"',
+      '      - "${HTTPS:-443}:${HTTPS:-443}"',
+      "    environment:",
+      "      A: b",
+      "  backup:",
+      "    image: x",
+    ].join("\n");
+    const sample = shippedCaddyPorts(compose);
+    expect(sample).toEqual(["${HTTP:-80}:80", "${HTTPS:-443}:${HTTPS:-443}"]);
     expect(
-      caddyHostAddresses("        run: |\n          docker compose up -d"),
+      caddyOverridePorts("        run: |\n          docker compose up -d"),
     ).toBeNull();
-    expect(caddyHostAddresses(write(["80:80", "443:443"]))).toEqual(["", ""]);
+    expect(caddyOverridePorts(write(sample))).not.toEqual(onLoopback(sample));
     expect(
-      caddyHostAddresses(write(["127.0.0.1:80:80", "127.0.0.1:443:443"])),
-    ).toEqual(["127.0.0.1", "127.0.0.1"]);
+      caddyOverridePorts(
+        write(["127.0.0.1:${HTTP:-80}:80", "127.0.0.1:${HTTPS:-443}:443"]),
+      ),
+    ).not.toEqual(onLoopback(sample));
+    expect(caddyOverridePorts(write(onLoopback(sample)))).toEqual(
+      onLoopback(sample),
+    );
   });
 });
