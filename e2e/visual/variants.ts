@@ -315,8 +315,10 @@ export async function expectNoA11yViolations(
   // a page whose open combobox holds the focus then sometimes stopped
   // answering (the next evaluate on it never returned, the gallery's
   // 10-minute timeout in CI): 3 of 22 runs with the popup open, none of
-  // 24 with it closed, none of 24 in legacy mode. The app has no frames,
-  // so nothing is checked less.
+  // 24 with it closed, none of 24 in legacy mode. This applies to every
+  // suite and engine (the visual checks' one axe helper). Legacy mode
+  // still checks same-origin frames and leaves out cross-origin ones
+  // only; the app renders no frames, so nothing is checked less.
   let builder = new AxeBuilder({ page })
     .setLegacyMode()
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
