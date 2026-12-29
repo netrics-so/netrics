@@ -36,17 +36,19 @@ export function noRepeat(event: KeyboardEvent<HTMLElement>): void {
 export type PressGate = {
   /** The handlers for the button, spread on it: `{...gate.buttonProps}`. */
   buttonProps: {
-    onPointerDown: () => void;
+    onPointerDown: (event: PointerEvent<HTMLElement>) => void;
     onPointerCancel: () => void;
-    onPointerLeave: (event: PointerEvent<HTMLElement>) => void;
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   };
-  /** On the button: notes whether the press began late enough. */
-  onPointerDown: () => void;
+  /**
+   * On the button: notes whether the press began late enough. A mouse's
+   * (or a pen's) press is forgotten in the task after its release: its
+   * click, when the button gets one, comes in the same task as the
+   * release; a release elsewhere sends the button none.
+   */
+  onPointerDown: (event: PointerEvent<HTMLElement>) => void;
   /** On the button: a press the browser took for a scroll is no press. */
   onPointerCancel: () => void;
-  /** On the button: a mouse press dragged off the button is no press. */
-  onPointerLeave: (event: PointerEvent<HTMLElement>) => void;
   /** On the button: a held key's repeats do not press again. */
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   /** In its click handler: whether this click is the person's own. */
@@ -63,8 +65,10 @@ export type PressGate = {
  * second tap of a double tap on a button that stays, such as a Continue
  * across steps) counts as early. A keyboard's click (`detail` 0) always
  * counts, and so does assistive technology's click without a pointer-down
- * (`detail` 0 or 1); a pointer-down that never became a click (a scroll,
- * a mouse dragged off) is forgotten. A held Enter or Space does not
+ * (`detail` 0 or 1); a pointer-down that never became a click of the
+ * button (a scroll, a mouse released elsewhere) is forgotten. A mouse
+ * press dragged off the button and back before its release is still the
+ * press it began as. A held Enter or Space does not
  * repeat a press. The button is neither disabled
  * nor changed in look meanwhile. Time is the page's monotonic clock
  * (`performance.now`), which a pinned wall clock (a test's) leaves alone.
@@ -86,17 +90,27 @@ export function usePressGate(
     shownAt.current = performance.now();
     pointer.current = pointer.current === "none" ? "none" : "early";
   }, [shownKey]);
+  /** Each press's own mark: a release forgets only its own press. */
+  const press = useRef(0);
   const handlers: PressGate["buttonProps"] = {
-    onPointerDown: () => {
+    onPointerDown: (event) => {
       pointer.current =
         performance.now() - shownAt.current >= settleMs ? "late" : "early";
+      const own = ++press.current;
+      // A touch's click may come in a later task than its release (the
+      // tap is recognised after it): it keeps its press until the click.
+      if (event.pointerType === "touch") return;
+      window.addEventListener(
+        "pointerup",
+        () =>
+          setTimeout(() => {
+            if (press.current === own) pointer.current = "none";
+          }, 0),
+        { capture: true, once: true },
+      );
     },
     onPointerCancel: () => {
       pointer.current = "none";
-    },
-    onPointerLeave: (event) => {
-      // A touch's pointer leaves before its click: only a mouse's drag.
-      if (event.pointerType === "mouse") pointer.current = "none";
     },
     onKeyDown: noRepeat,
   };

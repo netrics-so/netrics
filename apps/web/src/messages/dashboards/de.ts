@@ -123,6 +123,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "{count, plural, one {Fülle zuerst # Angabe aus.} other {Fülle zuerst # Angaben aus.}}",
       failed: "Das Dashboard konnte nicht erstellt werden",
       failedText: "Deine Auswahl bleibt erhalten. {reason}",
+      openDashboards: "Dashboards öffnen",
+      newSetup: "Neue Einrichtung starten",
     },
     done: {
       title: "{name} ist bereit",
@@ -1161,6 +1163,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "{count, plural, one {Fülle zuerst # Angabe aus.} other {Fülle zuerst # Angaben aus.}}",
       failed: "Das Dashboard konnte nicht erstellt werden",
       failedText: "Deine Auswahl bleibt erhalten. {reason}",
+      openDashboards: "Dashboards öffnen",
+      newSetup: "Neue Einrichtung starten",
     },
     definitions: {
       downloads:

@@ -42,8 +42,8 @@ import { usePressGate, type PressGate } from "@/lib/press-gate";
  * - The focus after a step change goes to the title (WizardFrame), unless
  *   a field waits for it (`focusOn`); a field error the server tied to a
  *   choice moves there.
- * - `create` installs once and moves to Done once; `installAnother`
- *   starts over from the first step.
+ * - `create` installs once and moves to Done once, while the wizard is
+ *   still shown; `installAnother` starts over from the first step.
  */
 
 /** Focuses `id`, or the first control inside it (a group of boxes). */
@@ -178,11 +178,20 @@ export function useInstallWizard<S extends string>({
     // focusOn reads the step of this render.
   }, [focusTarget?.error]);
 
+  // Mounted: an install that answers after the wizard was left writes
+  // no Done URL onto the page that follows (Done shows on coming back).
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const toDone = useRef(false);
   const create = (event: MouseEvent<HTMLButtonElement>, blocked: boolean) => {
     if (!gate.accept(event) || blocked) return;
     void install().then((done) => {
-      if (done && !toDone.current) {
+      if (done && mounted.current && !toDone.current) {
         toDone.current = true;
         go("done" as S);
       }

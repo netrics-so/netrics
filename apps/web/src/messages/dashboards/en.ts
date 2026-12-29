@@ -119,6 +119,8 @@ export const dashboardsEn = {
         "{count, plural, one {Fill in # item first.} other {Fill in # items first.}}",
       failed: "The dashboard could not be created",
       failedText: "Your choices are kept. {reason}",
+      openDashboards: "Open dashboards",
+      newSetup: "Start a new setup",
     },
     done: {
       title: "{name} is ready",
@@ -1138,6 +1140,8 @@ export const dashboardsEn = {
         "{count, plural, one {Fill in # item first.} other {Fill in # items first.}}",
       failed: "The dashboard could not be created",
       failedText: "Your choices are kept. {reason}",
+      openDashboards: "Open dashboards",
+      newSetup: "Start a new setup",
     },
     definitions: {
       downloads:

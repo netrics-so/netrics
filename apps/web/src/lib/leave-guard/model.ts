@@ -209,6 +209,11 @@ export type { Finished, HistoryGuard } from "./types";
  *   API the first same-origin entry of the tab (a page of another site
  *   below the wizard stops it too, one more press goes on); without it
  *   the step that finds nothing below is given up after a moment.
+ * - A Forward pressed within about a millisecond of a finished flow's own
+ *   Back step is lost: the flow pairs its own steps with the history
+ *   events in the order they come, so that Forward's event is taken for
+ *   its step's (it lands where the step went). Pressed later, Forward is
+ *   left alone as always.
  *
  * Marks carry a token unique to the document that made them; an earlier
  * document's are read the same way (they say what the entry is), never

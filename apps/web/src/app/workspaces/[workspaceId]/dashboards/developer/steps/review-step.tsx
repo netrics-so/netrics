@@ -1,11 +1,11 @@
 "use client";
 
-import { Banner } from "@netrics/ui/components/banner";
 import { Card } from "@netrics/ui/components/card";
 import { Heading } from "@netrics/ui/components/heading";
 import { IssueList } from "@netrics/ui/components/issue-list";
 import { KeyValueList } from "@netrics/ui/components/key-value-list";
 
+import { InstallFailedBanner } from "@/components/build/install-failed-banner";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import type { DeveloperInstall } from "../use-developer-install";
@@ -19,12 +19,17 @@ import { NAME_FIELD } from "./sources-step";
  * link to its field. A failed install is said here, every choice kept.
  */
 export function ReviewStep({
+  workspaceId,
   install,
   onReveal,
+  onNewSetup,
 }: {
+  workspaceId: string;
   install: DeveloperInstall;
   /** Shows Sources before the focus moves to the field. */
   onReveal: (target: string) => void;
+  /** A new setup (the wizard from its first step): Install another's. */
+  onNewSetup: () => void;
 }) {
   const t = useT("developerInstall");
   const connectors = useT("developerTemplate");
@@ -61,9 +66,17 @@ export function ReviewStep({
         />
       ) : null}
       {install.error ? (
-        <Banner tone="error" role="alert" title={t("review.failed")}>
-          {t("review.failedText", { reason: install.error })}
-        </Banner>
+        <InstallFailedBanner
+          workspaceId={workspaceId}
+          title={t("review.failed")}
+          text={t("review.failedText", { reason: install.error })}
+          reused={install.reusedRequest}
+          onNewSetup={onNewSetup}
+          labels={{
+            openDashboards: t("review.openDashboards"),
+            newSetup: t("review.newSetup"),
+          }}
+        />
       ) : null}
       <KeyValueList
         items={[

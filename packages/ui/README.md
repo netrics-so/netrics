@@ -1561,6 +1561,9 @@ sees:
   reload on done does not. The walk stops on the tab's first entry (with
   the API: its first same-origin entry, so a page of another site below
   the wizard needs one more press).
+- A Forward pressed within about a millisecond of a finished wizard's
+  own Back step is lost (the walk pairs its own steps with the history
+  events in order, so it takes that Forward's event for its step's).
 - **Stage editor.** An editor that works on a picture in place (the
   Studio): `StageFrame` inside a `Page width="full" fill`, its bar the
   page's header (back, the one `h1`, a state `StatusChip`, Undo and

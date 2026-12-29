@@ -226,6 +226,8 @@ export function useDeveloperInstall(input: DeveloperInstallInput) {
     dirty: core.dirty,
     submitting: core.submitting,
     error: core.error,
+    /** Review offers a new setup (see useTemplateInstall). */
+    reusedRequest: core.reusedRequest,
     /** A refused source, said at the sources. */
     fieldError: core.fieldError?.message ?? null,
     result: core.result,

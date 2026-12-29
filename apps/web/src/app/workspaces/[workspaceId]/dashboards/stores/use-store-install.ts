@@ -460,6 +460,8 @@ export function useStoreInstall(input: StoreInstallInput) {
     dirty: core.dirty,
     submitting: core.submitting,
     error: core.error,
+    /** Review offers a new setup (see useTemplateInstall). */
+    reusedRequest: core.reusedRequest,
     fieldError,
     result: core.result,
     refreshing,
