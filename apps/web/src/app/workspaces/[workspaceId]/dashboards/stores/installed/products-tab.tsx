@@ -14,10 +14,10 @@ import { Heading } from "@netrics/ui/components/heading";
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { dataHref, templatesHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { storeUpdatePath } from "@/lib/store-updates";
 
+import { useTabLeaveGuard } from "./use-tab-leave-guard";
 import { BannerSlot } from "./banner-slot";
 import { LINK_MAX, useProductLinks } from "./use-product-links";
 
@@ -83,11 +83,8 @@ export function ProductsTab({
       alive.current = false;
     };
   }, []);
-  // While a save is on its way the work is being saved, not dropped:
-  // leaving does not ask to leave without saving (the save lands).
-  const leaveDialog = useLeaveGuard(form.dirty && !form.saving, t("unsaved"), {
-    history: true,
-  });
+  // Asks while unsaved, and while the save is on its way.
+  const leaveDialog = useTabLeaveGuard(form);
   const store = (app: App) =>
     t("products.storeLine", {
       store:

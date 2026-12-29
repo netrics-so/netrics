@@ -1213,6 +1213,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     tabLoading: "{tab} wird geladen …",
     unsaved:
       "Die Änderungen auf diesem Tab sind nicht gespeichert. Ohne Speichern verlassen?",
+    leaveSaving:
+      "Deine Änderungen werden noch gespeichert. Trotzdem verlassen? Ob es geklappt hat, siehst du dann hier nicht.",
     banner: {
       updateFirst:
         "Die Vorlage hat ein Update für dieses Dashboard. Prüfe es zuerst und ändere danach die Apps.",

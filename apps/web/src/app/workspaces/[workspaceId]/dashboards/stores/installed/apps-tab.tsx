@@ -20,12 +20,12 @@ import { TextLink } from "@netrics/ui/components/text-link";
 
 import { sourcesHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { useLeaveGuard } from "@/lib/leave-guard";
 import { storeUpdatePath } from "@/lib/store-updates";
 
 import { AppPicker } from "../steps/app-picker";
 import { StoreSourceList } from "../steps/store-source-list";
 import { ReviewView } from "../updates/[requestId]/update/review-view";
+import { useTabLeaveGuard } from "./use-tab-leave-guard";
 import { BannerSlot, type PageNote } from "./banner-slot";
 import { useInstallScope } from "./use-install-scope";
 
@@ -74,11 +74,8 @@ export function AppsTab({
   const locale = useLocale();
   const router = useRouter();
   const form = useInstallScope({ workspaceId, requestId, scope, options });
-  // While a save is on its way the work is being saved, not dropped:
-  // leaving does not ask to leave without saving (the save lands).
-  const leaveDialog = useLeaveGuard(form.dirty && !form.saving, t("unsaved"), {
-    history: true,
-  });
+  // Asks while unsaved, and while the save is on its way.
+  const leaveDialog = useTabLeaveGuard(form);
   // Left (Leave, another tab): an apply that answers afterwards does not
   // take the reader to the update page.
   const alive = useRef(true);

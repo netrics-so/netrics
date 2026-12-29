@@ -1196,6 +1196,8 @@ export const dashboardsEn = {
     tabLoading: "Loading {tab}…",
     unsaved:
       "The changes on this tab are not saved. Leave without saving them?",
+    leaveSaving:
+      "Your changes are still being saved. Leave anyway? You won’t see here whether it worked.",
     banner: {
       updateFirst:
         "The template has an update for this dashboard. Review it first, then change the apps.",

@@ -86,16 +86,4 @@ describe("AppsTab after the plan was read again", () => {
       "Your decisions still apply: check them and apply again.",
     );
   });
-
-  it("while the apply is on its way, leaving does not ask to leave without saving: it lands", async () => {
-    form = { ...reviewed([]), reloaded: false, dirty: true, saving: true };
-    asks.mockClear();
-    await render();
-    expect(asks).toHaveBeenLastCalledWith(false);
-    await view!.unmount();
-    form = { ...reviewed([]), reloaded: false, dirty: true, saving: false };
-    view = null;
-    await render();
-    expect(asks).toHaveBeenLastCalledWith(true);
-  });
 });

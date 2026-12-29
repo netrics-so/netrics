@@ -22,10 +22,10 @@ import { TextLink } from "@netrics/ui/components/text-link";
 import { ApiError, apiErrorMessage } from "@/lib/api";
 import { sourcesHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 
 import { useProductIdentity } from "./use-product-identity";
+import { useTabLeaveGuard } from "./use-tab-leave-guard";
 
 type Product = StoreTemplateProducts["products"][number];
 
@@ -56,11 +56,8 @@ export function IdentityTab({
   const locale = useLocale();
   const notify = useNotify();
   const form = useProductIdentity({ workspaceId, requestId, products });
-  // While a save is on its way the work is being saved, not dropped:
-  // leaving does not ask to leave without saving (the save lands).
-  const leaveDialog = useLeaveGuard(form.dirty && !form.saving, t("unsaved"), {
-    history: true,
-  });
+  // Asks while unsaved, and while the save is on its way.
+  const leaveDialog = useTabLeaveGuard(form);
   const busy = form.saving || form.pending !== null;
   const data = form.products;
   const store = (connectorId: string) =>
