@@ -6,12 +6,13 @@ import type { Locale } from "@netrics/domain";
 
 import { ViewerTimeZoneProvider } from "../viewer-time-zone";
 
-import { WEB_CATALOGS } from "./catalogs";
 import { I18nProvider } from "./client";
+import { GALLERY_CATALOGS } from "./gallery-catalogs";
 
 /**
  * For tests: a component's static markup under an I18nProvider in the
- * given language, as the root layout provides it. Clocks show
+ * given language, every string included (the gallery's too, as /gallery
+ * provides them). Clocks show
  * `viewerTimeZone` (the viewer's zone, #736; UTC unless given), whatever
  * the machine's zone is.
  */
@@ -21,7 +22,7 @@ export function renderI18n(
   viewerTimeZone = "UTC",
 ): string {
   return renderToStaticMarkup(
-    <I18nProvider locale={locale} messages={WEB_CATALOGS[locale]}>
+    <I18nProvider locale={locale} messages={GALLERY_CATALOGS[locale]}>
       <ViewerTimeZoneProvider zone={viewerTimeZone}>
         {ui}
       </ViewerTimeZoneProvider>
@@ -48,7 +49,7 @@ export async function mountI18n(
   const root = createRoot(container);
   await act(async () =>
     root.render(
-      <I18nProvider locale={locale} messages={WEB_CATALOGS[locale]}>
+      <I18nProvider locale={locale} messages={GALLERY_CATALOGS[locale]}>
         {ui}
       </I18nProvider>,
     ),

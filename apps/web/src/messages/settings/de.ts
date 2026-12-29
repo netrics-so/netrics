@@ -242,7 +242,7 @@ export const settingsDe: Catalog<typeof settingsEn> = {
       ratio: "{ratio}:1",
       inUseTitle: "„{name}“ wird noch verwendet",
       inUseText:
-        "{count, plural, one {{names} verwendet es.} other {{names} verwenden es.}} Ändere zuerst ihr Design im Studio.",
+        "{count, plural, one {Dieses Dashboard verwendet es. Ändere zuerst sein Design im Studio.} other {Diese # Dashboards verwenden es. Ändere zuerst ihr Design im Studio.}}",
     },
     tokens: {
       background: {

@@ -44,9 +44,23 @@ export function Tabs({
 // its two pure helpers stay exported here for their callers.
 export { fadeEdges, revealScrollLeft };
 
-/** The list's hairline, scrolling and edge fade, shared by both kinds. */
+/*
+ * The list's hairline, scrolling and edge fade, shared by both kinds.
+ *
+ * At its first layout the list snaps (mandatory), the selected tab
+ * (aria-selected, a LinkTab's aria-current, `snap-end`) its only snap
+ * target: every engine draws the server's list showing that tab whole,
+ * clear of the fade (the list's scroll padding), where the reveal of
+ * useScrollEdges keeps it. A phone that loads a page on its fifth tab
+ * draws the list where it stays after hydration. The snapping then ends
+ * on its own, 150 ms after the list is drawn (animate-scroll-unsnap, no
+ * script needed), and at once when it hydrates (data-scroll-ready, set
+ * by useScrollEdges): every tab is reachable by scrolling and by focus,
+ * also before hydration and without scripts.
+ */
 const LIST = [
   "flex min-w-0 gap-1 border-b border-line phone:gap-2",
+  "not-data-scroll-ready:snap-x not-data-scroll-ready:snap-mandatory animate-scroll-unsnap",
   ...SCROLL_EDGES,
 ];
 
@@ -110,6 +124,7 @@ export function TabsTrigger({
         ...TAB,
         marked && "gap-1.5",
         "data-active:text-ink data-active:after:opacity-100",
+        "aria-selected:snap-end",
         "disabled:pointer-events-none disabled:opacity-45 data-disabled:pointer-events-none data-disabled:opacity-45",
         className,
       )}
@@ -216,6 +231,7 @@ export function LinkTab({
     ...TAB,
     "gap-1.5 no-underline",
     "aria-[current=page]:text-ink aria-[current=page]:after:opacity-100",
+    "aria-[current=page]:snap-end",
     element.props.className as string | undefined,
   );
   return (

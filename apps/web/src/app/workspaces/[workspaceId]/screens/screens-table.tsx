@@ -34,6 +34,7 @@ import { useConfirmation } from "@/components/confirm-dialog";
 import {
   RELATIVE_TIME_LEAST_WIDTH,
   RelativeTime,
+  useMinuteClock,
 } from "@/components/page/relative-time";
 import { ShallowLink } from "@/components/page/shallow-link";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
@@ -47,7 +48,8 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { pickableDashboards } from "@/lib/project-pickers";
 import { projectScope } from "@/lib/project-scope";
-import type { ScreenState } from "@/lib/screens";
+import { isScreenOnline } from "@/lib/app-nav";
+import { screenState, type ScreenState } from "@/lib/screens";
 
 import {
   filterScreens,
@@ -273,9 +275,24 @@ export function ScreensTable({
   const [revokedHere, setRevokedHere] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
+  // A screen online when the page was read goes offline (or away) once
+  // its last sign of life is older than the window, by the page's minute
+  // clock, without a reload; the other states change only with new data.
+  const clock = useMinuteClock();
+  const aged = useMemo(
+    () =>
+      clock === null
+        ? given
+        : given.map((row) =>
+            row.state === "online" && !isScreenOnline(row.device, clock)
+              ? { ...row, state: screenState(row.device, clock) }
+              : row,
+          ),
+    [given, clock],
+  );
   const rows = useMemo(
-    () => withRevoked(given, revokedHere, Date.now()),
-    [given, revokedHere],
+    () => withRevoked(aged, revokedHere, Date.now()),
+    [aged, revokedHere],
   );
   const markRevoked = (id: string) =>
     setRevokedHere((current) => new Set(current).add(id));

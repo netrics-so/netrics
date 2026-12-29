@@ -253,6 +253,14 @@
   --animate-flip-fall: flip-fall var(--dur-flip) both;
   --animate-flip-land: flip-land var(--dur-flip) both;
 
+  /*
+   * Not motion: a tab list's snapping ends 150 ms after it is drawn (a
+   * discrete switch to scroll-snap-type: none, kept), so the server's
+   * list, placed on its selected tab at its first layout, scrolls freely
+   * before it hydrates and without scripts (tabs.tsx).
+   */
+  --animate-scroll-unsnap: scroll-unsnap 1ms 150ms forwards;
+
   @keyframes rise-in {
     from {
       opacity: 0;
@@ -298,6 +306,12 @@
   @keyframes bump {
     40% {
       scale: 1.035;
+    }
+  }
+
+  @keyframes scroll-unsnap {
+    to {
+      scroll-snap-type: none;
     }
   }
 
@@ -1599,13 +1613,21 @@
      shown while a column of theirs (data-normal, data-low) has given
      way. */
   [data-dt] > [data-slot="data-table-sort-by"] {
-    display: var(--dt-show-drop, var(--dt-show-stack, none));
+    display: var(
+      --dt-show-drop,
+      var(--dt-show-stack, var(--dt-show-narrow, none))
+    );
   }
   [data-dt] [data-normal] {
     --dt-show-stack: var(--dt-stack) flex;
   }
   [data-dt] [data-low] {
     --dt-show-drop: var(--dt-drop) flex;
+  }
+  /* A sortable status column whose header gave way (narrow): the
+     control sorts by it. */
+  [data-dt] [data-narrow-sort] {
+    --dt-show-narrow: var(--dt-stack) var(--dt-narrow) flex;
   }
 
   /* The table: columns (a grid), or stacked rows (blocks). */
@@ -1725,6 +1747,15 @@
   [data-dt] > table > * > tr > [data-give="low"] {
     --dt-give: var(--dt-drop);
   }
+  /* The Status header, where every chip sits under its name (narrow,
+     stacked): no column is left under it, so it gives way like a column
+     (#1220). Stacked but not narrow it keeps its least width, as the
+     status rule below sets it (this rule wins the force over it). */
+  [data-dt] > table > thead > tr > [data-give="narrow"] {
+    --dt-give: var(--dt-stack) var(--dt-narrow);
+    --dt-narrow-min: var(--dt-give) 0;
+    --dt-force-min-width: var(--dt-narrow-min, var(--dt-stack) min-content);
+  }
   [data-dt] > table > * > tr > [data-give] {
     --dt-force-padding: var(--dt-give) 0;
     --dt-force-width: var(--dt-give) 1px;
@@ -1798,9 +1829,9 @@
     justify-self: var(--dt-narrow-justify, var(--dt-stack-justify, auto));
     margin-top: var(--dt-narrow-gap, 0);
   }
-  /* Narrow: a row's chip under its name. The Status header keeps its
-     place at the end of the header row: one compact row as when the
-     chips are beside the names, its sort button where it was. */
+  /* Narrow: a row's chip under its name. The Status header gives way
+     then (the [data-give="narrow"] rule above), its sort in the "Sort
+     by" control. */
   [data-dt] > table > tbody > tr > [data-place="status"] {
     --dt-narrow-column: var(--dt-stack) var(--dt-narrow) 1;
     --dt-narrow-row: var(--dt-stack) var(--dt-narrow) 2;

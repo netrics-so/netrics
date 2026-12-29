@@ -336,7 +336,29 @@ export async function seedBuildWorkspace(
         { projectId: inProject ? projectId : null, ...data },
       )
     ).dashboard.id;
-  const lobby = await dashboard({ name: names.lobby });
+  // A first slide with content on each, so a card's picture shows a
+  // slide (text widgets: nothing random or dated in them).
+  const textSlide = (heading: string, body: string) => [
+    {
+      widgets: [
+        {
+          type: "text",
+          x: 0,
+          y: 0,
+          w: 12,
+          h: 2,
+          text: `# ${heading}`,
+          options: { size: "heading" },
+        },
+        { type: "text", x: 0, y: 2, w: 6, h: 6, text: body },
+        { type: "text", x: 6, y: 2, w: 6, h: 6, text: body },
+      ],
+    },
+  ];
+  const lobby = await dashboard({
+    name: names.lobby,
+    slides: textSlide(names.lobby, names.lobby),
+  });
   const sales = await dashboard({
     name: names.sales,
     settings: {
@@ -375,6 +397,7 @@ export async function seedBuildWorkspace(
   });
   const brand = await dashboard({
     name: names.brand,
+    slides: textSlide(names.brand, names.brand),
     settings: themeId
       ? { themeId }
       : { themeBuiltin: "netrics_dark", accentColor: "#ff5a1f" },
@@ -383,7 +406,10 @@ export async function seedBuildWorkspace(
   let screens: BuildWorkspace["screens"] = null;
   let long: string | null = null;
   if (options.screens) {
-    long = await dashboard({ name: names.longDashboard });
+    long = await dashboard({
+      name: names.longDashboard,
+      slides: textSlide(names.longDashboard, names.longDashboard),
+    });
     const at = (name: string, dashboardId: string) =>
       pair(page, workspaceId, { name, dashboardId, platform: "tvos" });
     screens = {

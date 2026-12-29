@@ -3,12 +3,15 @@ import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Goal, WorkspaceMetric } from "@netrics/contracts";
+import { DEFAULT_RESOURCE_NOUN } from "@netrics/domain";
 
 import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
 import { commonEn } from "@/messages/common/en";
 import { typeInto } from "@/test/interact";
 import { goalsEn } from "@/messages/goals/en";
+import { studioEn } from "@/messages/studio/en";
+import { resourceFieldLabel } from "@/lib/tile-resource";
 
 import { GoalFlyout } from "./goal-flyout";
 
@@ -17,20 +20,40 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
-// The flyout's lists come from the metric routes; here, fixed answers.
+// The flyout's lists come from the metric routes; here, fixed answers,
+// or (`lists.failed`) every read failed, each with its retry.
+const lists = vi.hoisted(() => ({ failed: false, retries: [] as string[] }));
 vi.mock(
   "@/components/studio-editor/inspector/fields/use-metric-choices",
-  () => ({
-    useResources: () => ({ resources: null, noun: null, error: null }),
-    useCurrencies: () => ({
-      totals: [{ currency: "EUR", total: 123_400 }],
-      error: null,
-    }),
-    useDimensionValues: () => ({
-      values: [{ key: "DE", label: "Germany" }],
-      error: null,
-    }),
-  }),
+  () => {
+    const list = (name: string) =>
+      lists.failed
+        ? {
+            status: "failed" as const,
+            error: "The server did not answer.",
+            retry: () => lists.retries.push(name),
+          }
+        : { status: "ready" as const, retry: () => {} };
+    const error = () => (lists.failed ? "The server did not answer." : null);
+    return {
+      useResources: () => ({
+        resources: null,
+        noun: null,
+        error: error(),
+        list: list("resources"),
+      }),
+      useCurrencies: () => ({
+        totals: lists.failed ? null : [{ currency: "EUR", total: 123_400 }],
+        error: error(),
+        list: list("currencies"),
+      }),
+      useDimensionValues: () => ({
+        values: lists.failed ? null : [{ key: "DE", label: "Germany" }],
+        error: error(),
+        list: list("values"),
+      }),
+    };
+  },
 );
 
 const updateGoal = vi.fn();
@@ -95,6 +118,8 @@ afterEach(async () => {
   await unmount?.();
   unmount = null;
   document.body.innerHTML = "";
+  lists.failed = false;
+  lists.retries.length = 0;
 });
 
 async function open(target: Goal | "new", edit = true) {
@@ -611,5 +636,62 @@ describe("GoalFlyout: the opener, a waiting row, a failed save", () => {
     expect(events).toEqual(["start", "settled"]);
     expect(onSaved).not.toHaveBeenCalled();
     expect(flyout().querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it("a list that failed to load says so at its control and offers its retry", async () => {
+    lists.failed = true;
+    await open(goal);
+    const described = (element: HTMLElement) =>
+      (element.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" ");
+    const lists_ = studioEn.studio.lists;
+    const retryOf = (name: string) => lists_.retry.replace("{list}", name);
+    const cases = [
+      {
+        label: resourceFieldLabel(DEFAULT_RESOURCE_NOUN),
+        list: "resources",
+        failed: lists_.resources.failed.replace(
+          "{plural}",
+          DEFAULT_RESOURCE_NOUN.plural,
+        ),
+        retry: retryOf(DEFAULT_RESOURCE_NOUN.plural),
+      },
+      {
+        label: t.currency,
+        list: "currencies",
+        failed: t.currencyFailed,
+        retry: retryOf(lists_.currencies.name),
+      },
+      {
+        label: "Filter 1: value",
+        list: "values",
+        failed: lists_.values.failed,
+        retry: retryOf(lists_.values.name),
+      },
+    ];
+    for (const { label, list, failed, retry } of cases) {
+      const trigger = control(label)!;
+      expect(trigger, label).not.toBeNull();
+      // Said at the control, the API's reason after it.
+      expect(described(trigger)).toContain(
+        `${failed} The server did not answer.`,
+      );
+      // Its popup offers the retry, which reads the list again.
+      await click(trigger);
+      const button = [
+        ...document.querySelectorAll<HTMLElement>("button, [role='option']"),
+      ].find((element) => element.textContent === retry);
+      expect(button, label).toBeDefined();
+      await click(button!);
+      expect(lists.retries).toContain(list);
+      await act(async () => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
   });
 });

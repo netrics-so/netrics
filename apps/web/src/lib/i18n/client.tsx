@@ -7,6 +7,7 @@ import type { Catalog, Locale } from "@netrics/domain";
 import {
   WEB_CATALOGS,
   webTranslator,
+  type AppMessages,
   type WebMessages,
   type WebNamespace,
   type WebTranslator,
@@ -14,7 +15,8 @@ import {
 
 interface I18nContextValue {
   locale: Locale;
-  messages: Catalog<WebMessages>;
+  /** The app's strings (the root layout), or with the gallery's (/gallery). */
+  messages: Catalog<AppMessages> | Catalog<WebMessages>;
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);

@@ -1,6 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { axeFindings } from "./axe-findings.ts";
+
 /**
  * The visual check matrix (ADR 0033, spec "Testing"): every size, theme and
  * language a page is checked in. The browser is the Playwright project
@@ -296,12 +298,8 @@ export async function snap(
 }
 
 /**
- * No axe violations of WCAG 2.0 and 2.1, levels A and AA. Base UI's focus
- * guards are left out: 1 px, aria-hidden spans with tabindex 0 at the edges
- * of an open popup that hand the focus on as soon as they get it (its
- * focus trap and portal tab order). axe reports them as aria-hidden-focus
- * depending on where they sit in the viewport (the open Select at 375 and
- * 1280 px, once the layers section made the page longer).
+ * No axe violations of WCAG 2.0 and 2.1, levels A and AA, but
+ * aria-hidden-focus on Base UI's focus guards (axeFindings says why).
  */
 export async function expectNoA11yViolations(
   page: Page,
@@ -312,19 +310,17 @@ export async function expectNoA11yViolations(
   /** Rules that do not apply to the state (say why at the call). */
   disable: string[] = [],
 ): Promise<void> {
-  let builder = new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-    .exclude("[data-base-ui-focus-guard]");
+  let builder = new AxeBuilder({ page }).withTags([
+    "wcag2a",
+    "wcag2aa",
+    "wcag21a",
+    "wcag21aa",
+  ]);
   if (disable.length > 0) builder = builder.disableRules(disable);
   for (const selector of exclude) builder = builder.exclude(selector);
   for (const selector of include) builder = builder.include(selector);
   const results = await builder.analyze();
-  const violations = results.violations.map((violation) => ({
-    rule: violation.id,
-    help: violation.help,
-    nodes: violation.nodes.map((node) => node.target.join(" ")),
-  }));
-  expect(violations, "axe violations").toEqual([]);
+  expect(axeFindings(results.violations), "axe violations").toEqual([]);
 }
 
 /**

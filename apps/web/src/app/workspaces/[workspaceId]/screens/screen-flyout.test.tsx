@@ -540,6 +540,18 @@ describe("ScreenFlyout", () => {
     expect(question()).not.toBeNull();
   });
 
+  it("a filter ticked and unticked again is no change", async () => {
+    await mount();
+    await act(async () => checkbox("Country")!.click());
+    await settle();
+    await act(async () => checkbox("Country")!.click());
+    await settle();
+    await act(async () => button(flyout(), common.cancel)!.click());
+    await settle();
+    expect(question()).toBeNull();
+    expect(changes).toEqual([false]);
+  });
+
   it("starts from the saved screen when it opens again", async () => {
     updateDevice.mockRejectedValue(new ApiError(500, "internal_error"));
     await mount();

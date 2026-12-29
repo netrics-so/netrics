@@ -72,7 +72,7 @@ export function OverviewScreensTable({
                 phone the stacked row's name takes the whole width. */}
             <span className="flex w-10 shrink-0 max-phone:hidden">
               {row.drawing ? (
-                <SlideThumbnail {...row.drawing} size="small" />
+                <SlideThumbnail {...row.drawing} size="small" markEmpty />
               ) : null}
             </span>
             <DataTableName

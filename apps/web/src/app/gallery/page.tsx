@@ -83,8 +83,9 @@ export default async function GalleryPage({
         </p>
       </header>
       <TokensSection />
-      {/* Two columns from narrow up, as in the mockup; wide examples span both. */}
-      <div className="grid gap-4 narrow:grid-cols-2">
+      {/* Two columns from narrow up, as in the mockup; wide examples span
+          both. Each section as tall as its own content, not its row's. */}
+      <div className="grid items-start gap-4 narrow:grid-cols-2">
         <div className="narrow:col-span-2">
           <ButtonsSection />
         </div>

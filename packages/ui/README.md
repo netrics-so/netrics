@@ -280,7 +280,7 @@ apply only under it.
 | Layers      | `--scrim` (`bg-scrim`), `--shadow-layer`, `--shadow-menu`, `--shadow-pill`, `--shadow-raised` (`shadow-layer`, `shadow-menu`, `shadow-pill`, `shadow-raised`), `--z-layer` (`z-(--z-layer)`: every layer and popup, the later-opened above), `--z-notice` (the phone's notice bar, under them)                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Type        | `--font-sans` (`font-sans`; Manrope, the brand's typeface); beside Tailwind's type scale `text-title` (15 px on a 24 px line, -0.005em: a bar's or a panel's title) and `text-2xs` (11 px on a 14 px line: the smallest words of a dense place), in `styles.css`'s theme and known to `cn`; raw `text-[15px]` (Card's title, Heading's level 3, PageHeader's phone title) and `text-[11px]` (Avatar's small size, SlideThumbnail's badge) still spell the same sizes: moving them retakes their gallery sections, left for #1220's pass; the `eyebrow` utility is `text-2xs`'s size; 13 px (`text-[13px]`: the shell's notice line and notice buttons, TextLink's small size) has no token of its own |
 | Radius      | `--radius-small` 8 px, `--radius-control` 12 px, `--radius-card` 16 px, `--radius-layer` 22 px, `--radius-frame` 24 px (`rounded-small` … `rounded-frame`; pills are `rounded-full`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Motion      | `--ease` (`ease-standard`), `--dur-fast` 150 ms, `--dur-base` 250 ms, `--dur-slow` 400 ms (`duration-fast` …); `animate-rise-in`, `animate-pop-in`, `animate-bump`, `animate-fade-in` (`duration-slow`: a slide coming in); `animate-shimmer` only with `motion-safe:`; `--dur-flip` 800 ms and `animate-flip-fall`, `animate-flip-land`, the brand's flip (Logo only, `motion-safe:`)                                                                                                                                                                                                                                                                                                                |
+| Motion      | `--ease` (`ease-standard`), `--dur-fast` 150 ms, `--dur-base` 250 ms, `--dur-slow` 400 ms (`duration-fast` …); `animate-rise-in`, `animate-pop-in`, `animate-bump`, `animate-fade-in` (`duration-slow`: a slide coming in); `animate-shimmer` only with `motion-safe:`; `--dur-flip` 800 ms and `animate-flip-fall`, `animate-flip-land`, the brand's flip (Logo only, `motion-safe:`); `animate-scroll-unsnap`, not motion: a tab list's first-layout snapping ends 150 ms after it is drawn (Tabs only)                                                                                                                                                                                             |
 | Brand       | `--brand-signal`, `--brand-signal-deep`, `--brand-graphite`, `--brand-paper` (netrics-so/brand's colours, the same in both themes; no Tailwind names: only `Logo` and `EntryFrame`'s brand pane read them, `brand.test.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Canvas      | `--canvas-grid`, `--canvas-grid-strong` (the Studio canvas's grid lines, resting and while dragging: drawn on the dashboard's colours, so the same in both themes; no Tailwind names, only the editing overlay reads them, as `border-(--canvas-grid)`)                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Breakpoints | `phone` 720 px, `compact` 900 px, `narrow` 1020 px, `wide` 1280 px, `xwide` 1440 px (StageFrame's wide panels) (`phone:` from 720 px up, `max-phone:` below; `src/lib/breakpoints.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -877,7 +877,11 @@ attributes reach the group.
   border) are set as CSS variables on its root and nothing else carries
   a colour. `badge` ("3 slides") sits at the top end, `overlayLabel`
   ("Offline") on a scrim over it; `size="small"` is a Flyout's 40 px
-  icon slot (no marks, badge or label). Decorative (`aria-hidden`): the
+  icon slot (no marks, badge or label). `markEmpty` draws a slide
+  without stubs as an empty slide, its widget area one quiet panel
+  with a dashed edge in the border colour, so a card's picture does not read as a dark
+  block (#1220); without it (the Studio's rail) the background alone.
+  Decorative (`aria-hidden`): the
   caller names the thing and says in words what badge and overlay show.
   It shares no code or CSS with TV mode, kiosks or the Studio canvas.
 - `KeyValueList` is a `<dl>` of facts (`items` with `term`, `value`,
@@ -1545,6 +1549,11 @@ sees:
   first tab) is asked about one Back early; Stay keeps everything.
 - Forward after a Leave can reach the clean create form of a flyout
   that had moved to what it made.
+- Forward after a page stepped off the guard's entry before it left
+  (`releaseHistoryGuard`: a flyout opened by a direct link and closed
+  after its save, a theme deleted from its editor with unsaved changes)
+  can reach that entry once: the clean create form, or the deleted
+  theme's not-found page. Back never does.
 - A finished wizard (`useFinishedPageStates`): one Back from its done
   step leaves it, past its steps; Forward and a guard with unsaved work
   are left alone. Without the Navigation API (older Safari and Firefox
@@ -1667,8 +1676,9 @@ PageActionProps | null }` (`DataTableActionColumn`; declare the
   the gaps and 8.5 rem for a chip's longest word), less 2.75 rem more
   where the name's icon shows (from 720 px). In a frame under the
   table's own narrow width the chip goes under the name instead, so the
-  name has the whole line; the header row stays one compact row, the
-  Status header and its sort button at its end (#1180). The narrow width is what the name and
+  name has the whole line (#1180); the Status header gives way then,
+  as a column does (still a header for assistive technology), and a
+  sortable status is offered by the "Sort by" control (#1220). The narrow width is what the name and
   the widest chip need side by side: the primary cell's least width (8
   rem for a name, which wraps at a word; a time or another content
   column its own least width) plus the status column's (set it with
@@ -2058,6 +2068,13 @@ its content.
   attention (an editor's tab holding an error), with `problem`'s words
   ("needs attention") in the tab's name, so it is not told by colour
   alone.
+- `TabsList` and `LinkTabs` show the selected tab whole, clear of the
+  fade: before the browser paints a list drawn on the client, and
+  already in the server's markup (the list snaps to the selected tab
+  until it hydrates, in every engine), so a phone loading a page on a
+  later tab draws the list where it stays after hydration. Tabs added
+  after mount get the same fade. Left to right only: no locale of the
+  app is written right to left.
 - In forced colours (Windows high contrast) the selected tab of
   `TabsList` and `LinkTabs` keeps its underline in the system's
   `Highlight` (`--system-selected`), and a `SegmentedControl`'s chosen

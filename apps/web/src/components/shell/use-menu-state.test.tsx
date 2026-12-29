@@ -177,6 +177,19 @@ describe("the Cmd/Ctrl+B shortcut", () => {
     expect(marked()).toBe(false);
   });
 
+  it("keeps the mark while another listener of the key is still there", async () => {
+    const marked = () =>
+      document.documentElement.dataset[SHORTCUT_MARKS.menu] === "on";
+    await mount("full");
+    await mount("full");
+    expect(marked()).toBe(true);
+    // The first listener goes: the second still hears the key.
+    await cleanups.shift()!();
+    expect(marked()).toBe(true);
+    await cleanups.shift()!();
+    expect(marked()).toBe(false);
+  });
+
   it("ignores other keys and modifiers", () => {
     const key = (init: KeyboardEventInit) =>
       isMenuShortcut(new KeyboardEvent("keydown", init));

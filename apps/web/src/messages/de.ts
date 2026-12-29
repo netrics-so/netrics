@@ -7,9 +7,8 @@ import { authDe } from "./auth/de";
 import { commonDe } from "./common/de";
 import { customApiDe } from "./custom-api/de";
 import { dashboardsDe } from "./dashboards/de";
-import type { WebMessages } from "./en";
+import type { AppMessages } from "./en";
 import { formatsDe } from "./formats/de";
-import { galleryDe } from "./gallery/de";
 import { goalsDe } from "./goals/de";
 import { screenDe } from "./screen/de";
 import { screensDe } from "./screens/de";
@@ -29,7 +28,7 @@ import { workspaceDe } from "./workspace/de";
  * names (netrics, App Store Connect, Search Console, Vercel) stay as they
  * are.
  */
-export const de: Catalog<WebMessages> = {
+export const de: Catalog<AppMessages> = {
   ...commonDe,
   ...accountDe,
   ...apiErrorsDe,
@@ -46,5 +45,4 @@ export const de: Catalog<WebMessages> = {
   ...sourcesDe,
   ...dataDe,
   ...customApiDe,
-  ...galleryDe,
 };

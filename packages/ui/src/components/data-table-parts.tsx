@@ -372,7 +372,7 @@ export const groupGrid = (overflow: TableOverflow) =>
  */
 export type CellLayout = {
   "data-place"?: "primary" | "status" | "menu" | "detail" | "line" | "action";
-  "data-give"?: "normal" | "low";
+  "data-give"?: "normal" | "low" | "narrow";
   "data-width"?: ColumnWidth;
   /** Cut to one line (truncate): never wider than its track for it. */
   "data-cut"?: "";
@@ -393,8 +393,16 @@ export function cellLayout(
   const line = staysShown(column) && part === "cell";
   return {
     "data-place": column.role ?? (line ? "line" : undefined),
+    // The Status header gives way where every chip goes under its name
+    // (narrow, stacked): no column is left under it.
     "data-give":
-      column.role || line ? undefined : dropsFirst(column) ? "low" : "normal",
+      column.role === "status" && part === "header"
+        ? "narrow"
+        : column.role || line
+          ? undefined
+          : dropsFirst(column)
+            ? "low"
+            : "normal",
     "data-width": columnWidth(column),
     "data-cut": column.truncate ? "" : undefined,
     "data-least":
@@ -512,8 +520,9 @@ export function HeaderCell({
   // A column that can give way: while it has (its header visually
   // hidden), its sort button leaves the page (no invisible focus stop)
   // and this text names the column instead; the table's "Sort by" control
-  // sorts by it then.
-  const gives = cut && !column.role && sortable;
+  // sorts by it then. The status column's header gives way where the
+  // chips go under the names (narrow).
+  const gives = cut && (!column.role || column.role === "status") && sortable;
   return (
     <th
       role="columnheader"

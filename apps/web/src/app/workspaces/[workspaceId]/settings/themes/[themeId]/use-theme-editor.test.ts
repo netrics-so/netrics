@@ -336,13 +336,17 @@ describe("useThemeEditor", () => {
 });
 
 describe("ThemeInUseModal", () => {
-  it('has exactly one button and names two dashboards with "and"', async () => {
+  it("has exactly one button and names each dashboard as a link to it in the Studio", async () => {
     unmount = (
       await mountI18n(
         createElement(ThemeInUseModal, {
+          workspaceId: "w1",
           open: true,
           themeName: "Signal",
-          dashboards: ["Lobby", "Sales"],
+          dashboards: [
+            { id: "d1", name: "Lobby" },
+            { id: "d2", name: "Sales" },
+          ],
           onOpenChange: () => {},
         }),
       )
@@ -350,7 +354,15 @@ describe("ThemeInUseModal", () => {
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog).not.toBeNull();
     expect(dialog.textContent).toContain("“Signal” is still in use");
-    expect(dialog.textContent).toContain("Lobby and Sales use it.");
+    expect(dialog.textContent).toContain("These 2 dashboards use it.");
+    const links = [...dialog.querySelectorAll("a")].map((link) => [
+      link.textContent,
+      link.getAttribute("href"),
+    ]);
+    expect(links).toEqual([
+      ["Lobby", "/workspaces/w1/dashboards/d1/studio"],
+      ["Sales", "/workspaces/w1/dashboards/d2/studio"],
+    ]);
     const buttons = dialog.querySelectorAll("button");
     expect(buttons).toHaveLength(1);
     expect(buttons[0]!.textContent).toBe("Close");
