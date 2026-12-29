@@ -20,6 +20,7 @@ import { Tooltip } from "@netrics/ui/components/tooltip";
 import { BREAKPOINTS } from "@netrics/ui/lib/breakpoints";
 
 import { ShowOnScreensFlyout } from "@/components/build/show-on-screens-flyout";
+import { dashboardHref } from "@/lib/build-links";
 import { useT } from "@/lib/i18n/client";
 
 import { useStudio } from "../context/studio-context";
@@ -353,11 +354,7 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
           </DropdownMenuItem>
           <DropdownMenuItem
             icon="external-link"
-            render={
-              <Link
-                href={`/workspaces/${workspaceId}/dashboards/${dashboardId}`}
-              />
-            }
+            render={<Link href={dashboardHref(workspaceId, dashboardId)} />}
           >
             {t("openPage")}
           </DropdownMenuItem>

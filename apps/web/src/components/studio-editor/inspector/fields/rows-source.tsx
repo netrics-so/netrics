@@ -51,6 +51,7 @@ import {
 import type { BindableTable } from "@/lib/studio-tables";
 import type { StudioConnection, StudioEnv } from "@/lib/studio-widgets";
 import type { PreparationVersion } from "@/lib/use-preparation-versions";
+import { dataHref } from "@/lib/build-links";
 
 import { useUnfinishedRegistry } from "../../context/studio-context";
 import { heldNumber, useHeld } from "../../session/use-held";
@@ -391,7 +392,7 @@ export function RowsFields({
       ) : null}
       {tableRef ? (
         <p className="m-0 flex">
-          <TextLink size="small" href={`/workspaces/${workspaceId}/data`}>
+          <TextLink size="small" href={dataHref(workspaceId)}>
             {dashboardT("table.editData")}
           </TextLink>
         </p>

@@ -37,6 +37,7 @@ import {
   rowsRefusalConsent,
 } from "@/lib/studio-rows";
 import { pendingEdits } from "@/lib/studio-pending";
+import { dashboardHref } from "@/lib/build-links";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { personalQuestion } from "../shared/use-rows-consent";
 import { formatRatio } from "@/lib/studio-formats";
@@ -415,7 +416,7 @@ export function useStudioSave({
         workspaceId,
         toCopyRequest(sent, copyName(sent.name, locale)),
       );
-      router.push(`/workspaces/${workspaceId}/dashboards/${copy.id}/studio`);
+      router.push(`${dashboardHref(workspaceId, copy.id)}/studio`);
       notify({ kind: "success", title: session("savedCopy") });
     } catch (cause) {
       dispatch({ type: "freeze", frozen: false });
