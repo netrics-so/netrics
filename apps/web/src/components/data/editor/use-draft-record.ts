@@ -312,9 +312,11 @@ export function useDraftRecord<R extends DraftRecord>(
    * inputs) that met someone else's save: Save mine anyway runs it again
    * on their version. Null: the choice is about a save.
    */
-  const conflictedRestore = useRef<{ version: number | undefined } | null>(
-    null,
-  );
+  const conflictedRestore = useRef<{
+    version: number | undefined;
+    /** The draft as shown when the restore met the conflict. */
+    signature: string;
+  } | null>(null);
   // Someone else saved first (#1207): the draft stays; the reader loads
   // theirs or saves the draft over it, naming the version there now.
   // The editor is mounted per draft (the host keys it), so the record's
@@ -325,6 +327,10 @@ export function useDraftRecord<R extends DraftRecord>(
     ...options.conflict,
     overwrite: async (signal) => {
       if (!record) return kept();
+      // A draft edited since the restore met the conflict is the reader's
+      // own now: Save mine anyway saves it, never the restore over it.
+      if (conflictedRestore.current?.signature !== signature)
+        conflictedRestore.current = null;
       if (conflictedRestore.current) return restoreOverTheirs(signal);
       // The checks a normal save runs (M-1): nothing unsendable is sent.
       if (!name) return kept(nameBlocked);
@@ -450,7 +456,7 @@ export function useDraftRecord<R extends DraftRecord>(
     try {
       const outcome = await conflict.guard(() => sendRestore(record, version));
       if (outcome.status === "conflict")
-        conflictedRestore.current = { version };
+        conflictedRestore.current = { version, signature };
       if (outcome.status === "done") {
         restored(outcome.value, version, record);
         done = outcome.value;

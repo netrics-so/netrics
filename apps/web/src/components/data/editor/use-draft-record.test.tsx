@@ -636,6 +636,29 @@ describe.each<Editor>(["preparation", "model"])(
       expect(queryByRole("alert", /Someone else saved/)).toBeNull();
     });
 
+    it("a restore met a 409, then the draft was edited: Save mine anyway saves the edited draft, it never replays the restore over it", async () => {
+      const api = fakeApi();
+      api.restore.mockRejectedValueOnce(conflict());
+      const view = await open({
+        editor,
+        initial: record("a", { version: 3, publishedVersion: 2 }),
+        api,
+      });
+      await view.run(() => view.get().restore(1));
+      await view.type("typed after the conflict");
+      const banner = byRole("alert", /Someone else saved this meanwhile/);
+      await click(byRole("button", "Save mine anyway", banner));
+      await settle();
+      expect(api.restore).toHaveBeenCalledTimes(1);
+      expect(api.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({ version: 5 }),
+        "typed after the conflict",
+      );
+      expect(view.get().record).toMatchObject({
+        text: "typed after the conflict",
+      });
+    });
+
     it("Use latest inputs that meets someone else's save (409) opens the choice; Save mine anyway adopts them over theirs", async () => {
       const api = fakeApi();
       api.adoptLatestInputs.mockRejectedValueOnce(conflict());
