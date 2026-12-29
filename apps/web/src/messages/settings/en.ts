@@ -251,7 +251,7 @@ export const settingsEn = {
       ratio: "{ratio}:1",
       inUseTitle: "“{name}” is still in use",
       inUseText:
-        "{count, plural, one {{names} uses it.} other {{names} use it.}} Change their theme in the Studio first.",
+        "{count, plural, one {This dashboard uses it. Change its theme in the Studio first.} other {These # dashboards use it. Change their theme in the Studio first.}}",
     },
     tokens: {
       background: {

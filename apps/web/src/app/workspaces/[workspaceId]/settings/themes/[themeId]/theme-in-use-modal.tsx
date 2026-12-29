@@ -2,19 +2,28 @@
 
 import { Button } from "@netrics/ui/components/button";
 import { Modal } from "@netrics/ui/components/modal";
+import { TextLink } from "@netrics/ui/components/text-link";
+import Link from "next/link";
 
 import { ApiError } from "@/lib/api";
-import { useLocale, useT } from "@/lib/i18n/client";
+import { dashboardHref } from "@/lib/build-links";
+import { useT } from "@/lib/i18n/client";
+
+/** A dashboard that still shows the theme. */
+export type ThemeUser = { id: string; name: string };
 
 /**
  * The dashboards a refused delete names (409 `theme_in_use`), or null for
  * any other failure (one without names is told as an error notice).
  */
-export function inUseBy(cause: unknown): string[] | null {
+export function inUseBy(cause: unknown): ThemeUser[] | null {
   if (!(cause instanceof ApiError) || cause.code !== "theme_in_use")
     return null;
-  const names = cause.details.dashboards?.map((dashboard) => dashboard.name);
-  return names?.length ? names : null;
+  const users = cause.details.dashboards?.map(({ id, name }) => ({
+    id,
+    name,
+  }));
+  return users?.length ? users : null;
 }
 
 /**
@@ -22,38 +31,48 @@ export function inUseBy(cause: unknown): string[] | null {
  * (409 `theme_in_use`, with the dashboards): told, not asked (spec
  * "Themes"). Built on Modal directly, with one button, Close; a
  * confirmation (useConfirmation) always has a confirm button, and there
- * is nothing to confirm. The dashboards are named in the reader's
- * language's list ("Lobby and Sales use it").
+ * is nothing to confirm. Each dashboard is named as a link to it in the
+ * Studio, where its theme is changed.
  */
 export function ThemeInUseModal({
+  workspaceId,
   open,
   themeName,
   dashboards,
   onOpenChange,
 }: {
+  workspaceId: string;
   open: boolean;
   themeName: string;
-  dashboards: readonly string[];
+  dashboards: readonly ThemeUser[];
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useT("themes.editor");
   const common = useT("common");
-  const locale = useLocale();
-  const names = new Intl.ListFormat(locale, { type: "conjunction" }).format(
-    dashboards,
-  );
   return (
     <Modal
       open={open}
       onOpenChange={onOpenChange}
       icon="palette"
       title={t("inUseTitle", { name: themeName })}
-      description={t("inUseText", { count: dashboards.length, names })}
+      description={t("inUseText", { count: dashboards.length })}
       footer={
         <Button variant="secondary" onClick={() => onOpenChange(false)}>
           {common("close")}
         </Button>
       }
-    />
+    >
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {dashboards.map((dashboard) => (
+          <li key={dashboard.id} className="min-w-0 break-words">
+            <TextLink asChild>
+              <Link href={`${dashboardHref(workspaceId, dashboard.id)}/studio`}>
+                {dashboard.name}
+              </Link>
+            </TextLink>
+          </li>
+        ))}
+      </ul>
+    </Modal>
   );
 }
