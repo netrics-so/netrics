@@ -1,10 +1,14 @@
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { EntryUnavailable } from "@/components/entry/entry-unavailable";
 
 /*
  * The approval page's session check (#1500): only an API that says there
  * is no session sends the person to sign in (with the page as `next`);
- * an API that cannot be asked fails the page on its own address, so a
- * signed-in person keeps the code they scanned and their cookie.
+ * an API that cannot be asked says "netrics cannot be reached" on the
+ * page's own address, with "Try again" there, so a signed-in person keeps
+ * the code they scanned and their cookie.
  */
 
 const readSession = vi.fn();
@@ -37,11 +41,11 @@ beforeEach(() => {
 });
 
 describe("ApproveDevicePage", () => {
-  it("an API that cannot be asked fails the page; nobody is sent to sign in", async () => {
+  it("an API that cannot be asked: netrics cannot be reached, Try again on this address with its code; nobody is sent to sign in", async () => {
     readSession.mockResolvedValue({ state: "unknown", user: null });
-    const failure = await open().catch((error: Error) => error);
-    expect(failure).toBeInstanceOf(Error);
-    expect((failure as Error).message).not.toMatch(/^REDIRECT/);
+    const page = (await open()) as ReactElement<{ retryHref: string }>;
+    expect(page.type).toBe(EntryUnavailable);
+    expect(page.props.retryHref).toBe("/devices/approve?code=ABCD-2345");
     expect(listWorkspaces).not.toHaveBeenCalled();
   });
 

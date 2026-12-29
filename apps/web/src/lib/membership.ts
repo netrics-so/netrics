@@ -30,7 +30,9 @@ export type MemberSession = {
 /**
  * The session and the member's place in the workspace, or the not-found
  * page for someone who is not a member (another workspace's id, a
- * workspace left). Redirects to /login without a session.
+ * workspace left). Redirects to /login without a session (with the page
+ * as `next`); throws ApiUnreachableError when the session cannot be
+ * checked (requireSession).
  */
 export async function requireMembership(
   workspaceId: string,

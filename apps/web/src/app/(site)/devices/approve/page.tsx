@@ -8,6 +8,7 @@ import { Button } from "@netrics/ui/components/button";
 import { Page } from "@netrics/ui/components/page";
 import { PageState } from "@netrics/ui/components/page-state";
 
+import { EntryUnavailable } from "@/components/entry/entry-unavailable";
 import { listDashboards, listProjects, listWorkspaces } from "@/lib/api";
 import { forwardedHeaders } from "@/lib/api-fetch";
 import { approveQuery } from "@/lib/device-platform";
@@ -41,7 +42,9 @@ interface ApproveDevicePageProps {
  * there.
  *
  * - Signed out: sign-in first, then back here with the same query
- *   (`here`), so the code survives the round trip.
+ *   (`here`), so the code survives the round trip. The session cannot be
+ *   checked (the API cannot be reached): "netrics cannot be reached" and
+ *   "Try again" on `here`, never sign-in (#1500).
  * - The workspaces where the person may pair (`devices:manage`), each with
  *   its active project's and unassigned dashboards (#573); the Workspace
  *   select shows when there is more than one. Nowhere: the no-access
@@ -64,12 +67,10 @@ export default async function ApproveDevicePage({
 
   const forwarded = forwardedHeaders(await headers());
   // Only a real "no session" leads to sign in; an API that cannot be
-  // asked fails the page on this address, code and cookie kept (#1500).
+  // asked says so on this address, with "Try again" there: code and
+  // cookie kept (#1500).
   const session = await readSession(forwarded);
-  if (session.state === "unknown")
-    throw new Error(
-      "The session could not be checked: the API cannot be reached.",
-    );
+  if (session.state === "unknown") return <EntryUnavailable retryHref={here} />;
   if (session.state === "signed-out") {
     redirect(`/login?next=${encodeURIComponent(here)}`);
   }
