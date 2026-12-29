@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 // its siblings), never spelled by hand: one place for each page's address
 // and its encoding (#1455; stage 3's rule for every area).
 
-const here = new URL("./", import.meta.url);
+// The Studio's folder (this file sits in its shared/ region).
+const here = new URL("../", import.meta.url);
 const files = (readdirSync(here, { recursive: true }) as string[])
   .filter(
     (file) =>
