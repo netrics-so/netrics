@@ -18,6 +18,7 @@ import {
   StatusChip,
   type StatusTone,
 } from "@netrics/ui/components/status-chip";
+import { TextLink } from "@netrics/ui/components/text-link";
 import Link from "next/link";
 import {
   useMemo,
@@ -530,12 +531,11 @@ export function ProductsList({
           <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
             {waiting.map((entry) => (
               <li key={entry.requestId}>
-                <Link
-                  href={entry.href}
-                  className="rounded-small font-medium underline underline-offset-2 outline-none focus-visible:focus-ring"
-                >
-                  {decision("openOf", { install: entry.name })}
-                </Link>
+                <TextLink asChild>
+                  <Link href={entry.href}>
+                    {decision("openOf", { install: entry.name })}
+                  </Link>
+                </TextLink>
               </li>
             ))}
           </ul>

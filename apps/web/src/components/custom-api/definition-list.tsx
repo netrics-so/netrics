@@ -30,6 +30,7 @@ import {
 } from "@/components/page/relative-time";
 import { searchKey } from "@/components/page/search-key";
 import { useListQuery } from "@/components/page/use-list-query";
+import { customApiHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import {
@@ -225,9 +226,7 @@ function ListHeader({
       primaryAction={
         createReason === null ? (
           <Button icon="build" asChild>
-            <Link href={`/workspaces/${workspaceId}/custom-apis/new`}>
-              {t("build")}
-            </Link>
+            <Link href={customApiHref(workspaceId, "new")}>{t("build")}</Link>
           </Button>
         ) : (
           <Button
@@ -297,9 +296,7 @@ export function CustomApiList({
         action={
           access.canCreate ? (
             <Button icon="build" asChild>
-              <Link href={`/workspaces/${workspaceId}/custom-apis/new`}>
-                {t("build")}
-              </Link>
+              <Link href={customApiHref(workspaceId, "new")}>{t("build")}</Link>
             </Button>
           ) : undefined
         }

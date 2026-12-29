@@ -16,6 +16,7 @@ import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Heading } from "@netrics/ui/components/heading";
 import { KeyValueList } from "@netrics/ui/components/key-value-list";
 import { RadioGroup } from "@netrics/ui/components/radio-group";
+import { TextLink } from "@netrics/ui/components/text-link";
 
 import { sourcesHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -223,12 +224,9 @@ export function AppsTab({
         {/* One line for the group, aligned with it: each source's page
             (its apps, sync and settings) is a row of the Connected list. */}
         <p className="m-0 text-sm leading-5">
-          <Link
-            href={sourcesHref(workspaceId)}
-            className="rounded-small font-medium text-ink underline underline-offset-2 outline-none focus-visible:focus-ring"
-          >
-            {t("apps.openSources")}
-          </Link>
+          <TextLink asChild>
+            <Link href={sourcesHref(workspaceId)}>{t("apps.openSources")}</Link>
+          </TextLink>
         </p>
       </FieldGroup>
       <div className="flex min-w-0 flex-col items-start gap-2">

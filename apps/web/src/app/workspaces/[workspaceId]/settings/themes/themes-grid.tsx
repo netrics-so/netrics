@@ -13,7 +13,7 @@ import { Section } from "@netrics/ui/components/section";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
@@ -24,6 +24,7 @@ import { apiErrorMessage, createTheme, deleteTheme } from "@/lib/api";
 import { themeHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { NAVIGATION_GIVE_UP_MS } from "@/lib/navigation-give-up";
+import { useUntilLeft } from "@/lib/use-until-left";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { copyName } from "@/lib/theme-name";
 
@@ -108,23 +109,12 @@ export function ThemesGrid({
     dashboards: ThemeUser[];
     open: boolean;
   } | null>(null);
-  const giveUp = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Released when the page stays after all (useUntilLeft).
+  const waitToLeave = useUntilLeft();
   const release = useCallback(() => {
-    if (giveUp.current) clearTimeout(giveUp.current);
-    giveUp.current = null;
     busy.current = false;
     setCustomizing(null);
   }, []);
-  useEffect(() => {
-    const restored = (event: PageTransitionEvent) => {
-      if (event.persisted) release();
-    };
-    window.addEventListener("pageshow", restored);
-    return () => {
-      window.removeEventListener("pageshow", restored);
-      if (giveUp.current) clearTimeout(giveUp.current);
-    };
-  }, [release]);
   // After a delete: once the card is gone and the question has given the
   // focus back, the next card's link, the one before, or New theme.
   const moveFocusAfter = useFocusAfterRemoval(
@@ -153,7 +143,7 @@ export function ThemesGrid({
         // Busy until the page leaves (no finally releases it), or until
         // the navigation is given up.
         router.push(themeHref(workspaceId, made.id));
-        giveUp.current = setTimeout(release, NAVIGATION_GIVE_UP_MS);
+        waitToLeave(release);
         return;
       }
       notify({ kind: "success", title: list("duplicated", { name }) });

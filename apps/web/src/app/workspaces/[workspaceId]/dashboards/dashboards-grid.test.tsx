@@ -628,7 +628,9 @@ describe("DashboardsGrid", () => {
     expect(deleteDashboard).toHaveBeenCalledTimes(1);
     expect(deleteDashboard).toHaveBeenCalledWith(WS, lobby.id);
     expect(notices.map((notice) => notice.title)).toContain("Deleting Lobby…");
-    expect(updates.map((notice) => notice.title)).toContain("Lobby is deleted.");
+    expect(updates.map((notice) => notice.title)).toContain(
+      "Lobby is deleted.",
+    );
     expect(refresh).toHaveBeenCalled();
   });
 

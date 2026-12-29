@@ -12,7 +12,7 @@ import {
 import { StatusChip } from "@netrics/ui/components/status-chip";
 
 import { ApiError, apiErrorMessage } from "@/lib/api";
-import { dashboardsHref } from "@/lib/build-links";
+import { dashboardsHref, dataRecordHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify, type NoticeHandle } from "@/lib/notify/notify-provider";
 import { progressStep, swapState } from "@/lib/store-updates";
@@ -237,7 +237,7 @@ function PublishStep({
     locale = useLocale();
   const busy = pending !== null;
   const draftHref = (draft: Pick<Draft, "kind" | "recordId">) =>
-    `/workspaces/${workspaceId}/data?${draft.kind}=${encodeURIComponent(draft.recordId)}`;
+    dataRecordHref(workspaceId, draft.kind, draft.recordId);
   const failedError = publishFailure
     ? apiErrorMessage(new ApiError(400, publishFailure.error), locale)
     : null;
@@ -387,7 +387,11 @@ function StopBanner({
         again ? null : (
           <Button variant="secondary" size="small" asChild>
             <Link
-              href={`/workspaces/${workspaceId}/data?${publishFailure.kind}=${encodeURIComponent(publishFailure.recordId)}`}
+              href={dataRecordHref(
+                workspaceId,
+                publishFailure.kind,
+                publishFailure.recordId,
+              )}
             >
               {t("progress.openDraft")}
             </Link>

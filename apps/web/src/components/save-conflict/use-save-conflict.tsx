@@ -21,11 +21,13 @@ export function isVersionConflict(failure: unknown): boolean {
 }
 
 /**
- * A test for `isGone`: the failure carries one of `codes`, the record's
- * OWN not-found answers (`goal_not_found`), never a referenced record's
- * (a metric, a project, a source), which is an ordinary failure.
+ * A test for a failure's code: true when it carries one of `codes`. For
+ * `isGone`, the record's OWN not-found answers (`goal_not_found`), never
+ * a referenced record's (a metric, a project, a source), which is an
+ * ordinary failure; for `isConflict`, the record's own stale answer
+ * (`developer_links_stale`).
  */
-export function goneBy(...codes: string[]): (failure: unknown) => boolean {
+export function codeIs(...codes: string[]): (failure: unknown) => boolean {
   return (failure) => {
     const code = codeOf(failure);
     return code !== null && codes.includes(code);
@@ -90,7 +92,7 @@ export interface SaveConflictOptions {
   /** Which failures are a conflict; `isVersionConflict` by default. */
   isConflict?: (failure: unknown) => boolean;
   /**
-   * Which failures mean THIS record no longer exists (`goneBy` its own
+   * Which failures mean THIS record no longer exists (`codeIs` its own
    * not-found codes). A referenced record's not-found is not one.
    */
   isGone: (failure: unknown) => boolean;
@@ -148,7 +150,7 @@ type Mode = "conflict" | "published" | "gone";
  * The contract, for an editor (stage 5's Studio editor too):
  * - Pass `key` (record id + draft session), `overwrite(signal)` (resolving
  *   `SAVED` or `kept(reason)`: a bare return does not compile),
- *   `load(signal)`, `errorText`, `isGone` (`goneBy` the record's own
+ *   `load(signal)`, `errorText`, `isGone` (`codeIs` the record's own
  *   not-found codes), `leave` (the editor's own Back or Close), and
  *   `isConflict` when the server's code is not `version_conflict`.
  * - Run every save through `guard(() => send(...))`: never a save of its
@@ -165,7 +167,7 @@ type Mode = "conflict" | "published" | "gone";
  * theirs asks in its own words: their save replaced the saved draft.
  */
 export function useSaveConflict(options: SaveConflictOptions): SaveConflict {
-  const t = useT("data");
+  const t = useT("saveConflict");
   const confirmation = useConfirmation();
   // Each showing has its own token: a new one mounts the Banner again,
   // so it is announced once more and takes the focus.
@@ -250,14 +252,10 @@ export function useSaveConflict(options: SaveConflictOptions): SaveConflict {
     // draft on the server; loading replaces what is shown too.
     const published = shown?.mode === "published";
     const confirmed = await confirmation.ask({
-      title: t(
-        published ? "saveConflict.loadSavedTitle" : "saveConflict.loadTitle",
-      ),
-      text: t(
-        published ? "saveConflict.loadSavedText" : "saveConflict.loadText",
-      ),
-      confirm: t("saveConflict.loadConfirm"),
-      cancel: t("saveConflict.loadCancel"),
+      title: t(published ? "loadSavedTitle" : "loadTitle"),
+      text: t(published ? "loadSavedText" : "loadText"),
+      confirm: t("loadConfirm"),
+      cancel: t("loadCancel"),
       destructive: true,
     });
     if (key !== latest.current.key) return;
@@ -300,10 +298,10 @@ export function useSaveConflict(options: SaveConflictOptions): SaveConflict {
           role="alert"
           title={t(
             mode === "gone"
-              ? "saveConflict.goneTitle"
+              ? "goneTitle"
               : mode === "published"
-                ? "saveConflict.publishedTitle"
-                : "saveConflict.title",
+                ? "publishedTitle"
+                : "title",
           )}
           action={
             mode === "gone" ? (
@@ -324,7 +322,7 @@ export function useSaveConflict(options: SaveConflictOptions): SaveConflict {
                   disabled={pending === "overwrite"}
                   onClick={() => void load()}
                 >
-                  {t("saveConflict.loadTheirs")}
+                  {t("loadTheirs")}
                 </Button>
                 <Button
                   variant="secondary"
@@ -333,7 +331,7 @@ export function useSaveConflict(options: SaveConflictOptions): SaveConflict {
                   disabled={pending === "load"}
                   onClick={overwrite}
                 >
-                  {t("saveConflict.saveMine")}
+                  {t("saveMine")}
                 </Button>
               </>
             )
@@ -342,10 +340,10 @@ export function useSaveConflict(options: SaveConflictOptions): SaveConflict {
           {[
             t(
               mode === "gone"
-                ? "saveConflict.goneDescription"
+                ? "goneDescription"
                 : mode === "published"
-                  ? "saveConflict.publishedDescription"
-                  : "saveConflict.description",
+                  ? "publishedDescription"
+                  : "description",
             ),
             mode === "gone" ? null : failure,
           ]

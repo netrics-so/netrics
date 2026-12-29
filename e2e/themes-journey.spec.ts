@@ -9,7 +9,7 @@ import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { formatMessage } from "../packages/domain/src/i18n/message-format.ts";
-import { fill, labels, type Locale } from "./support/labels.ts";
+import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { hydrated } from "./support/hydrated.ts";
 import { gotoReady, openPage } from "./support/ready.ts";
@@ -479,7 +479,7 @@ test("a save while a newer version exists shows the save conflict banner; Load t
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const conflict = labels(locale).saveConflict;
+  const conflict = (locale === "de" ? commonDe : commonEn).saveConflict;
   const seed = await seedBuildWorkspace(page, { locale, theme: true });
   const themeId = seed.themeId!;
   await openEditor(page, locale, seed.workspaceId, themeId);

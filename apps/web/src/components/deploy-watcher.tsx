@@ -18,6 +18,7 @@ import { confirmLeave } from "@/lib/leave-check";
 import { isWallScreen } from "@/lib/screen-surface";
 import type { Notice } from "@/lib/notify/notice-queue";
 import { useNotify, type NoticeHandle } from "@/lib/notify/notify-provider";
+import { isPlainClick } from "@/lib/plain-click";
 
 // Inlined at build time: the commit this bundle was built from.
 const BUNDLE_COMMIT = process.env.NEXT_PUBLIC_GIT_SHA ?? "";
@@ -153,16 +154,7 @@ export function DeployWatcher(): null {
     // The next same-origin link becomes a full page load (onto the new
     // build); so does history navigation.
     const onLinkClick = (event: MouseEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      ) {
-        return;
-      }
+      if (event.defaultPrevented || !isPlainClick(event)) return;
       const anchor = (event.target as Element | null)?.closest?.("a[href]");
       if (!(anchor instanceof HTMLAnchorElement) || anchor.target) {
         return;

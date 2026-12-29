@@ -14,7 +14,7 @@ import {
   SAVED,
   useSaveConflict,
   type SaveConflictOptions,
-} from "./use-save-conflict";
+} from "@/components/save-conflict/use-save-conflict";
 
 /**
  * A saved draft as the server returns it (a preparation, a model, later
@@ -142,7 +142,7 @@ export interface DraftRecordOptions<R extends DraftRecord> {
   api: DraftApi<R>;
   /**
    * Save conflict (#1207): which failures mean this draft's record is
-   * gone (`goneBy` its own not-found code), and the editor's way out.
+   * gone (`codeIs` its own not-found code), and the editor's way out.
    */
   conflict: Pick<SaveConflictOptions, "isGone" | "leave">;
   /** The host: what was saved, published or restored. */
@@ -173,6 +173,7 @@ export function useDraftRecord<R extends DraftRecord>(
   // The name every request sends (#1240).
   const name = options.name.trim();
   const t = useT("data");
+  const conflictT = useT("saveConflict");
   // A failed request's text, as every data editor shows it.
   const errorText = (failure: unknown) => t(`errors.${dataErrorKey(failure)}`);
   const [record, setRecord] = useState(initial);
@@ -328,7 +329,7 @@ export function useDraftRecord<R extends DraftRecord>(
       // The checks a normal save runs (M-1): nothing unsendable is sent.
       if (!name) return kept(nameBlocked);
       if (options.ready && !options.ready(false))
-        return kept(t("saveConflict.fixFirst"));
+        return kept(conflictT("fixFirst"));
       persisting.current = true;
       setBusy("save");
       setError(null);
@@ -354,7 +355,7 @@ export function useDraftRecord<R extends DraftRecord>(
           !options.conflict.isGone(failure)
         ) {
           options.onPersistError(failure);
-          return kept(t("saveConflict.fixFirst"));
+          return kept(conflictT("fixFirst"));
         }
         throw failure;
       } finally {
@@ -386,7 +387,7 @@ export function useDraftRecord<R extends DraftRecord>(
         setBusy(null);
       }
       options.afterRestore?.(theirs);
-      setNotice(t("saveConflict.loaded"));
+      setNotice(conflictT("loaded"));
     },
   });
   /** The restore's own request: a published version, or the latest inputs. */

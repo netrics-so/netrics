@@ -17,6 +17,7 @@ import {
   type StatTileTone,
 } from "@netrics/ui/components/stat-tile";
 import { Toolbar } from "@netrics/ui/components/toolbar";
+import { TextLink } from "@netrics/ui/components/text-link";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -39,6 +40,7 @@ import { workspacePath } from "@/lib/app-nav";
 import {
   dashboardHref,
   newDashboardHref,
+  studioHref,
   templatesHref,
   type NewDashboardChoice,
 } from "@/lib/build-links";
@@ -285,7 +287,7 @@ export function DashboardsGrid({
         {can.edit ? (
           <DropdownMenuItem
             icon="pencil"
-            render={<Link href={`${href}/studio`} />}
+            render={<Link href={studioHref(workspaceId, entry.id)} />}
           >
             {t("menu.studio")}
           </DropdownMenuItem>
@@ -518,12 +520,11 @@ export function DashboardsGrid({
           active: projects.active,
           archived: projects.archived,
         })}{" "}
-        <Link
-          href={workspacePath(workspaceId, "settings/projects")}
-          className="rounded-small font-medium text-ink underline underline-offset-2 outline-none focus-visible:focus-ring"
-        >
-          {t("projects.summary")}
-        </Link>
+        <TextLink asChild>
+          <Link href={workspacePath(workspaceId, "settings/projects")}>
+            {t("projects.summary")}
+          </Link>
+        </TextLink>
       </p>
 
       <CreateDashboardFlyout

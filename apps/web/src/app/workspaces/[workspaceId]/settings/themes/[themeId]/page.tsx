@@ -3,11 +3,10 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
-import { can } from "@netrics/domain";
-
 import { getTheme } from "@/lib/api";
 import { themesHref } from "@/lib/build-links";
 import { getLocale, getT } from "@/lib/i18n/server";
+import { roleReason } from "@/lib/role-reason";
 import { SPLIT_COOKIE } from "@/lib/preference-cookies";
 import { parseSplit } from "@/lib/preferences";
 import { requireRouteAccess } from "@/lib/route-access";
@@ -74,11 +73,10 @@ export default async function ThemePage({ params }: ThemePageProps) {
     cookies(),
   ]);
   const role = access.membership.role;
-  const readOnlyReason = can(role, "dashboards:update")
-    ? null
-    : role === "viewer"
-      ? viewerHint("text")
-      : t("readOnly");
+  const readOnlyReason = roleReason(role, "dashboards:update", {
+    viewer: viewerHint("text"),
+    other: t("readOnly"),
+  });
 
   return (
     <ThemeEditor

@@ -8,6 +8,7 @@ import type {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
+import { codeIs } from "@/components/save-conflict/use-save-conflict";
 import {
   ApiError,
   apiErrorMessage,
@@ -263,8 +264,8 @@ export function publishNotice(
   };
 }
 
-const isStale = (cause: unknown) =>
-  cause instanceof ApiError && cause.code === "developer_links_stale";
+/** The products changed meanwhile (another tab, the links table). */
+const isStale = codeIs("developer_links_stale");
 
 const reviewOf = (cause: unknown): { kind: "review"; reason: string } => ({
   kind: "review",

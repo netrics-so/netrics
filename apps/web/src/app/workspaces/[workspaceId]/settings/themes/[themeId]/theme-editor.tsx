@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import type { WorkspaceTheme } from "@netrics/contracts";
 import {
@@ -30,7 +30,7 @@ import { apiErrorMessage, deleteTheme } from "@/lib/api";
 import { themesHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { releaseHistoryGuard, useLeaveGuard } from "@/lib/leave-guard";
-import { NAVIGATION_GIVE_UP_MS } from "@/lib/navigation-give-up";
+import { useUntilLeft } from "@/lib/use-until-left";
 import { useNotify } from "@/lib/notify/notify-provider";
 
 import { contrastChip } from "../theme-rows";
@@ -127,26 +127,15 @@ export function ThemeEditor({
   const deleting = useRef(false);
   const [removing, setRemoving] = useState(false);
   const [left, setLeft] = useState(false);
-  const giveUp = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Released when the page stays after all (useUntilLeft).
+  const waitToLeave = useUntilLeft();
   const release = useCallback(() => {
-    if (giveUp.current) clearTimeout(giveUp.current);
-    giveUp.current = null;
     deleting.current = false;
     setRemoving(false);
   }, []);
   // The dashboards a refused delete named; kept while the dialog closes.
   const [inUse, setInUse] = useState<ThemeUser[]>([]);
   const [inUseOpen, setInUseOpen] = useState(false);
-  useEffect(() => {
-    const restored = (event: PageTransitionEvent) => {
-      if (event.persisted) release();
-    };
-    window.addEventListener("pageshow", restored);
-    return () => {
-      window.removeEventListener("pageshow", restored);
-      if (giveUp.current) clearTimeout(giveUp.current);
-    };
-  }, [release]);
 
   const leaveDialog = useLeaveGuard(
     canEdit && editor.dirty && !left,
@@ -191,7 +180,7 @@ export function ThemeEditor({
         title: list("deleted", { name: stored.name }),
       });
       router.replace(themesHref(workspaceId));
-      giveUp.current = setTimeout(release, NAVIGATION_GIVE_UP_MS);
+      waitToLeave(release);
     } catch (cause) {
       release();
       const users = inUseBy(cause);

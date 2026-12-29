@@ -12,7 +12,7 @@ import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Heading } from "@netrics/ui/components/heading";
 
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
-import { templatesHref } from "@/lib/build-links";
+import { dataHref, templatesHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
@@ -101,9 +101,7 @@ export function ProductsTab({
   const mapping = (
     <div className="flex">
       <Button variant="secondary" size="small" asChild>
-        <Link href={`/workspaces/${workspaceId}/data`}>
-          {t("products.mapping")}
-        </Link>
+        <Link href={dataHref(workspaceId)}>{t("products.mapping")}</Link>
       </Button>
     </div>
   );

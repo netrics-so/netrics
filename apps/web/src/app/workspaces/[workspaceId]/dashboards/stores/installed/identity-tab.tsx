@@ -17,6 +17,7 @@ import {
 } from "@netrics/ui/components/data-table";
 import { Icon } from "@netrics/ui/components/icon";
 import { Select } from "@netrics/ui/components/select";
+import { TextLink } from "@netrics/ui/components/text-link";
 
 import { ApiError, apiErrorMessage } from "@/lib/api";
 import { sourcesHref } from "@/lib/build-links";
@@ -234,12 +235,9 @@ export function IdentityTab({
         // worth one, and where to add it.
         <p className="m-0 max-w-180 text-sm leading-5 text-ink">
           {t("identity.websiteConnect")}{" "}
-          <Link
-            href={sourcesHref(workspaceId)}
-            className="rounded-small font-medium underline underline-offset-2 outline-none focus-visible:focus-ring"
-          >
-            {t("identity.connect")}
-          </Link>
+          <TextLink asChild>
+            <Link href={sourcesHref(workspaceId)}>{t("identity.connect")}</Link>
+          </TextLink>
         </p>
       ) : null}
       {form.iconsMissing ? (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useRef, type ReactNode } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
@@ -13,6 +13,7 @@ import {
 import { dashboardHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { NAVIGATION_GIVE_UP_MS } from "@/lib/navigation-give-up";
+import { useUntilLeft } from "@/lib/use-until-left";
 import { useNotify } from "@/lib/notify/notify-provider";
 
 /*
@@ -61,22 +62,11 @@ export function useDashboardActions(workspaceId: string): {
   const notify = useNotify();
   const confirm = useConfirmation();
   const busy = useRef(false);
-  const giveUp = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Released when the page stays after all (useUntilLeft).
+  const waitToLeave = useUntilLeft();
   const release = useCallback(() => {
-    if (giveUp.current) clearTimeout(giveUp.current);
-    giveUp.current = null;
     busy.current = false;
   }, []);
-  useEffect(() => {
-    const restored = (event: PageTransitionEvent) => {
-      if (event.persisted) release();
-    };
-    window.addEventListener("pageshow", restored);
-    return () => {
-      window.removeEventListener("pageshow", restored);
-      if (giveUp.current) clearTimeout(giveUp.current);
-    };
-  }, [release]);
 
   async function duplicate(dashboard: { id: string; name: string }) {
     if (busy.current) return;
@@ -150,7 +140,7 @@ export function useDashboardActions(workspaceId: string): {
         // Busy until the page leaves: nothing in `finally` frees it.
         leaving = true;
         router.replace(after.navigate);
-        giveUp.current = setTimeout(release, NAVIGATION_GIVE_UP_MS);
+        waitToLeave(release);
       }
       return true;
     } catch (cause) {

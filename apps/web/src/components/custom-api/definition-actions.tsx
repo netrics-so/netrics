@@ -8,6 +8,7 @@ import { useCallback, useRef, type ReactNode } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
+import { customApiHref } from "@/lib/build-links";
 import { apiErrorMessage } from "@/lib/api";
 import { announceLeave, dirtyChecks } from "@/lib/leave-check";
 import {
@@ -90,7 +91,7 @@ const DEFAULT_CLIENT: DefinitionClient = {
 };
 
 export const definitionPath = (workspaceId: string, id: string) =>
-  `/workspaces/${workspaceId}/custom-apis/${id}`;
+  customApiHref(workspaceId, id);
 
 /** Where a draft (#1188) is continued: the new custom API's builder. */
 export const draftPath = (workspaceId: string, id: string) =>

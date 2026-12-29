@@ -13,13 +13,13 @@ import { useId, useRef, useState, type FormEvent } from "react";
 
 import { FormFailure, useFormFlyout } from "@/components/form-flyout";
 import {
-  goneBy,
+  codeIs,
   kept,
   SAVED,
   useSaveConflict,
-} from "@/components/data/editor/use-save-conflict";
+} from "@/components/save-conflict/use-save-conflict";
 import { GuardedFlyout } from "@/components/guarded-flyout";
-import { ApiError, apiErrorMessage } from "@/lib/api";
+import { apiErrorMessage } from "@/lib/api";
 import {
   CURRENT_MEMBERS,
   formSelection,
@@ -62,8 +62,8 @@ import type { ProductChange } from "./use-products";
 /** The Combobox value of "None" (an empty value reads as no choice). */
 const NONE = "__none";
 
-const isStale = (failure: unknown) =>
-  failure instanceof ApiError && failure.code === "developer_links_stale";
+/** The products changed meanwhile (another tab, the links table). */
+const isStale = codeIs("developer_links_stale");
 
 type Draft = {
   mode: "new" | "existing";
@@ -313,7 +313,7 @@ export function ProductFlyout({
   const conflict = useSaveConflict({
     key: draftKey,
     isConflict: isStale,
-    isGone: goneBy("developer_template_not_found"),
+    isGone: codeIs("developer_template_not_found"),
     errorText: (failure) => apiErrorMessage(failure, locale),
     overwrite: async (signal) => {
       await onSave(changeOf(), { reread: true });

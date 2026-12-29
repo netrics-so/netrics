@@ -11,12 +11,12 @@ import {
 import type { Locale } from "@netrics/domain";
 
 import {
-  goneBy,
+  codeIs,
   kept,
   SAVED,
   useSaveConflict,
   type SaveConflict,
-} from "@/components/data/editor/use-save-conflict";
+} from "@/components/save-conflict/use-save-conflict";
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import {
   ApiError,
@@ -309,7 +309,7 @@ export function useGoalForm(input: {
 }): GoalForm {
   const { workspaceId, goal, metrics } = input;
   const t = useT("goals.flyout.errors");
-  const conflictText = useT("data");
+  const conflictText = useT("saveConflict");
   const locale = useLocale();
   const refreshRoute = useRouteRefresh();
   const key = `${input.session ?? 0}|${goal?.id ?? "new"}`;
@@ -368,14 +368,14 @@ export function useGoalForm(input: {
     errorText: (cause) => apiErrorMessage(cause, locale),
     // The goal itself gone; a metric that left (tile_metric_not_found) is
     // an ordinary refusal.
-    isGone: goneBy("goal_not_found"),
+    isGone: codeIs("goal_not_found"),
     leave: input.leave ?? { label: "", onLeave: () => {} },
     overwrite: async (signal) => {
       const id = current.base?.id;
       if (busy.current || !id) return kept();
       // The checks a normal save runs: they mark what stops it.
       const request = prepare();
-      if (!request) return kept(conflictText("saveConflict.fixFirst"));
+      if (!request) return kept(conflictText("fixFirst"));
       const found = await fetchGoal(workspaceId, id);
       if (signal.aborted) return kept();
       if (!found) throw new ApiError(404, "goal_not_found");
@@ -384,8 +384,7 @@ export function useGoalForm(input: {
         saved = await send(request, found.goal.version, signal);
       } catch (cause) {
         // A refusal of a field (a taken name) goes to its field.
-        if (placeRefusal(cause))
-          return kept(conflictText("saveConflict.fixFirst"));
+        if (placeRefusal(cause)) return kept(conflictText("fixFirst"));
         throw cause;
       }
       if (!saved || signal.aborted) return kept();

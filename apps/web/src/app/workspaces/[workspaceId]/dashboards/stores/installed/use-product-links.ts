@@ -8,11 +8,11 @@ import type {
 } from "@netrics/contracts";
 
 import {
-  goneBy,
+  codeIs,
   kept,
   SAVED,
   useSaveConflict,
-} from "@/components/data/editor/use-save-conflict";
+} from "@/components/save-conflict/use-save-conflict";
 import {
   apiErrorMessage,
   getStoreTemplateProducts,
@@ -268,8 +268,8 @@ export function useProductLinks(input: ProductLinksInput) {
 
   const conflict = useSaveConflict({
     key: `${requestId}:${session}`,
-    isConflict: goneBy("store_links_stale"),
-    isGone: goneBy("store_template_not_found"),
+    isConflict: codeIs("store_links_stale"),
+    isGone: codeIs("store_template_not_found"),
     errorText: (failure) => apiErrorMessage(failure, locale),
     leave: input.leave,
     // "Save mine anyway": the draft as shown, checked against the

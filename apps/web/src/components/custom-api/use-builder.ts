@@ -22,6 +22,7 @@ import {
 } from "@/app/workspaces/[workspaceId]/custom-apis/[definitionId]/definition-tabs";
 import { tabFromParam } from "@/components/page/tab-param";
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
+import { customApiHref, customApisHref } from "@/lib/build-links";
 import { CustomApiRequestError } from "@/lib/custom-api";
 import {
   BUILDER_STEPS,
@@ -43,11 +44,11 @@ import {
   writeStoredBuilder,
 } from "@/lib/custom-api-storage";
 import {
-  goneBy,
+  codeIs,
   kept,
   SAVED,
   useSaveConflict,
-} from "@/components/data/editor/use-save-conflict";
+} from "@/components/save-conflict/use-save-conflict";
 import { useLocale, useT } from "@/lib/i18n/client";
 import {
   pushPageState,
@@ -294,7 +295,7 @@ export function builderPath(
   workspaceId: string,
   definitionId: string | null,
 ): string {
-  return `/workspaces/${workspaceId}/custom-apis/${definitionId ?? "new"}`;
+  return customApiHref(workspaceId, definitionId ?? "new");
 }
 
 /** The page's own URL: path and query; on the server, the query only. */
@@ -335,7 +336,7 @@ export function useBuilder({
   api = defaultClient,
 }: CustomApiBuilderProps) {
   const t = useT("customApi");
-  const data = useT("data");
+  const conflictT = useT("saveConflict");
   const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
@@ -597,7 +598,7 @@ export function useBuilder({
     builderEntry(entry, window.location.pathname),
   );
   const backGuarded = dirty && backLeaves;
-  const listHref = `/workspaces/${workspaceId}/custom-apis`;
+  const listHref = customApisHref(workspaceId);
   const backDialog = useLeaveGuard(backGuarded, leaveMessage, {
     history: true,
     entryKey: backGuarded ? step : null,
@@ -870,13 +871,11 @@ export function useBuilder({
   // The builder edits one definition for its whole mount: its id is the key.
   const conflict = useSaveConflict({
     key: definition?.id ?? "new",
-    isConflict: (cause) =>
-      cause instanceof CustomApiRequestError &&
-      cause.code === "custom_api_definition_stale",
+    isConflict: codeIs("custom_api_definition_stale"),
     errorText: message,
     // The definition itself gone; a project or environment it names is
     // an ordinary refusal.
-    isGone: goneBy("custom_api_definition_not_found"),
+    isGone: codeIs("custom_api_definition_not_found"),
     leave: { label: t("nav.backToList"), onLeave: () => router.push(listHref) },
     overwrite: async (signal) => {
       if (!definition) return kept();
@@ -913,7 +912,7 @@ export function useBuilder({
       setSecretInputs({});
       setBaseVersion(theirs.currentVersion);
       setError(null);
-      notify({ kind: "success", title: data("saveConflict.loaded") });
+      notify({ kind: "success", title: conflictT("loaded") });
       // The page (its header, the builder's document) on their version.
       refreshRoute();
     },
