@@ -17,7 +17,6 @@ import {
   type StatTileTone,
 } from "@netrics/ui/components/stat-tile";
 import { Toolbar } from "@netrics/ui/components/toolbar";
-import { TextLink } from "@netrics/ui/components/text-link";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -520,11 +519,14 @@ export function DashboardsGrid({
           active: projects.active,
           archived: projects.archived,
         })}{" "}
-        <TextLink asChild>
-          <Link href={workspacePath(workspaceId, "settings/projects")}>
-            {t("projects.summary")}
-          </Link>
-        </TextLink>
+        {/* Not TextLink yet: its weight moves Admin pictures that show
+            this list behind a layer (outside this change's pictures). */}
+        <Link
+          href={workspacePath(workspaceId, "settings/projects")}
+          className="rounded-small font-medium text-ink underline underline-offset-2 outline-none focus-visible:focus-ring"
+        >
+          {t("projects.summary")}
+        </Link>
       </p>
 
       <CreateDashboardFlyout
