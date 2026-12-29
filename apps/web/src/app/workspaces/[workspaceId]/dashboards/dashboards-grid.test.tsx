@@ -607,7 +607,7 @@ describe("DashboardsGrid", () => {
     await settle();
     expect(updates[0]).toMatchObject({
       kind: "success",
-      title: "Duplicated Sales",
+      title: "Sales is duplicated.",
     });
     expect(updates[0]!.action?.label).toBe(t.open);
     updates[0]!.action!.onAction();
@@ -620,7 +620,7 @@ describe("DashboardsGrid", () => {
     await mount();
     await openMenu("Lobby");
     await pick(t.menu.delete);
-    expect(question()!.textContent).toContain("Delete Lobby?");
+    expect(question()!.textContent).toContain("Delete “Lobby”?");
     expect(question()!.textContent).toContain(
       "The 2 screens that show it will show nothing.",
     );
@@ -628,7 +628,7 @@ describe("DashboardsGrid", () => {
     expect(deleteDashboard).toHaveBeenCalledTimes(1);
     expect(deleteDashboard).toHaveBeenCalledWith(WS, lobby.id);
     expect(notices.map((notice) => notice.title)).toContain("Deleting Lobby…");
-    expect(updates.map((notice) => notice.title)).toContain("Lobby deleted");
+    expect(updates.map((notice) => notice.title)).toContain("Lobby is deleted.");
     expect(refresh).toHaveBeenCalled();
   });
 

@@ -651,7 +651,7 @@ describe("publishing, copying and swapping an update (11E)", () => {
       disabledWith(
         byRole(
           "button",
-          locale === "en" ? "Switch 2 screens" : "2 Bildschirme umstellen",
+          locale === "en" ? "Switch 2 screens" : "2 Bildschirme wechseln",
         ),
         locale === "en"
           ? "A workspace admin or owner can move screens."
@@ -942,11 +942,12 @@ describe("publishing, copying and swapping an update (11E)", () => {
     expect(
       byRole("link", "Open in data settings", middle).getAttribute("href"),
     ).toBe(`/workspaces/${W}/data?model=${REVENUE}`);
-    // Stopped at the first: nothing is published.
+    // Stopped at the first, the fourth published by hand: none above it
+    // is, which is all the line says.
     const first = stoppedAt(0, [false, false, false, true]);
     expect(
       hasText(
-        "No draft is published yet. Fix it in data settings, then publish the rest.",
+        "No draft above it is published. Fix it in data settings, then publish the rest.",
         first,
       ),
     ).toBe(true);
@@ -1661,7 +1662,7 @@ describe("fewer steps for an update (#783)", () => {
     );
     const alert = byRole("alert");
     expect(hasText("Publishing stopped at App downloads", alert)).toBe(true);
-    expect(hasText("No draft is published yet.", alert)).toBe(true);
+    expect(hasText("No draft above it is published.", alert)).toBe(true);
     expect(
       byRole("link", "Open in data settings", alert).getAttribute("href"),
     ).toBe(`/workspaces/${W}/data?model=${MODEL}`);

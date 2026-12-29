@@ -72,17 +72,17 @@ export const goalsEn = {
       emptyTitle: "No goals yet",
       emptyDescription:
         "A goal is a target for one metric in a period, such as 15,000 downloads this month. Gauges on your dashboards show how far along it is.",
-      filteredTitle: "No goal matches",
+      filteredTitle: "No goals match",
       filteredDescription: "No goal matches this filter and search.",
       clearFilters: "Clear filters",
-      deleteTitle: "Delete {name}?",
+      deleteTitle: "Delete “{name}”?",
       deleteUsedOn:
         "Shown by gauges on {names}. They show “Goal deleted” from then on.",
       deleteNotUsed: "No dashboard uses it.",
       deleteConfirm: "Delete goal",
-      deleted: "{name} deleted",
-      created: "{name} created",
-      saved: "{name} saved",
+      deleted: "{name} is deleted.",
+      created: "{name} is created.",
+      saved: "{name} is saved.",
       goalGone: "That goal no longer exists.",
     },
     flyout: {

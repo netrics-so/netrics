@@ -28,7 +28,7 @@ import { useNotify } from "@/lib/notify/notify-provider";
  *   screens will show nothing (the list's screenCount; it counts them,
  *   it does not name them; null when the screens could not be read: then
  *   it says that any screen showing it will show nothing); then a progress notice that ends in
- *   "{name} deleted". What follows is the caller's: by default
+ *   "{name} is deleted.". What follows is the caller's: by default
  *   (`after: "refresh"`) the page's data is read again, as a list wants;
  *   a page of the dashboard itself passes `after: { navigate: href }`, so
  *   it leaves with `router.replace` instead of rendering the deleted

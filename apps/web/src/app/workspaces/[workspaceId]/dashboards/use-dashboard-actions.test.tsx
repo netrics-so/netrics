@@ -95,7 +95,7 @@ describe("useDashboardActions.remove", () => {
     });
     expect(updates[0]).toMatchObject({
       kind: "success",
-      title: "Lobby deleted",
+      title: "Lobby is deleted.",
     });
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(replace).not.toHaveBeenCalled();

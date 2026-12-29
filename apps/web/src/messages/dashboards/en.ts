@@ -166,7 +166,7 @@ export const dashboardsEn = {
       "A product is a workspace project with what belongs to it in each source: its app, website, services and checks. Each one gets its own slide.",
     productGone:
       "That product isn’t linked to this dashboard (any more), or it is archived.",
-    unlinkTitle: "Unlink {name}?",
+    unlinkTitle: "Unlink “{name}”?",
     unlinkText:
       "Its slide leaves the dashboards when they are updated, and its resources are free to link again. The project itself stays.",
     unlinkStores:
@@ -347,17 +347,17 @@ export const dashboardsEn = {
       switchBack: "Switch back",
     },
     duplicating: "Duplicating {name}…",
-    duplicated: "Duplicated {name}",
+    duplicated: "{name} is duplicated.",
     open: "Open",
     deleting: "Deleting {name}…",
-    deleteTitle: "Delete {name}?",
+    deleteTitle: "Delete “{name}”?",
     deleteOnScreens:
       "{count, plural, one {The screen that shows it will show nothing.} other {The # screens that show it will show nothing.}} This can’t be undone.",
     deleteNotShown: "No screen shows it. This can’t be undone.",
     deleteScreensUnknown:
       "Any screen that shows it will show nothing. This can’t be undone.",
     deleteConfirm: "Delete dashboard",
-    deleted: "{name} deleted",
+    deleted: "{name} is deleted.",
     empty: {
       title: "No dashboards yet",
       text: "A dashboard is a set of slides with your numbers that runs on your screens. Start one blank or from your sources.",
@@ -718,7 +718,7 @@ export const dashboardsEn = {
         "{count, plural, one {the draft of this update} other {the # drafts of this update}}",
       publishFailed: "Publishing stopped at {name}",
       publishDone:
-        "{count, plural, =0 {No draft is published yet.} one {The draft above it is published.} other {The # drafts above it are published.}}",
+        "{count, plural, =0 {No draft above it is published.} one {The draft above it is published.} other {The # drafts above it are published.}}",
       publishFix: "Fix it in data settings, then publish the rest.",
       publishAgain: "Publish all in order again to review what changed.",
       publishedAll:
@@ -1271,7 +1271,7 @@ export const dashboardsEn = {
       nothingReason: "Tick a suggestion or untick a linked product first.",
       summary:
         "{link, plural, =0 {} one {Links # product.} other {Links # products.}} {unlink, plural, =0 {} one {Unlinks # product.} other {Unlinks # products.}}",
-      saved: "Links saved",
+      saved: "Links are saved.",
       savedDetail: "The app slides follow once you apply the dashboard update.",
       review: "Review update",
     },
@@ -1294,7 +1294,7 @@ export const dashboardsEn = {
       suggestedDomain: "Suggested: {name}, on this app’s website domain.",
       save: "Save app identity",
       saving: "Saving…",
-      saved: "App identity saved",
+      saved: "App identity is saved.",
       nothingReason: "Change an app’s pricing or website first.",
       empty: "No apps yet. They appear once a source has synced.",
     },

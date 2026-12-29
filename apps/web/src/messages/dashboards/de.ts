@@ -168,7 +168,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       "Ein Produkt ist ein Projekt des Workspace mit dem, was in jeder Quelle dazugehört: App, Website, Dienste und Checks. Jedes bekommt eine eigene Folie.",
     productGone:
       "Dieses Produkt ist (nicht mehr) mit diesem Dashboard verknüpft, oder es ist archiviert.",
-    unlinkTitle: "Verknüpfung von {name} aufheben?",
+    unlinkTitle: "Verknüpfung von „{name}“ aufheben?",
     unlinkText:
       "Seine Folie verschwindet aus den Dashboards, wenn sie aktualisiert werden, und seine Ressourcen lassen sich wieder verknüpfen. Das Projekt selbst bleibt.",
     unlinkStores:
@@ -353,10 +353,10 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       switchBack: "Zurückwechseln",
     },
     duplicating: "{name} wird dupliziert …",
-    duplicated: "{name} dupliziert",
+    duplicated: "{name} ist dupliziert.",
     open: "Öffnen",
     deleting: "{name} wird gelöscht …",
-    deleteTitle: "{name} löschen?",
+    deleteTitle: "„{name}“ löschen?",
     deleteOnScreens:
       "{count, plural, one {Der Bildschirm, der es zeigt, zeigt dann nichts mehr.} other {Die # Bildschirme, die es zeigen, zeigen dann nichts mehr.}} Das lässt sich nicht rückgängig machen.",
     deleteNotShown:
@@ -364,7 +364,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     deleteScreensUnknown:
       "Jeder Bildschirm, der es zeigt, zeigt dann nichts mehr. Das lässt sich nicht rückgängig machen.",
     deleteConfirm: "Dashboard löschen",
-    deleted: "{name} gelöscht",
+    deleted: "{name} ist gelöscht.",
     empty: {
       title: "Noch keine Dashboards",
       text: "Ein Dashboard ist eine Reihe von Folien mit deinen Zahlen, die auf deinen Bildschirmen läuft. Beginne leer oder mit deinen Quellen.",
@@ -740,7 +740,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "{count, plural, one {den Entwurf dieses Updates} other {die # Entwürfe dieses Updates}}",
       publishFailed: "Veröffentlichen bei {name} angehalten",
       publishDone:
-        "{count, plural, =0 {Noch kein Entwurf ist veröffentlicht.} one {Der Entwurf darüber ist veröffentlicht.} other {Die # Entwürfe darüber sind veröffentlicht.}}",
+        "{count, plural, =0 {Kein Entwurf darüber ist veröffentlicht.} one {Der Entwurf darüber ist veröffentlicht.} other {Die # Entwürfe darüber sind veröffentlicht.}}",
       publishFix:
         "Behebe das Problem in den Dateneinstellungen und veröffentliche dann den Rest.",
       publishAgain:
@@ -778,7 +778,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "{count, plural, =0 {Noch kein Bildschirm zeigt dieses Dashboard.} one {Verschiebt # Bildschirm: {screens}} other {Verschiebt # Bildschirme: {screens}}}",
       swap: "Auf meinen Bildschirmen nutzen",
       switchScreens:
-        "{count, plural, =0 {Aktualisiertes Dashboard nutzen} one {# Bildschirm umstellen} other {# Bildschirme umstellen}}",
+        "{count, plural, =0 {Aktualisiertes Dashboard nutzen} one {# Bildschirm wechseln} other {# Bildschirme wechseln}}",
       swapping: "Bildschirme werden verschoben …",
       swapHint:
         "Alle Bildschirme wechseln in einem Schritt. Das Original wird archiviert, nicht gelöscht.",
@@ -1293,7 +1293,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "Hake zuerst einen Vorschlag an oder entferne den Haken bei einem verknüpften Produkt.",
       summary:
         "{link, plural, =0 {} one {Verknüpft # Produkt.} other {Verknüpft # Produkte.}} {unlink, plural, =0 {} one {Trennt # Produkt.} other {Trennt # Produkte.}}",
-      saved: "Verknüpfungen gespeichert",
+      saved: "Verknüpfungen sind gespeichert.",
       savedDetail:
         "Die App-Folien folgen, sobald du das Dashboard-Update anwendest.",
       review: "Update prüfen",
@@ -1317,7 +1317,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       suggestedDomain: "Vorschlag: {name}, auf der Website-Domain dieser App.",
       save: "App-Identität speichern",
       saving: "Wird gespeichert …",
-      saved: "App-Identität gespeichert",
+      saved: "App-Identität ist gespeichert.",
       nothingReason:
         "Ändere zuerst bei einer App die Preisart oder die Website.",
       empty:

@@ -624,7 +624,6 @@ export function ProductsSkeleton() {
   const columns = useColumns([]);
   return (
     <DataTable<Product>
-      ref={ref}
       label={t("tableLabel")}
       columns={columns}
       rows={[]}
