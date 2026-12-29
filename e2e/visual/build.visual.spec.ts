@@ -482,6 +482,17 @@ test.describe("dashboards", () => {
           );
         })
         .toBe(true);
+      // The pointer on the trigger, as the baseline shows it. The click
+      // leaves it where the trigger was then, which on the phone is not
+      // where the scroll above puts it when Playwright scrolled another
+      // way first (a retried click); the browser then moves the hover
+      // off the trigger with a mouse move of its own a moment after the
+      // scroll, and the trigger was drawn at rest (11 pixels, its circle).
+      const box = (await trigger.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await expect
+        .poll(() => trigger.evaluate((button) => button.matches(":hover")))
+        .toBe(true);
       await checkBuildPage(page, "dashboards-menu", v, { layer });
     });
   });

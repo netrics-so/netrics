@@ -3,6 +3,7 @@ import postgres from "postgres";
 
 import { BREAKPOINTS } from "../../packages/ui/src/lib/breakpoints.ts";
 import { THEME_COOKIE } from "../../apps/web/src/lib/preference-cookies.ts";
+import { pauseClockSoon } from "../support/clock.ts";
 import { ORIGIN } from "../support/origin.ts";
 import { startWorkspace } from "../support/session.ts";
 import { ownerUrl } from "../support/store-template.ts";
@@ -271,24 +272,8 @@ forEachVariant({}, (v) => {
     );
     expect(response?.status()).toBe(200);
     await expect(page.locator("html")).toHaveAttribute("data-theme", v.theme);
-    /**
-     * Stops the page's time (a second ahead, firing what is due). Under
-     * load more than that second can pass between reading the time and
-     * pausing, which Playwright refuses; then it reads the time again.
-     */
-    const pause = async () => {
-      for (let attempt = 0; ; attempt += 1) {
-        const at = (await page.evaluate(() => Date.now())) + 1000;
-        try {
-          await page.clock.pauseAt(at);
-          return;
-        } catch (error) {
-          if (attempt >= 2 || !String(error).includes("to the past")) {
-            throw error;
-          }
-        }
-      }
-    };
+    /** Stops the page's time a second ahead, firing what is due (#1424). */
+    const pause = () => pauseClockSoon(page, 1000);
     // Every gallery section after this one (checked in
     // gallery.visual.spec.ts) is hidden, without moving anything: the
     // phone's bar is fixed over the page and its rounded edges show what

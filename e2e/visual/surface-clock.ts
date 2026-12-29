@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
+import { pauseClockSoon } from "../support/clock.ts";
+
 /**
  * The paused clock of the dashboard surfaces' checks (tv-safety and the
  * Studio's): moved unchanged out of tv-safety.visual.spec.ts, so both use
@@ -16,6 +18,9 @@ export const CLOCK = new Date("2026-11-16T10:00:30.000Z");
  * `quiet` is false: a small step while the page hydrates).
  */
 export type Tick = (ms: number, quiet?: boolean) => Promise<void>;
+
+/** How far ahead of the page's own now stopClock first pauses it. */
+const PAUSE_LEAD_MS = 10_000;
 
 /** How long the page must have no request open to count as settled. */
 const QUIET_MS = 500;
@@ -71,8 +76,22 @@ export async function stopClock(page: Page): Promise<Tick> {
         timeout: 30_000,
       })
       .toBe(true);
+  // Paused first, then set: install() starts the clock at CLOCK and lets
+  // it run, so a pause at a time fixed beforehand (CLOCK plus a second)
+  // failed with "Cannot fast-forward to the past" once a busy page took
+  // longer than that second to answer (#1424, seen on the kiosk, whose
+  // page is open and busy here). pauseClockSoon pauses ahead of the
+  // page's own now, read just before; setting the time while paused fires
+  // no timer and may go back, so the page stands at CLOCK plus a second
+  // as before, in every run. The lead never reaches a picture (every
+  // caller opens or reloads its page afterwards, which replays the clock
+  // from its log), so it is generous: a page would have to stall ten
+  // seconds between reading its time and pausing, three times in a row.
+  // It stays below the surfaces' one-minute refresh, which the open
+  // kiosk would otherwise run once before its reload.
   await page.clock.install({ time: CLOCK });
-  await page.clock.pauseAt(new Date(CLOCK.getTime() + 1_000));
+  await pauseClockSoon(page, PAUSE_LEAD_MS);
+  await page.clock.setSystemTime(new Date(CLOCK.getTime() + 1_000));
   return async (ms, waitQuiet = true) => {
     let stood = () => {};
     moving = new Promise<void>((resolve) => (stood = resolve));
