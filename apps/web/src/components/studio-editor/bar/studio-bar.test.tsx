@@ -78,6 +78,8 @@ type Bar = {
   liveScreens?: string[] | null;
   /** The Studio's devices read failed (with devices:manage). */
   devicesFailed?: boolean;
+  /** Its "Try again" is reading them again. */
+  devicesReading?: boolean;
   /** The selected slide (null: none to play). */
   slide?: { id: string } | null;
 };
@@ -94,6 +96,7 @@ async function mountBar({
   name = "Sales",
   liveScreens = null,
   devicesFailed = false,
+  devicesReading = false,
   slide = { id: ID(5) },
 }: Bar = {}) {
   const retryDevices = vi.fn();
@@ -107,6 +110,7 @@ async function mountBar({
         value: devicesFailed ? null : [],
         loadError: devicesFailed ? "Screens could not be loaded." : null,
         retry: retryDevices,
+        reading: devicesReading,
       },
     },
   } as unknown as StudioContextValue;
@@ -297,6 +301,19 @@ describe("the Studio's bar", () => {
     expect(button("Try again: screens")).toBeUndefined();
   });
 
+  it("Try again shows a reading state while the screens are read again", async () => {
+    const model = await mountBar({ devicesFailed: true, devicesReading: true });
+    const retry = button("Try again: screens");
+    // Busy (the package's spinner): it keeps its name and the focus, and
+    // a press runs nothing until the read is done.
+    expect(retry.getAttribute("aria-busy")).toBe("true");
+    await act(async () => retry.click());
+    expect(model.retryDevices).not.toHaveBeenCalled();
+    await unmount!();
+    await mountBar({ devicesFailed: true });
+    expect(button("Try again: screens").hasAttribute("aria-busy")).toBe(false);
+  });
+
   it("says the state in a polite chip", async () => {
     await mountBar({ dirty: true, chip: "unsaved" });
     const chip = bar().querySelector('[data-slot="status-chip"]')!;
@@ -427,6 +444,49 @@ describe("the live line in More", () => {
     expect(items[0]).toBe("Live on Lobby and Front desk");
     // Play and Show on screens stay in the bar from 1,020 px.
     expect(items).not.toContain("Play");
+  });
+
+  it("below 1,280 px unknown screens are More's first items, and its Try again reads them again", async () => {
+    windowWidth = 1100;
+    const model = await mountBar({ devicesFailed: true });
+    const items = await moreItems();
+    expect(items.slice(0, 2)).toEqual([
+      "Screens could not be loaded.",
+      "Try again: screens",
+    ]);
+    const item = (text: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (entry) => entry.textContent === text,
+      )!;
+    expect(
+      item("Screens could not be loaded.").getAttribute("aria-disabled"),
+    ).toBe("true");
+    await act(async () => item("Try again: screens").click());
+    expect(model.retryDevices).toHaveBeenCalledOnce();
+  });
+
+  it("below 1,280 px More's Try again says it is reading while the screens are read again", async () => {
+    windowWidth = 1100;
+    const model = await mountBar({ devicesFailed: true, devicesReading: true });
+    const items = await moreItems();
+    expect(items.slice(0, 2)).toEqual([
+      "Screens could not be loaded.",
+      "Loading…",
+    ]);
+    expect(items).not.toContain("Try again: screens");
+    const reading = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ].find((entry) => entry.textContent === "Loading…")!;
+    expect(reading.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => reading.click());
+    expect(model.retryDevices).not.toHaveBeenCalled();
+  });
+
+  it("from 1,280 px unknown screens are not in More: the bar says them", async () => {
+    await mountBar({ devicesFailed: true });
+    const items = await moreItems();
+    expect(items).not.toContain("Screens could not be loaded.");
+    expect(items).not.toContain("Try again: screens");
   });
 
   it("is not in More from 1,280 px, where the chip shows it", async () => {

@@ -138,6 +138,40 @@ describe("useStudioCatalogs", () => {
     });
   });
 
+  it("a retry is reading until its answer comes, failed or read", async () => {
+    let fail: (cause: Error) => void = () => {};
+    api.fetchDevices.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    const hook = await mount(FAILED);
+    expect(hook.current().devices.reading).toBe(false);
+    await act(async () => hook.current().devices.retry());
+    expect(hook.current().devices.reading).toBe(true);
+    await act(async () => fail(new Error("still down")));
+    await hook.flush();
+    expect(hook.current().devices).toMatchObject({
+      reading: false,
+      loadError: studioEn.studio.lists.screens.failed,
+    });
+    let answer: (devices: Device[]) => void = () => {};
+    api.fetchDevices.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = (devices) => resolve({ devices });
+      }),
+    );
+    await act(async () => hook.current().devices.retry());
+    expect(hook.current().devices.reading).toBe(true);
+    await act(async () => answer([device]));
+    await hook.flush();
+    expect(hook.current().devices).toMatchObject({
+      reading: false,
+      loadError: null,
+      value: [device],
+    });
+  });
+
   it("lists that were read carry no load error", async () => {
     const hook = await mount({
       projects: [],
@@ -165,7 +199,7 @@ describe("useStudioCatalogs", () => {
   });
 
   it("reloadDevices reads the devices again, once more after a read that was running", async () => {
-    // Show on screens saved (stage 5, Task 19): the Studio reads the
+    // Show on screens saved: the Studio reads the
     // devices again (StudioLayers calls this from the flyout's onSaved,
     // studio-layers.test.tsx); the bar's count and live chip read the
     // list (show-on-screens-journey: "(3)" becomes "(4)").

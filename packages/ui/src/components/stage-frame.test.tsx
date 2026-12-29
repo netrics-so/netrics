@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, useState } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { hydrateRoot } from "react-dom/client";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { cleanup, mount, press } from "../test/dom";
@@ -243,6 +244,46 @@ describe("useStageFrameLayout", () => {
     expect(tag("stage-frame-inspector")).toContain(
       "@container/stage-inspector",
     );
+  });
+
+  it("renders on the server as wide whatever the window, then hydrates to the window's layout without a mismatch", async () => {
+    // A tablet: the server cannot know it, so its HTML is the wide frame;
+    // the client hydrates that HTML (React reads the server snapshot
+    // while hydrating) and then renders the sheet.
+    width = 768;
+    const html = renderToString(frame());
+    expect(html).toContain('data-layout="wide"');
+    expect(html).not.toContain("data-compact");
+    // What the hook says there: the wide frame's (React's text markers out).
+    expect(html.replaceAll("<!-- -->", "")).toContain(
+      '<span data-testid="probe">wide full</span>',
+    );
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.append(container);
+    const recoverable = vi.fn();
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, frame(), {
+          onRecoverableError: recoverable,
+        });
+      });
+      expect(recoverable).not.toHaveBeenCalled();
+      expect(errors).not.toHaveBeenCalled();
+      expect(
+        container
+          .querySelector('[data-slot="stage-frame"]')
+          ?.getAttribute("data-layout"),
+      ).toBe("sheet");
+      expect(probe()).toBe("sheet compact");
+      expect(rail().hasAttribute("data-compact")).toBe(true);
+    } finally {
+      errors.mockRestore();
+      await act(async () => root?.unmount());
+      container.remove();
+    }
   });
 
   it("is only for the parts of a frame", () => {
@@ -604,7 +645,8 @@ describe("focus in a region the frame hides (Review Focus 1)", () => {
   it("opens a collapsed inspector whose field the browser blurred as it hid it, and gives the field its focus back", async () => {
     // A real window: the docked inspector's CSS hides the collapsed
     // region at the new width before the frame hears of the change, and
-    // the browser moves the focus to the body (Task 20's journey).
+    // the browser moves the focus to the body
+    // (studio-tablet-journey).
     width = 768;
     function Turned() {
       const [collapsed, setCollapsed] = useState(true);
@@ -704,6 +746,86 @@ describe("focus in a region the frame hides (Review Focus 1)", () => {
     );
     q<HTMLButtonElement>('[data-slot="stage-frame-bar"] button').focus();
     await resizeWindow(1280);
+    expect(onInspectorCollapsedChange).not.toHaveBeenCalled();
+    expect(onRailCollapsedChange).not.toHaveBeenCalled();
+  });
+
+  /** Types `text` into `input` as a person would (React hears it). */
+  async function type(input: HTMLInputElement, text: string) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  it("a half-typed field in a collapsed inspector keeps its text and the focus when the sheet becomes docked", async () => {
+    width = 768;
+    function Turned() {
+      const [collapsed, setCollapsed] = useState(true);
+      return frame({
+        inspector: <Field label="Title" />,
+        inspectorCollapsed: collapsed,
+        onInspectorCollapsedChange: setCollapsed,
+      });
+    }
+    await mount(<Turned />);
+    const input = q<HTMLInputElement>('input[aria-label="Title"]');
+    input.focus();
+    await type(input, "Revenue this mo");
+    await resizeWindow(1024);
+    expect(
+      q('[data-slot="stage-frame-inspector"]').hasAttribute("data-collapsed"),
+    ).toBe(false);
+    // The same field: its text and its focus stayed.
+    expect(q<HTMLInputElement>('input[aria-label="Title"]')).toBe(input);
+    expect(input.value).toBe("Revenue this mo");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("a collapsed rail that holds the focus opens, and its field keeps the focus and its text", async () => {
+    width = 768;
+    function Turned() {
+      const [collapsed, setCollapsed] = useState(true);
+      return frame({
+        rail: <Field label="Slide name" />,
+        railCollapsed: collapsed,
+        onRailCollapsedChange: setCollapsed,
+      });
+    }
+    await mount(<Turned />);
+    const input = q<HTMLInputElement>('input[aria-label="Slide name"]');
+    input.focus();
+    await type(input, "Intro");
+    await resizeWindow(1280);
+    expect(rail().hasAttribute("data-collapsed")).toBe(false);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("Intro");
+  });
+
+  it("collapsing a region in the same layout, the focus inside, calls nothing back", async () => {
+    // The toggles that collapse a region sit in the bar; the frame acts
+    // only on a change of layout, never on a collapse it was told of.
+    width = 1280;
+    const onInspectorCollapsedChange = vi.fn();
+    const onRailCollapsedChange = vi.fn();
+    const view = (collapsed: boolean) =>
+      frame({
+        rail: <Field label="Slide name" />,
+        inspector: <Field label="Title" />,
+        railCollapsed: collapsed,
+        inspectorCollapsed: collapsed,
+        onInspectorCollapsedChange,
+        onRailCollapsedChange,
+      });
+    const { rerender } = await mount(view(false));
+    const title = q<HTMLInputElement>('input[aria-label="Title"]');
+    title.focus();
+    expect(document.activeElement).toBe(title);
+    await rerender(view(true));
+    expect(inspector().hasAttribute("data-collapsed")).toBe(true);
     expect(onInspectorCollapsedChange).not.toHaveBeenCalled();
     expect(onRailCollapsedChange).not.toHaveBeenCalled();
   });
