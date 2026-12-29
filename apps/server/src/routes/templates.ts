@@ -61,6 +61,7 @@ export function registerTemplateRoutes(
     registry: deps.registry,
     callConnection: (actor, connectionId, call) =>
       connections.callConnection(actor, connectionId, call),
+    ...(deps.now ? { now: deps.now } : {}),
   });
   const templates = createTemplateService({
     db: deps.db,
