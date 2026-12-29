@@ -659,6 +659,58 @@ test.describe("in the real top bar", () => {
       // most 1, allowed NOISE_PIXELS. A moved control, the pill's colour,
       // a focus ring or a badge changes far more.
       const changed = await changedPixels(page, before, after);
+      // PROBE (#1312, temporary): both pictures, the strict count and what
+      // lies over the strip, uploaded from CI by failing on any change.
+      const strict = await changedPixels(page, before, after, 0);
+      const layers = await page.evaluate(() => {
+        const out: string[] = [];
+        for (const el of document.querySelectorAll<HTMLElement>("body *")) {
+          const r = el.getBoundingClientRect();
+          if (r.bottom < 0 || r.top > 64 || r.right < 200 || r.left > 260)
+            continue;
+          if (r.width === 0 || r.height === 0) continue;
+          const cs = getComputedStyle(el);
+          const anims = el
+            .getAnimations()
+            .map(
+              (a) =>
+                `${(a as CSSAnimation).animationName ?? "?"}:${a.playState}`,
+            );
+          out.push(
+            [
+              el.tagName,
+              el.getAttribute("data-slot") ??
+                el.getAttribute("data-testid") ??
+                "",
+              `${r.x.toFixed(2)},${r.y.toFixed(2)},${r.width.toFixed(2)}x${r.height.toFixed(2)}`,
+              cs.transform,
+              cs.translate,
+              cs.scale,
+              cs.opacity,
+              cs.willChange,
+              cs.filter,
+              cs.backdropFilter,
+              cs.visibility,
+              anims.join(";"),
+              (el.textContent ?? "").slice(0, 40),
+            ].join(" | "),
+          );
+        }
+        return out;
+      });
+      await testInfo.attach("probe-1312.txt", {
+        body: `${locale} changed16=${changed} strict=${strict}\n${layers.join("\n")}`,
+        contentType: "text/plain",
+      });
+      await testInfo.attach("probe-before", {
+        body: before,
+        contentType: "image/png",
+      });
+      await testInfo.attach("probe-after", {
+        body: after,
+        contentType: "image/png",
+      });
+      expect(strict, "probe #1312: any changed pixel").toBe(0);
       if (changed > 0) {
         await testInfo.attach("top-bar-before", {
           body: before,
