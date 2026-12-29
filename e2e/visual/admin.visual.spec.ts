@@ -1094,9 +1094,23 @@ test.describe("settings", () => {
     test(`settings-delete-question ${v.id}`, async ({ page, context }) => {
       const { seed, t } = await open(page, context, v, true);
       // The content above can still grow after the reload; the question
-      // freezes whatever offset the page has behind it. So: the danger
-      // card at the end of the view first, and the offset settled on two
-      // frames in a row, before the click opens the question.
+      // freezes whatever offset the page has behind it. So: the page's
+      // rise-in over (it moves the page up to 8 px: a scroll measured
+      // during it was off by that much once it ended, 7 to 8 px in WebKit
+      // and less in Chromium, about 1 % of the picture), then the danger
+      // card at the end of the view, and the offset settled on two frames
+      // in a row, before the click opens the question.
+      await page.getByTestId("content").evaluate((content) =>
+        Promise.all(
+          content
+            .getAnimations({ subtree: true })
+            .filter(
+              (animation) =>
+                animation.effect?.getComputedTiming().endTime !== Infinity,
+            )
+            .map((animation) => animation.finished),
+        ).then(() => undefined),
+      );
       await page
         .locator("#delete-workspace")
         .evaluate((card) =>
