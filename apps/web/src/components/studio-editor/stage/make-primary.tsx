@@ -44,22 +44,24 @@ function useBlockerTexts(
  * format?") and saves. While a slide continues on more pages or hides
  * widgets in that format (the server refuses those too) it is disabled
  * with the rule and the number of blocked slides as its reason, still
- * focusable; `MakePrimaryBlockers` names them under the picture.
+ * focusable; `MakePrimaryBlockers` names them under the picture. While
+ * a save cannot start (a save or a check runs, no network) it is
+ * disabled with Save's reason: it never asks, then does nothing.
  */
 export function MakePrimaryButton({
   format,
   primaryFormat,
   document,
   blockers,
-  disabled,
+  saveReason,
   onMake,
 }: {
   format: ScreenFormat;
   primaryFormat: ScreenFormat;
   document: StudioDocument;
   blockers: Blockers;
-  /** A save runs. */
-  disabled: boolean;
+  /** Why a save cannot start now (`useSaveReason`), or null. */
+  saveReason: string | null;
   onMake: () => void;
 }) {
   const t = useT("studio.formats");
@@ -73,15 +75,15 @@ export function MakePrimaryButton({
       <Button
         variant="ghost"
         size="small"
-        disabled={disabled || blocked}
+        disabled={saveReason !== null || blocked}
         // Blocked: the rule and how many slides break it (the list in the
-        // picture names them); else, while a save runs, that it runs.
+        // picture names them); else why a save cannot start now.
         disabledReason={
           blocked
             ? `${t("makePrimaryBlocked", { ratio })} ${t("blockedCount", {
                 count: texts.length,
               })}`
-            : common("saving")
+            : (saveReason ?? undefined)
         }
         onClick={async () => {
           const confirmed = await confirmation.ask({

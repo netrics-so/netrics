@@ -6,6 +6,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Banner } from "@netrics/ui/components/banner";
 import type { IssueListItem } from "@netrics/ui/components/issue-list";
 import { Button } from "@netrics/ui/components/button";
+import { IconButton } from "@netrics/ui/components/icon-button";
 import { TextLink } from "@netrics/ui/components/text-link";
 
 import { useT } from "@/lib/i18n/client";
@@ -18,6 +19,7 @@ import {
   type UnfinishedText,
 } from "./unfinished-texts";
 import { useFocusAfterRetry } from "../shared/use-option-list";
+import { useSaveReason } from "./use-bar-state";
 import { useUnfinishedItems } from "./use-held";
 import { STUDIO_BANNER } from "./use-save-focus";
 
@@ -130,6 +132,10 @@ export function useStudioBanner(problemsList: ProblemsSlot): ReactNode {
     () => model.heading?.current ?? null,
   );
 
+  // The unreachable banner's Try again saves: Save's reasons stop it
+  // (offline, a check or a save running), said instead of doing nothing.
+  const retryReason = useSaveReason();
+
   // Priorities 1 to 3 answer Save: the focus goes to them.
   const banner = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -241,8 +247,8 @@ export function useStudioBanner(problemsList: ProblemsSlot): ReactNode {
             size="small"
             variant="secondary"
             onClick={() => void save.save()}
-            disabled={busy}
-            disabledReason={reason}
+            disabled={retryReason !== null}
+            disabledReason={retryReason ?? undefined}
           >
             {t("tryAgain")}
           </Button>
@@ -251,9 +257,28 @@ export function useStudioBanner(problemsList: ProblemsSlot): ReactNode {
         {t("unreachableText")}
       </Banner>
     );
-  // Refused: the server's word, or what to fix first.
+  // Refused: the server's word, or what to fix first. The server's word
+  // can be dismissed: it says nothing more until the next save, and a
+  // lower banner (lists not loaded, a template update) shows again. The
+  // focus, on Dismiss as it goes, goes to the Studio's heading.
+  const server = save.refused?.kind === "server";
   return (
-    <Banner {...shared} title={t("refusedTitle")}>
+    <Banner
+      {...shared}
+      title={t("refusedTitle")}
+      action={
+        server ? (
+          <IconButton
+            icon="close"
+            label={t("dismiss")}
+            onClick={() => {
+              save.dismissRefusal();
+              model.heading?.current?.focus();
+            }}
+          />
+        ) : undefined
+      }
+    >
       {save.refused?.kind === "server" ? (
         save.refused.message
       ) : (

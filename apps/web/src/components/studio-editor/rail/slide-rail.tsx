@@ -128,7 +128,7 @@ export function SlideRail({
     items,
     buttons,
     drag,
-    setDrag,
+    cancelDrag,
     onItemKeyDown,
     onHandleDown,
     onHandleMove,
@@ -207,7 +207,7 @@ export function SlideRail({
             onPointerMove: (event: PointerEvent<HTMLElement>) =>
               onHandleMove(event as PointerEvent<HTMLSpanElement>),
             onPointerUp: onHandleUp,
-            onPointerCancel: () => setDrag(null),
+            onPointerCancel: cancelDrag,
           };
           return (
             <SlideRow

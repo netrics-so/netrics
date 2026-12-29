@@ -17,6 +17,7 @@ import { CUSTOM_API_IMAGE_NEWEST_MAX } from "@netrics/contracts";
 import type { DashboardDataFilter } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
+import { dataHref } from "@/lib/build-links";
 import {
   typedStep,
   type EditStep,
@@ -100,9 +101,7 @@ export function ModelField({
       </Field>
       <InlineMessage tone="muted">
         {data("publishedOnly")}{" "}
-        <TextLink href={`/workspaces/${workspaceId}/data`}>
-          {data("editModels")}
-        </TextLink>
+        <TextLink href={dataHref(workspaceId)}>{data("editModels")}</TextLink>
       </InlineMessage>
     </>
   );

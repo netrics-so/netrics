@@ -96,17 +96,24 @@ export function liveTargets() {
 /**
  * `work`'s answer, applied only while `isCurrent` still holds, and a
  * pending edit only while so too (#1022). With `liveTargets`' `isCurrent`
- * that is the target and its generation (#1035).
+ * that is the target and its generation (#1035). The answer is applied
+ * before the edit stops counting: whatever waits for the count (Save
+ * enabled again, a save held up) finds it in the draft, never the draft
+ * without it.
  */
-export async function applyWhileCurrent<T>(
+export function applyWhileCurrent<T>(
   track: <V>(work: Promise<V>, isCurrent?: () => boolean) => Promise<V>,
   work: Promise<T>,
   isCurrent: () => boolean,
   apply: (value: T) => void,
 ): Promise<T> {
-  const value = await track(work, isCurrent);
-  if (isCurrent()) apply(value);
-  return value;
+  return track(
+    work.then((value) => {
+      if (isCurrent()) apply(value);
+      return value;
+    }),
+    isCurrent,
+  );
 }
 
 /** The Studio's pending edits; none outside the Studio (tests, viewers). */

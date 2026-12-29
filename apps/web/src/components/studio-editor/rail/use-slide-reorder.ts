@@ -12,19 +12,22 @@ import {
   type StudioAction,
   type StudioSlide,
 } from "@/lib/studio-document";
+import { edgeScrollStep, verticalScroller } from "@/lib/studio-edge-scroll";
 
 interface DragState {
   slideId: string;
   from: number;
   /** The gap the slide would be dropped in (0 … n). */
   insertAt: number;
-  midpoints: number[];
 }
 
 /**
  * The rail's order (ADR 0015 section 9): Alt+Arrow keys move the focused
  * slide, the drag handle moves it with a pointer to the gap it is dropped
  * in (`insertionIndex`, `reorderTarget`); the moved slide keeps focus.
+ * The rows are measured where they are now, at each move and each scroll
+ * of the rail during the drag, and near the rail's top or bottom edge the
+ * rail scrolls (`edgeScrollStep`), so a slide reaches rows out of sight.
  * Arrows, Home and End move the focus; Delete and Backspace select the
  * slide and hand it to `onRequestDelete` (the rail deletes it with a
  * notice that offers Undo, no question).
@@ -124,33 +127,93 @@ export function useSlideReorder({
     });
   }
 
+  // The drag as the pointer, the scroll and the frames read it (the state
+  // draws it), the pointer's last height, the rail that scrolls, the
+  // frame of the edge scroll, and the end of the scroll listener.
+  const dragging = useRef<DragState | null>(null);
+  const pointerY = useRef(0);
+  const scroller = useRef<HTMLElement | null>(null);
+  const frame = useRef<number | null>(null);
+  const unlisten = useRef<(() => void) | null>(null);
+
+  function show(next: DragState | null) {
+    dragging.current = next;
+    setDrag(next);
+  }
+
+  /** The gap under the pointer, by the rows as they are now. */
+  function place() {
+    const current = dragging.current;
+    if (!current) return;
+    const insertAt = insertionIndex(midpoints(), pointerY.current);
+    if (insertAt !== current.insertAt) show({ ...current, insertAt });
+  }
+
+  /** One frame of the edge scroll; the next while it still moves. */
+  function edgeScroll() {
+    frame.current = null;
+    const list = scroller.current;
+    if (!dragging.current || !list) return;
+    const box = list.getBoundingClientRect();
+    const step = edgeScrollStep(pointerY.current, box.top, box.bottom);
+    if (step === 0) return;
+    const before = list.scrollTop;
+    list.scrollTop = before + step;
+    if (list.scrollTop === before) return;
+    place();
+    frame.current = requestAnimationFrame(edgeScroll);
+  }
+
+  function stopDrag() {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+    unlisten.current?.();
+    unlisten.current = null;
+    scroller.current = null;
+    show(null);
+  }
+
+  // Gone mid-drag (the rail unmounted): no frame or listener left behind.
+  useEffect(
+    () => () => {
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+      unlisten.current?.();
+    },
+    [],
+  );
+
   function onHandleDown(event: PointerEvent<HTMLSpanElement>, index: number) {
     if (event.button !== 0) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    const points = midpoints();
-    setDrag({
-      slideId: slides[index]!.id,
-      from: index,
-      insertAt: index,
-      midpoints: points,
-    });
+    const slideId = slides[index]!.id;
+    pointerY.current = event.clientY;
+    // The rail's scroll moves the rows under a still pointer: the gap
+    // follows (a wheel, a touchpad, the edge scroll).
+    const list = verticalScroller(items.current.get(slideId) ?? null);
+    scroller.current = list;
+    if (list) {
+      list.addEventListener("scroll", place, { passive: true });
+      unlisten.current = () => list.removeEventListener("scroll", place);
+    }
+    show({ slideId, from: index, insertAt: index });
   }
 
   function onHandleMove(event: PointerEvent<HTMLSpanElement>) {
-    if (!drag) return;
-    const insertAt = insertionIndex(drag.midpoints, event.clientY);
-    if (insertAt !== drag.insertAt) {
-      setDrag({ ...drag, insertAt });
-    }
+    if (!dragging.current) return;
+    pointerY.current = event.clientY;
+    place();
+    if (frame.current === null && scroller.current)
+      frame.current = requestAnimationFrame(edgeScroll);
   }
 
   function onHandleUp() {
-    if (!drag) return;
-    const to = reorderTarget(drag.from, drag.insertAt);
-    setDrag(null);
-    if (to !== drag.from) {
-      move(drag.slideId, to);
+    const current = dragging.current;
+    if (!current) return;
+    const to = reorderTarget(current.from, current.insertAt);
+    stopDrag();
+    if (to !== current.from) {
+      move(current.slideId, to);
     }
   }
 
@@ -158,7 +221,7 @@ export function useSlideReorder({
     items,
     buttons,
     drag,
-    setDrag,
+    cancelDrag: stopDrag,
     onItemKeyDown,
     onHandleDown,
     onHandleMove,

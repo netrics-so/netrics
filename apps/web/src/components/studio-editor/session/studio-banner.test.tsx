@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useCallback, useReducer, useRef, useState } from "react";
+import { act, useCallback, useReducer, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Dashboard } from "@netrics/contracts";
@@ -372,4 +372,135 @@ describe("the conflict banner says what its own buttons met", () => {
         await unmount();
       }
     });
+});
+
+describe("the banner's own controls (#1455)", () => {
+  function Probe() {
+    return (
+      <>
+        <h1 tabIndex={-1} id="studio-heading">
+          Overview
+        </h1>
+        {useStudioBanner(problemsList)}
+      </>
+    );
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** The banner on contexts made for the case; returns the session. */
+  async function mountBanner({
+    session,
+    listsFailed = false,
+  }: {
+    session: Record<string, unknown>;
+    listsFailed?: boolean;
+  }) {
+    const heading = { current: null as HTMLElement | null };
+    const calls = { save: vi.fn(), dismissRefusal: vi.fn() };
+    const studio = {
+      catalogs: { storeUpdate: null },
+      unfinished: unfinishedTexts(),
+      dispatch: () => {},
+      setInspectorTab: () => {},
+      sheet: "peek",
+      setSheet: () => {},
+    } as unknown as StudioContextValue;
+    const model = {
+      session: {
+        conflict: false,
+        refused: null,
+        unreachable: false,
+        failedAction: "save",
+        saving: false,
+        waiting: false,
+        attempt: 0,
+        ...calls,
+        ...session,
+      },
+      dirty: true,
+      heading,
+      problems: [],
+      state: { draft: { slides: [] } },
+      catalog: { status: listsFailed ? "failed" : "ready", retry: () => {} },
+      tableCatalog: { status: "ready", retry: () => {} },
+    } as unknown as StudioContextValue;
+    const mounted = await mountI18n(
+      <StudioProvider value={{ ...studio, ...model }}>
+        <Probe />
+      </StudioProvider>,
+    );
+    heading.current = document.getElementById("studio-heading");
+    view = mounted;
+    return calls;
+  }
+
+  it("the unreachable banner's Try again is disabled offline with Save's reason, not a press that does nothing", async () => {
+    vi.stubGlobal("navigator", { ...navigator, onLine: false });
+    const { save } = await mountBanner({ session: { unreachable: true } });
+    const alert = document.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain("netrics cannot be reached");
+    const retry = [...alert.querySelectorAll("button")].find(
+      (button) => button.textContent === "Try again",
+    )!;
+    expect(retry.getAttribute("aria-disabled")).toBe("true");
+    const described = (retry.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join("");
+    expect(described).toBe(
+      "You are offline. Your changes stay here until you save.",
+    );
+    await act(async () => retry.click());
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("online, Try again saves", async () => {
+    vi.stubGlobal("navigator", { ...navigator, onLine: true });
+    const { save } = await mountBanner({ session: { unreachable: true } });
+    const retry = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="alert"] button'),
+    ].find((button) => button.textContent === "Try again")!;
+    expect(retry.hasAttribute("aria-disabled")).toBe(false);
+    await act(async () => retry.click());
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("a server refusal can be dismissed: the focus goes to the heading", async () => {
+    const { dismissRefusal } = await mountBanner({
+      session: {
+        refused: { kind: "server", message: "Your role cannot do this." },
+      },
+      listsFailed: true,
+    });
+    const alert = document.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain("Not saved");
+    expect(alert.textContent).toContain("Your role cannot do this.");
+    // The lists banner waits behind it.
+    expect(document.body.textContent).not.toContain(
+      "Some data could not be listed",
+    );
+    const dismiss = alert.querySelector<HTMLButtonElement>(
+      'button[aria-label="Dismiss"]',
+    )!;
+    await act(async () => dismiss.click());
+    expect(dismissRefusal).toHaveBeenCalledOnce();
+    expect(document.activeElement?.id).toBe("studio-heading");
+  });
+});
+
+describe("dismissing a server refusal (#1455)", () => {
+  it("clears the server's word until the next save", async () => {
+    const hook = await renderHook(useEditor, undefined);
+    view = hook;
+    await hook.run(() =>
+      hook.current().dispatch({ type: "rename", name: "Sales" }),
+    );
+    api.saveDashboard.mockRejectedValue(
+      new ApiError(400, "items_dimension_unknown"),
+    );
+    await hook.run(() => hook.current().session.save());
+    expect(hook.current().session.refused?.kind).toBe("server");
+    await hook.run(() => hook.current().session.dismissRefusal());
+    expect(hook.current().session.refused).toBeNull();
+  });
 });

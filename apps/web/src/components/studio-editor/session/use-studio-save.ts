@@ -37,6 +37,7 @@ import {
   rowsRefusalConsent,
 } from "@/lib/studio-rows";
 import { pendingEdits } from "@/lib/studio-pending";
+import { dashboardHref } from "@/lib/build-links";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { personalQuestion } from "../shared/use-rows-consent";
 import { formatRatio } from "@/lib/studio-formats";
@@ -175,6 +176,11 @@ export function useStudioSave({
     },
     [locale],
   );
+
+  /** The server's refusal dismissed: its banner goes until the next save. */
+  const dismissRefusal = useCallback(() => {
+    setRefused((last) => (last?.kind === "server" ? null : last));
+  }, []);
 
   /** A request answered well: nothing left to say in the banner. */
   const cleared = useCallback(() => {
@@ -322,8 +328,10 @@ export function useStudioSave({
         }
       } catch (cause) {
         // Refused: the draft is the user's again, and the answer to a
-        // question may change it.
+        // question may change it. The save is over: while the
+        // personal-field question is open the state is not "Saving…".
         dispatch({ type: "freeze", frozen: false });
+        setSaving(false);
         if (!(await onPersonalRefusal(cause, sent, "save")))
           failed(cause, "save");
       } finally {
@@ -408,15 +416,16 @@ export function useStudioSave({
         workspaceId,
         toCopyRequest(sent, copyName(sent.name, locale)),
       );
-      router.push(`/workspaces/${workspaceId}/dashboards/${copy.id}/studio`);
+      router.push(`${dashboardHref(workspaceId, copy.id)}/studio`);
       notify({ kind: "success", title: session("savedCopy") });
     } catch (cause) {
       dispatch({ type: "freeze", frozen: false });
+      // Over, as a save's refusal is: not "Saving…" while a question is open.
+      setSaving(false);
       // The copy is checked like a save: a rows widget's personal fields
       // are asked for here too (#1022).
       if (!(await onPersonalRefusal(cause, sent, "copy")))
         failed(cause, "copy");
-      setSaving(false);
     }
   }, [
     saving,
@@ -500,6 +509,7 @@ export function useStudioSave({
       reloadSaved,
       loadTheirs,
       discard,
+      dismissRefusal,
     }),
     [
       saving,
@@ -518,6 +528,7 @@ export function useStudioSave({
       reloadSaved,
       loadTheirs,
       discard,
+      dismissRefusal,
     ],
   );
 }
