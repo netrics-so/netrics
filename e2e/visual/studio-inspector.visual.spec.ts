@@ -23,12 +23,12 @@ import {
 import { pageVariants, type Variant } from "./variants.ts";
 
 /*
- * The rebuilt inspector (web UI redesign, stage 5, Task 13): nothing
+ * The rebuilt inspector: nothing
  * selected (the slide inspector on its Slide tab), a metric widget's
  * Layout tab, and the Choose image flyout over the Studio. A region state
- * snaps the inspector (the sheet at tablet, on Task 8's rule: peek with
+ * snaps the inspector (the sheet at tablet, on the sheet's rule: peek with
  * nothing selected, half with a widget); the layer snaps the window with
- * the Studio behind it (Task 22 showed it again).
+ * the Studio behind it.
  */
 
 const studio = (v: Variant) =>
@@ -172,8 +172,23 @@ async function openChooseImage(page: Page, v: Variant) {
       name: t.bar.sheetHandle,
       exact: true,
     });
-    if ((await handle.getAttribute("aria-expanded")) !== "true")
+    if ((await handle.getAttribute("aria-expanded")) !== "true") {
       await handle.click();
+      // The sheet grows to half (a 250 ms height transition): a click on
+      // Change before it is done scrolls the sheet by how far it has
+      // grown (studio-sheet-scroll.spec.ts).
+      await expect
+        .poll(() =>
+          inspectorRegion(page, v).evaluate(
+            (element) =>
+              element
+                .getAnimations()
+                .filter((animation) => animation.playState === "running")
+                .length,
+          ),
+        )
+        .toBe(0);
+    }
   }
   await imageField(page, t.slideTab.background)
     .getByRole("button", { name: t.images.change, exact: true })
@@ -210,13 +225,13 @@ test.describe("studio-choose-image", () => {
         .getByRole("button", { name: LIBRARY[2].name, exact: true })
         .click();
       await expect(flyout).toBeHidden();
-      // Behind the layer at tablet the sheet shows, and its scroll
-      // differed from run to run (Task 22). The cause is not known: the
-      // focus returning to Change is a guess, not shown (perhaps the
-      // sheet's detent transition is still running; if so a person sees
-      // a jump too). The field is put at the sheet's top for the picture,
-      // through a handle taken while it is not yet inert; stage 6 looks
-      // for the cause.
+      // Behind the layer at tablet the sheet shows. Its scroll differed
+      // from run to run: the click on Change scrolled the sheet while it
+      // still grew (openChooseImage now waits); closing and opening
+      // Choose image never move it (studio-sheet-scroll.spec.ts). The
+      // pictures were taken with the field at the sheet's top, so it is
+      // still put there, through a handle taken while it is not yet
+      // inert.
       const background =
         v.size.name === "tablet"
           ? await imageField(

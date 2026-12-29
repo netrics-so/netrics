@@ -34,6 +34,11 @@ export type StudioCatalog<T> = {
   value: T | null;
   loadError: string | null;
   retry(): void;
+  /**
+   * A read in the browser (`retry`, or a reload) is running: its
+   * "Try again" says so. Absent where the list is never read again here.
+   */
+  reading?: boolean;
 };
 
 /** A degradable list as an option list's state, for its control's words. */
@@ -91,6 +96,8 @@ function useCatalog<T>(
   const [value, setValue] = useState<T | null>(initial);
   const [failed, setFailed] = useState(readable && initial === null);
   const reading = useRef(false);
+  // The same, for the view: a retry's reading state.
+  const [busy, setBusy] = useState(false);
   /** The list changed on the server while a read ran: read once more. */
   const again = useRef(false);
   const mounted = useRef(true);
@@ -103,9 +110,11 @@ function useCatalog<T>(
   const start = useCallback(() => {
     reading.current = true;
     again.current = false;
+    setBusy(true);
     const done = () => {
       reading.current = false;
       if (again.current && mounted.current) start();
+      else if (mounted.current) setBusy(false);
     };
     read().then(
       (next) => {
@@ -137,10 +146,11 @@ function useCatalog<T>(
       value,
       loadError: failed ? message : null,
       retry,
+      reading: busy,
       setValue,
       reload,
     }),
-    [value, failed, message, retry, reload],
+    [value, failed, message, retry, busy, reload],
   );
 }
 
@@ -216,6 +226,7 @@ export function useStudioCatalogs({
           : { displayCurrency, convertible: convertible.value },
       loadError: convertible.loadError,
       retry: convertible.retry,
+      reading: convertible.reading,
     }),
     [convertible, displayCurrency],
   );

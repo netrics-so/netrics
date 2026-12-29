@@ -58,17 +58,22 @@ function LiveMenuLine({ text, separate }: { text: string; separate: boolean }) {
 
 /**
  * More's first items below 1,280 px when the devices read failed: the
- * load error, and "Try again", which reads them again.
+ * load error, and "Try again", which reads them again; while that read
+ * runs, the item says so instead and is not offered.
  */
 function ScreensUnknownItems({
   text,
   retry,
   retryText,
+  reading,
+  readingText,
   separate,
 }: {
   text: string;
   retry: () => void;
   retryText: string;
+  reading: boolean;
+  readingText: string;
   separate: boolean;
 }) {
   if (wideWindow()) return null;
@@ -77,9 +82,15 @@ function ScreensUnknownItems({
       <DropdownMenuItem disabled icon="screen">
         {text}
       </DropdownMenuItem>
-      <DropdownMenuItem icon="reset" onClick={retry}>
-        {retryText}
-      </DropdownMenuItem>
+      {reading ? (
+        <DropdownMenuItem disabled icon="reset">
+          {readingText}
+        </DropdownMenuItem>
+      ) : (
+        <DropdownMenuItem icon="reset" onClick={retry}>
+          {retryText}
+        </DropdownMenuItem>
+      )}
       {separate ? <DropdownMenuSeparator /> : null}
     </>
   );
@@ -226,7 +237,13 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
               <span className="sr-only">: {screensUnknown}</span>
             </StatusChip>
           </Tooltip>
-          <Button variant="ghost" size="small" onClick={devices.retry}>
+          <Button
+            variant="ghost"
+            size="small"
+            onClick={devices.retry}
+            loading={devices.reading === true}
+            loadingLabel={common("loading")}
+          >
             {retryText}
           </Button>
         </span>
@@ -314,6 +331,8 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
               text={screensUnknown}
               retry={devices.retry}
               retryText={retryText}
+              reading={devices.reading === true}
+              readingText={common("loading")}
               separate={!compact}
             />
           ) : liveScreens ? (
