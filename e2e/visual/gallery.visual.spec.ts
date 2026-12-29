@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { test } from "./capture-resize.ts";
 
 import { galleryDe } from "../../apps/web/src/messages/gallery/de.ts";
 import { galleryEn } from "../../apps/web/src/messages/gallery/en.ts";

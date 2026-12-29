@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./capture-resize.ts";
 
 import { accountDe } from "../../apps/web/src/messages/account/de.ts";
 import { accountEn } from "../../apps/web/src/messages/account/en.ts";

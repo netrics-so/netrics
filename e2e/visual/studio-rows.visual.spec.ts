@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./capture-resize.ts";
 import type { SemanticModelDefinition } from "@netrics/domain";
 
 import { dataDe } from "../../apps/web/src/messages/data/de.ts";

@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./capture-resize.ts";
 
 import { layoutBeforeAndAfterHydration } from "../support/first-paint.ts";
 import { clientRendered } from "../support/client-rendered.ts";

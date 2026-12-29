@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { test } from "./capture-resize.ts";
 
 import { studioDe } from "../../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../../apps/web/src/messages/studio/en.ts";
