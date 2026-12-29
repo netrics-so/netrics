@@ -376,6 +376,9 @@ beforeAll(async () => {
     signedKeys,
     checkDb: async () => true,
     logger: capturingLogger(logs),
+    // The sales above are dated: the territory hints look back from the
+    // app's clock, so it is pinned like the connector's and the sync's.
+    now: () => new Date(NOW),
   });
   admin = createRawSqlClient(testDb.adminUrl, { max: 1 });
 

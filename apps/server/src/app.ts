@@ -315,6 +315,7 @@ export async function buildApp(
     registry,
     callConnection: (actor, connectionId, call) =>
       iconConnections.callConnection(actor, connectionId, call),
+    ...(deps.now ? { now: deps.now } : {}),
     log: app.log,
   });
   registerStoreTemplateRoutes(app, {
