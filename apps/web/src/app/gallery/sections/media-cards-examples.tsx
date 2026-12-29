@@ -86,6 +86,17 @@ export function ThumbnailExamples() {
       thumb: <SlideThumbnail aspectRatio={16 / 9} colors={DARK} stubs={[]} />,
     },
     {
+      caption: t("thumbEmptyMarked"),
+      thumb: (
+        <SlideThumbnail
+          aspectRatio={16 / 9}
+          colors={DARK}
+          stubs={[]}
+          markEmpty
+        />
+      ),
+    },
+    {
       caption: t("thumbBadge"),
       thumb: (
         <SlideThumbnail

@@ -1165,6 +1165,7 @@ export const galleryEn = {
       thumbMixed: "16:9, mixed widgets",
       thumbTall: "9:16, letterboxed",
       thumbEmpty: "No widgets",
+      thumbEmptyMarked: "No widgets, marked empty (a card)",
       thumbBadge: "With a badge",
       thumbOverlay: "With an overlay",
       thumbSmall: "Small, for an icon slot",

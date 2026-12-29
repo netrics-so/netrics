@@ -51,6 +51,13 @@ export type SlideThumbnailProps = {
   overlayLabel?: string;
   /** `default`: as wide as its container; `small`: the 40 px icon slot of a Flyout. */
   size?: "default" | "small";
+  /**
+   * A slide without stubs is drawn as an empty slide: a dashed outline
+   * of its widget area in the theme's border colour, so it does not read
+   * as a dark block (a card's picture). Off, it is the background alone
+   * (the Studio's rail, where the slide is being made).
+   */
+  markEmpty?: boolean;
 } & NativeAttributes;
 
 /** The box every slide is drawn in: 16:9, whatever the slide's format. */
@@ -141,6 +148,7 @@ export function SlideThumbnail({
   badge,
   overlayLabel,
   size = "default",
+  markEmpty = false,
   ...native
 }: SlideThumbnailProps) {
   const frame = frameOf(aspectRatio);
@@ -179,6 +187,15 @@ export function SlideThumbnail({
         style={{ width: percent(frame.width), height: percent(frame.height) }}
       >
         <div className="absolute inset-[5%]">
+          {markEmpty && stubs.length === 0 ? (
+            <span
+              data-slot="slide-thumbnail-empty"
+              className={cn(
+                "absolute inset-0 border border-dashed border-(--slide-border)",
+                STUB_RADIUS,
+              )}
+            />
+          ) : null}
           {stubs.map((stub, index) => {
             const kind = stub.kind ?? "plain";
             return (

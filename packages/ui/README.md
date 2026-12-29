@@ -877,7 +877,11 @@ attributes reach the group.
   border) are set as CSS variables on its root and nothing else carries
   a colour. `badge` ("3 slides") sits at the top end, `overlayLabel`
   ("Offline") on a scrim over it; `size="small"` is a Flyout's 40 px
-  icon slot (no marks, badge or label). Decorative (`aria-hidden`): the
+  icon slot (no marks, badge or label). `markEmpty` draws a slide
+  without stubs as an empty slide, a dashed outline of its widget area
+  in the border colour, so a card's picture does not read as a dark
+  block (#1220); without it (the Studio's rail) the background alone.
+  Decorative (`aria-hidden`): the
   caller names the thing and says in words what badge and overlay show.
   It shares no code or CSS with TV mode, kiosks or the Studio canvas.
 - `KeyValueList` is a `<dl>` of facts (`items` with `term`, `value`,
@@ -1545,6 +1549,11 @@ sees:
   first tab) is asked about one Back early; Stay keeps everything.
 - Forward after a Leave can reach the clean create form of a flyout
   that had moved to what it made.
+- Forward after a page stepped off the guard's entry before it left
+  (`releaseHistoryGuard`: a flyout opened by a direct link and closed
+  after its save, a theme deleted from its editor with unsaved changes)
+  can reach that entry once: the clean create form, or the deleted
+  theme's not-found page. Back never does.
 - A finished wizard (`useFinishedPageStates`): one Back from its done
   step leaves it, past its steps; Forward and a guard with unsaved work
   are left alone. Without the Navigation API (older Safari and Firefox
@@ -1667,8 +1676,9 @@ PageActionProps | null }` (`DataTableActionColumn`; declare the
   the gaps and 8.5 rem for a chip's longest word), less 2.75 rem more
   where the name's icon shows (from 720 px). In a frame under the
   table's own narrow width the chip goes under the name instead, so the
-  name has the whole line; the header row stays one compact row, the
-  Status header and its sort button at its end (#1180). The narrow width is what the name and
+  name has the whole line (#1180); the Status header gives way then,
+  as a column does (still a header for assistive technology), and a
+  sortable status is offered by the "Sort by" control (#1220). The narrow width is what the name and
   the widest chip need side by side: the primary cell's least width (8
   rem for a name, which wraps at a word; a time or another content
   column its own least width) plus the status column's (set it with

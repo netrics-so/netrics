@@ -105,7 +105,8 @@ export function DashboardCard({
       headingLevel={headingLevel}
       // The slide count once, in the description (the picture is hidden
       // from screen readers anyway).
-      media={<SlideThumbnail {...drawing} />}
+      // An empty first slide reads as empty, not as a dark block.
+      media={<SlideThumbnail {...drawing} markEmpty />}
       title={dashboard.name}
       render={<Link href={href} />}
       {...(disabled
