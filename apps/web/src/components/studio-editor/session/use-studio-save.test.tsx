@@ -282,6 +282,22 @@ describe("useStudioSave", () => {
       expect(router.push).not.toHaveBeenCalled();
     });
 
+    it(`while the personal-field question is open nothing is saving: the state is not "Saving…" (${request}, #1455)`, async () => {
+      const view = await edited();
+      const answer = deferred<never>();
+      api.saveDashboard.mockReturnValue(answer.promise);
+      api.createDashboard.mockReturnValue(answer.promise);
+      await view.run(() => view.current().session[request]());
+      // The request is out: saving.
+      expect(view.current().session.saving).toBe(true);
+      await view.run(() => answer.reject(refusal()));
+      expect(asked.questions).toHaveLength(1);
+      expect(view.current().session.saving).toBe(false);
+      expect(view.current().state.frozen ?? false).toBe(false);
+      await view.run(() => asked.questions[0]!.resolve(false));
+      expect(view.current().session.saving).toBe(false);
+    });
+
     it(`a confirmation is dropped when the widget's columns changed while it was asked (${request}, #948)`, async () => {
       const view = await edited();
       api.saveDashboard.mockRejectedValue(refusal());

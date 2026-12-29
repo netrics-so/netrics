@@ -245,19 +245,21 @@ export function useAddWidgetDrag({
     }
     const placement = current.drop;
     const target = slide.id;
-    void (async () => {
-      const widget = await prepare(current.widget, () => sameSlide(target));
-      if (!widget || !sameSlide(target)) return;
-      const add = adding(widget);
-      dispatch({
-        type: "addWidgetAt",
-        id: add.id,
-        widget: add.widget,
-        placement,
-        ...(current.addMappings ? { addMappings: current.addMappings } : {}),
-      });
-      add.named();
-    })();
+    void prepare(
+      current.widget,
+      () => sameSlide(target),
+      (widget) => {
+        const add = adding(widget);
+        dispatch({
+          type: "addWidgetAt",
+          id: add.id,
+          widget: add.widget,
+          placement,
+          ...(current.addMappings ? { addMappings: current.addMappings } : {}),
+        });
+        add.named();
+      },
+    );
   }
 
   return {

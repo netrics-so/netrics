@@ -72,8 +72,16 @@ async function libraryImage(
   return ((await response.json()) as { image: { id: string } }).image.id;
 }
 
-/** A dashboard of two slides, "Alpha" and "Beta". */
-async function setup(page: Page, locale: Locale, background?: string) {
+/**
+ * A dashboard of two slides, "Alpha" and "Beta"; the library holds
+ * Office.jpg and Spare.png, then the `more` images named.
+ */
+async function setup(
+  page: Page,
+  locale: Locale,
+  background?: string,
+  more: readonly string[] = [],
+) {
   const { workspaceId } = await startWorkspace(page, locale);
   const used = await libraryImage(
     page,
@@ -82,6 +90,7 @@ async function setup(page: Page, locale: Locale, background?: string) {
     path.join(FIXTURES, "plain.jpg"),
   );
   const spare = await libraryImage(page, workspaceId, "Spare.png", PLAIN);
+  for (const name of more) await libraryImage(page, workspaceId, name, PLAIN);
   const created = await page.request.post(
     `/v1/workspaces/${workspaceId}/dashboards`,
     {
@@ -233,7 +242,8 @@ test("a deleted image hands the focus to the next tile, the last one to the drop
   // unmount; the focus must not fall to the page.
   const locale = testInfo.project.name as Locale;
   const { studio, common } = catalogs(locale);
-  await setup(page, locale);
+  // Three images, newest first: Third.png, Spare.png, Office.jpg.
+  await setup(page, locale, undefined, ["Third.png"]);
   const flyout = await chooseBackground(page, locale);
   const remove = async (name: string) => {
     await flyout
@@ -251,11 +261,25 @@ test("a deleted image hands the focus to the next tile, the last one to the drop
   };
   const tile = (name: string) =>
     flyout.getByRole("button", { name, exact: true });
-  await remove("Office.jpg");
-  await expect(tile("Office.jpg")).toHaveCount(0);
-  await expect(tile("Spare.png")).toBeFocused();
+  const tiles = flyout.getByRole("button", { name: /^\w+\.(png|jpg)$/ });
+  await expect(tiles).toHaveCount(3);
+  for (const [index, name] of [
+    "Third.png",
+    "Spare.png",
+    "Office.jpg",
+  ].entries())
+    await expect(tiles.nth(index)).toHaveAccessibleName(name);
+  // A tile in the middle: the next tile, the one now at its place.
   await remove("Spare.png");
   await expect(tile("Spare.png")).toHaveCount(0);
+  await expect(tile("Office.jpg")).toBeFocused();
+  // The last tile: the one before it, now the last.
+  await remove("Office.jpg");
+  await expect(tile("Office.jpg")).toHaveCount(0);
+  await expect(tile("Third.png")).toBeFocused();
+  // The only tile: the drop field.
+  await remove("Third.png");
+  await expect(tile("Third.png")).toHaveCount(0);
   await expect(
     flyout.getByRole("button", { name: new RegExp(studio.images.chooseFile) }),
   ).toBeFocused();

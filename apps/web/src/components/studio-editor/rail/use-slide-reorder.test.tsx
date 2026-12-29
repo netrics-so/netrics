@@ -182,6 +182,72 @@ describe("useSlideReorder", () => {
     });
   });
 
+  it("the gap follows the rows where they are now: the rail scrolled during the drag (#1455)", async () => {
+    const view = await mount();
+    await view.run(() => view.current().onHandleDown(pointer(20), 0));
+    // The rail scrolls 80 px: the rows are now at -80, -40 and 0.
+    slides.forEach((entry, index) => {
+      view.current().items.current.get(entry.id)!.getBoundingClientRect = () =>
+        ({ top: index * 40 - 80, height: 40 }) as DOMRect;
+    });
+    // At 30 px the pointer is under the third row's middle (20): the gap
+    // after it, the end of the rail.
+    await view.run(() => view.current().onHandleMove(pointer(30)));
+    expect(view.current().drag?.insertAt).toBe(3);
+    await view.run(() => view.current().onHandleUp());
+    expect(actions).toEqual([{ type: "moveSlide", slideId: ID(1), to: 2 }]);
+  });
+
+  it("near the rail's bottom edge the rail scrolls, and the gap follows the rows it brings (#1455)", async () => {
+    const frames: Array<() => void> = [];
+    vi.stubGlobal("requestAnimationFrame", (run: () => void) => {
+      frames.push(run);
+      return frames.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    // Six rows of 40 px in a rail that shows 100 px of them and scrolls.
+    const many = [1, 2, 3, 4, 5, 6].map(slide);
+    const view = await renderHook(useSlideReorder, input(many));
+    hook = view;
+    const rail = document.createElement("div");
+    rail.style.overflowY = "auto";
+    Object.defineProperty(rail, "scrollHeight", { value: 240 });
+    Object.defineProperty(rail, "clientHeight", { value: 100 });
+    // As a browser does: no further than it has to show.
+    let scrolled = 0;
+    Object.defineProperty(rail, "scrollTop", {
+      get: () => scrolled,
+      set: (value: number) => {
+        scrolled = Math.min(Math.max(value, 0), 140);
+      },
+    });
+    rail.getBoundingClientRect = () =>
+      ({ top: 0, bottom: 100, height: 100 }) as DOMRect;
+    document.body.append(rail);
+    many.forEach((entry, index) => {
+      const item = document.createElement("li");
+      item.getBoundingClientRect = () =>
+        ({ top: index * 40 - rail.scrollTop, height: 40 }) as DOMRect;
+      rail.append(item);
+      view.current().items.current.set(entry.id, item);
+    });
+    await view.run(() => view.current().onHandleDown(pointer(20), 0));
+    // At the bottom edge: the rail scrolls by frames, as far as it goes.
+    await view.run(() => view.current().onHandleMove(pointer(98)));
+    expect(view.current().drag?.insertAt).toBe(2);
+    for (let count = 0; frames.length > 0 && count < 100; count += 1)
+      await view.run(() => frames.shift()!());
+    expect(rail.scrollTop).toBe(140);
+    // The rows it brought: the pointer is now past the last row's middle
+    // (5 × 40 + 20 − 140 = 80).
+    expect(view.current().drag?.insertAt).toBe(6);
+    await view.run(() => view.current().onHandleUp());
+    expect(actions).toEqual([{ type: "moveSlide", slideId: ID(1), to: 5 }]);
+    // The drag over: no frame comes for it.
+    expect(frames).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
   it("a drop in its own place, or another button, moves nothing", async () => {
     const view = await mount();
     await view.run(() => view.current().onHandleDown(pointer(60, 2), 1));

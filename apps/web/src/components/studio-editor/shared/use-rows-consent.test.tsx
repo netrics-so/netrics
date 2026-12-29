@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RowsWidgetBinding } from "@netrics/domain";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { PendingEditsContext, pendingEdits } from "@/lib/studio-pending";
 import { mountI18n } from "@/lib/i18n/test-render";
 import {
   personalConfirmationApplies,
@@ -181,6 +182,38 @@ describe("useRowsWidgetConsent", () => {
     await view.run(() => probe.calls[0]!.resolve({ checked: true }));
     expect(dialogText()).toBeNull();
     expect(made).toEqual(rows(["id", "amount"]));
+  });
+
+  it("makes the widget before its check stops counting: a save waiting for the count finds it (#1455)", async () => {
+    const pending = pendingEdits();
+    const view = await renderHook(
+      () => useRowsWidgetConsent("ws", [], tables, []),
+      undefined,
+      {
+        wrap: (node) => (
+          <PendingEditsContext.Provider value={pending}>
+            {node}
+          </PendingEditsContext.Provider>
+        ),
+        show: (consent: Consent) => consent.dialog,
+      },
+    );
+    hook = view;
+    const made: unknown[] = [];
+    const seenAtSettle: unknown[][] = [];
+    pending.subscribe(() => {
+      if (pending.count === 0) seenAtSettle.push([...made]);
+    });
+    await view.run(() =>
+      view
+        .current()
+        .prepare(rows(["id", "amount"]), undefined, (widget) =>
+          made.push(widget),
+        ),
+    );
+    expect(pending.count).toBe(1);
+    await view.run(() => probe.calls[0]!.resolve({ checked: true }));
+    expect(seenAtSettle).toEqual([[rows(["id", "amount"])]]);
   });
 
   it("drops an answer that is no longer wanted when the server answers (#948 review)", async () => {

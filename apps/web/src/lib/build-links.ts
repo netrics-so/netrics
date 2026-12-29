@@ -187,6 +187,14 @@ export function addSourceHref(workspaceId: string): string {
  * above). The Team page's href is the Admin area's (admin-links.ts).
  */
 
+/**
+ * The Data area (its datasets): where a Studio field that lists models
+ * or tables leads when it has none to offer.
+ */
+export function dataHref(workspaceId: string): string {
+  return workspacePath(workspaceId, "data");
+}
+
 /** The Connected list (`?filter=` as its tiles write it). */
 export function sourcesHref(
   workspaceId: string,

@@ -28,6 +28,7 @@ import {
   useRegisterStageHandle,
   type StageHandle,
 } from "../context/use-stage-handle";
+import { useSaveReason } from "../session/use-bar-state";
 import { useRemovalNotice } from "../session/use-removal-notice";
 import { PageStepper, previewPageCount } from "../shared/page-stepper";
 import { CustomFormatEditor } from "./custom-format";
@@ -158,6 +159,8 @@ export function StageRegion() {
     formatDispatch({ type: "page", page: next });
     announceTarget(target, next);
   }
+  // Make primary saves, a clean draft too: Save's reasons but "No changes".
+  const makePrimaryReason = useSaveReason({ clean: true });
   const controls =
     (preview && TARGET_DEVICES[target].length > 1) ||
     (!!other && !formatView.overview) ||
@@ -304,7 +307,7 @@ export function StageRegion() {
                       primaryFormat={primaryFormat}
                       document={draft}
                       blockers={blockers}
-                      disabled={session.saving}
+                      saveReason={makePrimaryReason}
                       onMake={() => void session.save(other)}
                     />
                   </span>

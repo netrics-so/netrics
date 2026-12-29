@@ -100,7 +100,7 @@ export function SlideSheet({
 }) {
   const t = useT("studio.review");
   const common = useT("common");
-  const { draft } = useStudio();
+  const { draft, session } = useStudio();
   const index = draft.slides.findIndex((slide) => slide.id === slideId);
   const slide = index >= 0 ? draft.slides[index]! : null;
   return (
@@ -116,7 +116,9 @@ export function SlideSheet({
       footer={<Button onClick={onClose}>{common("done")}</Button>}
     >
       {slide ? (
-        <div className="flex min-w-0 flex-col gap-5">
+        // Inert while a save runs (the draft is frozen): a sheet left open
+        // takes no typing that would be dropped.
+        <div inert={session.saving} className="flex min-w-0 flex-col gap-5">
           {slideTab(slide, index)}
           <InspectorSection title={t("widgetTitles")}>
             {slide.widgets.length === 0 ? (

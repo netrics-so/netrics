@@ -168,18 +168,20 @@ export function AddWidget(
     const target = slide.id;
     // The table mappings proposed for it (#947, ADR 0032 §4).
     const mappings = proposedMappings(made.filters);
-    void (async () => {
-      const widget = await prepare(made.widget, () => sameSlide(target));
-      if (!widget || !sameSlide(target)) return;
-      const add = adding(widget);
-      dispatch({
-        type: "addWidget",
-        id: add.id,
-        widget: add.widget,
-        ...mappings,
-      });
-      add.named();
-    })();
+    void prepare(
+      made.widget,
+      () => sameSlide(target),
+      (widget) => {
+        const add = adding(widget);
+        dispatch({
+          type: "addWidget",
+          id: add.id,
+          widget: add.widget,
+          ...mappings,
+        });
+        add.named();
+      },
+    );
   }
 
   const label = (type: WidgetType) => t("addType", { type });

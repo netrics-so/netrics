@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { DashboardSettings, DashboardWidget } from "@netrics/contracts";
 import { BUILTIN_THEMES, type ScreenFormat } from "@netrics/domain";
 
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
-import type { StudioSlide } from "@/lib/studio-document";
+import type { StudioAction, StudioSlide } from "@/lib/studio-document";
 import type { StudioEnv } from "@/lib/studio-widgets";
 
 import { EditorCanvas } from "./editor-canvas";
@@ -138,4 +139,72 @@ describe("the canvas picture", () => {
         )?.[0],
       ).toBe(`<div data-slot="canvas-picture" inert="">${SURFACE[format]}`);
     });
+});
+
+describe("Cmd/Ctrl+S during a drag (#1455)", () => {
+  it("ends the drag first and says so; the save goes on and nothing is dropped after it", async () => {
+    const actions: StudioAction[] = [];
+    // jsdom has no pointer capture: the element that takes it records it.
+    const captured = new Set<number>();
+    const proto = HTMLElement.prototype as unknown as {
+      setPointerCapture?: (id: number) => void;
+      hasPointerCapture?: (id: number) => boolean;
+      releasePointerCapture?: (id: number) => void;
+    };
+    proto.setPointerCapture = (id: number) => void captured.add(id);
+    proto.hasPointerCapture = (id: number) => captured.has(id);
+    proto.releasePointerCapture = (id: number) => void captured.delete(id);
+    ({ unmount } = await mountI18n(
+      canvas({
+        selectedWidgetId: ID(21),
+        dispatch: (action) => actions.push(action),
+      }),
+    ));
+    const group = document.querySelector<HTMLElement>(
+      '[role="group"][aria-label="Slide canvas"]',
+    )!;
+    group.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 1200, height: 675 }) as DOMRect;
+    const widget = group.querySelector<HTMLButtonElement>("button")!;
+    const pointer = (type: string, target: Element, x: number) =>
+      act(async () => {
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            button: 0,
+            pointerId: 7,
+            clientX: x,
+            clientY: 40,
+          }),
+        );
+      });
+    await pointer("pointerdown", widget, 50);
+    await pointer("pointermove", group, 450);
+    // Dragging: the outline with the size follows the pointer.
+    expect(group.querySelector('[data-slot="canvas-drop"]')).not.toBeNull();
+    const save = new KeyboardEvent("keydown", {
+      key: "s",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => {
+      widget.dispatchEvent(save);
+    });
+    // The drag is over and said to be; the key is left to the save.
+    expect(actions.at(-1)).toEqual({
+      type: "announce",
+      text: "Drag cancelled to save. The widget stays where it was.",
+    });
+    expect(save.defaultPrevented).toBe(false);
+    expect(group.querySelector('[data-slot="canvas-drop"]')).toBeNull();
+    // The pointer let go meanwhile: nothing is dropped on the frozen draft.
+    await pointer("pointerup", group, 450);
+    expect(actions.some((action) => action.type === "placeWidget")).toBe(false);
+    // Let go with the drag: no capture is left behind.
+    expect(captured.size).toBe(0);
+    delete proto.setPointerCapture;
+    delete proto.hasPointerCapture;
+    delete proto.releasePointerCapture;
+  });
 });

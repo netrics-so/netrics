@@ -103,3 +103,16 @@ describe("the Studio in German", () => {
     ).toContain("Umschalt plus F10");
   });
 });
+
+describe("#1462", () => {
+  it("the German Add widget label has a soft hyphen after hinzu", async () => {
+    const { studioDe } = await import("@/messages/studio/de");
+    const { addMenu, stage } = studioDe.studio;
+    // In the 88 px rail it breaks at the syllable, with a hyphen, never
+    // before its last letter; wider, it reads as one word.
+    for (const label of [addMenu.add, addMenu.group, stage.addWidget]) {
+      expect(label).toBe("Widget hinzu­fügen");
+      expect(label.replace(/­/g, "")).toBe("Widget hinzufügen");
+    }
+  });
+});

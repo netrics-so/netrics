@@ -269,7 +269,7 @@ export function EditorCanvas({
     }
   }
 
-  function cancelDrag() {
+  function cancelDrag(text = t("dragCancelled")) {
     if (!drag) {
       return;
     }
@@ -279,7 +279,7 @@ export function EditorCanvas({
     if (target?.hasPointerCapture(drag.pointerId)) {
       target.releasePointerCapture(drag.pointerId);
     }
-    dispatch({ type: "announce", text: t("dragCancelled") });
+    dispatch({ type: "announce", text });
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, id: string) {
@@ -287,6 +287,14 @@ export function EditorCanvas({
       if (event.key === "Escape") {
         event.preventDefault();
         cancelDrag();
+      } else if (
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === "s"
+      ) {
+        // The save freezes the draft, so a drop after it would be refused
+        // without a word: the drag ends first, said, and the save goes on
+        // (the Studio's shortcut, on the document, takes the key next).
+        cancelDrag(t("dragCancelledToSave"));
       }
       return;
     }

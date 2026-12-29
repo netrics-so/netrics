@@ -23,6 +23,7 @@ import {
   type TableMeasureWidget,
 } from "@/lib/studio-tables";
 import type { StudioConnection } from "@/lib/studio-widgets";
+import { dataHref } from "@/lib/build-links";
 
 import { useUnfinishedRegistry } from "../../context/studio-context";
 import { followEditedValue } from "./measure-formats";
@@ -166,7 +167,7 @@ export function TableMeasureDataFields({
         />
       ) : null}
       <p className="m-0 flex">
-        <TextLink size="small" href={`/workspaces/${props.workspaceId}/data`}>
+        <TextLink size="small" href={dataHref(props.workspaceId)}>
           {t("table.editData")}
         </TextLink>
       </p>
