@@ -14,7 +14,7 @@ import { ShallowLink } from "@/components/page/shallow-link";
 import { TextWithTime } from "@/components/page/text-with-time";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
-import { dashboardHref, dashboardsHref } from "@/lib/build-links";
+import { dashboardHref, dashboardsHref, studioHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import { useDashboardActions } from "../use-dashboard-actions";
@@ -114,7 +114,9 @@ export function DashboardHeader({
   const studio =
     studioReason === null ? (
       <Button icon="pencil" asChild>
-        <Link href={`${href}/studio`}>{list("menu.studio")}</Link>
+        <Link href={studioHref(workspaceId, dashboard.id)}>
+          {list("menu.studio")}
+        </Link>
       </Button>
     ) : (
       <Button icon="pencil" disabled disabledReason={studioReason}>

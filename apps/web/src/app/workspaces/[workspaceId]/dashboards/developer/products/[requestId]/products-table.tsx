@@ -7,6 +7,7 @@ import {
   DataTable,
   DataTableName,
   type DataTableColumn,
+  type DataTableHandle,
 } from "@netrics/ui/components/data-table";
 import { DropdownMenuItem } from "@netrics/ui/components/dropdown-menu";
 import { EmptyState } from "@netrics/ui/components/empty-state";
@@ -17,18 +18,20 @@ import {
   StatusChip,
   type StatusTone,
 } from "@netrics/ui/components/status-chip";
+import { TextLink } from "@netrics/ui/components/text-link";
 import Link from "next/link";
 import {
   useMemo,
   useRef,
   type ReactElement,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
-import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
+import { useRowFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useUrlState } from "@/components/page/use-url-state";
 import { ShallowLink } from "@/components/page/shallow-link";
 import { developerProductHref, templatesHref } from "@/lib/build-links";
@@ -91,7 +94,7 @@ export type ProductsPermissions = {
 
 const TABLE = "products-table";
 
-/** The columns: the product, then one per source. */
+/** The columns: the product, then one per source (its connector, its name). */
 function useColumns(sources: readonly Source[]): DataTableColumn<Product>[] {
   const t = useT("developerProducts");
   const connectors = useT("developerTemplate");
@@ -120,10 +123,10 @@ function useColumns(sources: readonly Source[]): DataTableColumn<Product>[] {
             .join(", ");
         return {
           id: `source:${source.connectionId}`,
-          label: t("sourceColumn", {
-            connector: connectors(`connectors.${source.connectorId}`),
-            source: source.name,
-          }),
+          // The connector, the source's name on one quiet line under it:
+          // a long name never wraps the header to three lines.
+          label: connectors(`connectors.${source.connectorId}`),
+          description: source.name,
           ...(at >= 2 ? { priority: "low" as const } : {}),
           truncate: (product) => names(product) || t("noResource"),
           cell: (product) =>
@@ -139,6 +142,7 @@ function useColumns(sources: readonly Source[]): DataTableColumn<Product>[] {
 
 /** The table on its own: rows, the empty state, the row menus. */
 export function ProductsTable({
+  ref,
   products,
   sources,
   empty,
@@ -146,6 +150,8 @@ export function ProductsTable({
   rowMenu,
   rowMenuLabel,
 }: {
+  /** The table's handle (its rows' controls, never its markup). */
+  ref?: Ref<DataTableHandle>;
   products: readonly Product[];
   sources: readonly Source[];
   empty: ReactNode;
@@ -159,6 +165,7 @@ export function ProductsTable({
   const columns = useColumns(sources);
   return (
     <DataTable<Product>
+      ref={ref}
       label={t("tableLabel")}
       data-testid={TABLE}
       columns={columns}
@@ -170,17 +177,6 @@ export function ProductsTable({
       rowMenuLabel={rowMenuLabel}
       empty={empty}
     />
-  );
-}
-
-/** The row link of the product `projectId` (its own data attribute). */
-function rowLinkOf(projectId: string): HTMLElement | null {
-  return (
-    [
-      ...document.querySelectorAll<HTMLElement>(
-        `[data-product-id="${CSS.escape(projectId)}"]`,
-      ),
-    ].find((link) => link.getAttribute("aria-hidden") !== "true") ?? null
   );
 }
 
@@ -390,21 +386,18 @@ export function ProductsList({
   const renamed =
     renaming.value === null ? null : (editable.get(renaming.value) ?? null);
 
-  // After an unlink: the next row's link, the one before, or Add product.
-  const moveFocusAfter = useFocusAfterRemoval(
-    products.products,
-    (product) => product.projectId,
-    (next) => {
-      const link = next ? rowLinkOf(next) : null;
-      return (
-        link ??
-        [...document.querySelectorAll<HTMLElement>("[data-products-add]")].find(
-          (button) => !button.closest("[inert]"),
-        ) ??
-        null
-      );
-    },
-  );
+  // After an unlink: the next row's link, the one before, or Add product
+  // (the one not under a layer).
+  const table = useRef<DataTableHandle>(null);
+  const { neighbourOf, moveFocusAfter } = useRowFocusAfterRemoval({
+    table,
+    items: products.products,
+    idOf: (product) => product.projectId,
+    fallback: () =>
+      [...document.querySelectorAll<HTMLElement>("[data-products-add]")].find(
+        (button) => !button.closest("[inert]"),
+      ) ?? null,
+  });
 
   const unlinking = useRef(false);
   async function unlink(product: Product) {
@@ -423,9 +416,8 @@ export function ProductsList({
         destructive: true,
       });
       if (!sure) return;
-      const shown = products.products.map((entry) => entry.projectId);
-      const at = shown.indexOf(product.projectId);
-      const next = shown[at + 1] ?? shown[at - 1] ?? null;
+      // The row shown after it (else before), as the table is sorted.
+      const next = neighbourOf(product.projectId);
       if (await products.unlink(product.projectId))
         moveFocusAfter(product.projectId, next);
     } finally {
@@ -539,18 +531,18 @@ export function ProductsList({
           <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
             {waiting.map((entry) => (
               <li key={entry.requestId}>
-                <Link
-                  href={entry.href}
-                  className="rounded-small font-medium underline underline-offset-2 outline-none focus-visible:focus-ring"
-                >
-                  {decision("openOf", { install: entry.name })}
-                </Link>
+                <TextLink asChild>
+                  <Link href={entry.href}>
+                    {decision("openOf", { install: entry.name })}
+                  </Link>
+                </TextLink>
               </li>
             ))}
           </ul>
         </Banner>
       ) : null}
       <ProductsTable
+        ref={table}
         products={products.products}
         sources={products.sources}
         rowLink={(product, content) => (
@@ -560,7 +552,6 @@ export function ProductsList({
               install.requestId,
               product.projectId,
             )}
-            data-product-id={product.projectId}
           >
             {content}
           </ShallowLink>

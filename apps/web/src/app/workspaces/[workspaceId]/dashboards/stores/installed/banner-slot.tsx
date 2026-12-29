@@ -3,7 +3,7 @@
 import {
   createContext,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useState,
   type ReactNode,
 } from "react";
@@ -89,7 +89,9 @@ export function BannerSlot({
 }) {
   const report = useContext(TabBanner);
   const holds = urgent !== null && urgent !== undefined && urgent !== false;
-  useEffect(() => {
+  // Before the browser paints: the page's note gives way in the frame
+  // the tab's Banner first shows in, never one frame with both.
+  useLayoutEffect(() => {
     report(holds);
     return () => report(false);
   }, [report, holds]);

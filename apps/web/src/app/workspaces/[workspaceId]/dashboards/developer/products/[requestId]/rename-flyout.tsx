@@ -8,13 +8,13 @@ import { useId, useState, type FormEvent } from "react";
 
 import { FormFailure, useFormFlyout } from "@/components/form-flyout";
 import {
-  goneBy,
+  codeIs,
   kept,
   SAVED,
   useSaveConflict,
-} from "@/components/data/editor/use-save-conflict";
+} from "@/components/save-conflict/use-save-conflict";
 import { GuardedFlyout } from "@/components/guarded-flyout";
-import { ApiError, apiErrorMessage } from "@/lib/api";
+import { apiErrorMessage } from "@/lib/api";
 import type { Product } from "@/lib/developer-products";
 import { useLocale, useT } from "@/lib/i18n/client";
 
@@ -28,8 +28,8 @@ import { useLocale, useT } from "@/lib/i18n/client";
  * has now.
  */
 
-const isStale = (failure: unknown) =>
-  failure instanceof ApiError && failure.code === "developer_links_stale";
+/** The products changed meanwhile (another tab, the links table). */
+const isStale = codeIs("developer_links_stale");
 
 export function RenameFlyout({
   product,
@@ -92,7 +92,7 @@ export function RenameFlyout({
   const conflict = useSaveConflict({
     key,
     isConflict: isStale,
-    isGone: goneBy("developer_template_not_found"),
+    isGone: codeIs("developer_template_not_found"),
     errorText: (failure) => apiErrorMessage(failure, locale),
     overwrite: async (signal) => {
       if (!current) return kept();

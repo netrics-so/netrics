@@ -1,12 +1,12 @@
 "use client";
 
-import { Banner } from "@netrics/ui/components/banner";
 import { Card } from "@netrics/ui/components/card";
 import { Disclosure } from "@netrics/ui/components/disclosure";
 import { Heading } from "@netrics/ui/components/heading";
 import { IssueList } from "@netrics/ui/components/issue-list";
 import { KeyValueList } from "@netrics/ui/components/key-value-list";
 
+import { InstallFailedBanner } from "@/components/build/install-failed-banner";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import type { MissingItem } from "../install-steps";
@@ -45,12 +45,17 @@ export function missingTarget(item: MissingItem): string {
  * kept.
  */
 export function ReviewStep({
+  workspaceId,
   install,
   onReveal,
+  onNewSetup,
 }: {
+  workspaceId: string;
   install: StoreInstall;
   /** Shows the step of an item's field before the focus moves there. */
   onReveal: (target: string) => void;
+  /** A new setup (the wizard from its first step): Install another's. */
+  onNewSetup: () => void;
 }) {
   const t = useT("storeInstall");
   const locale = useLocale();
@@ -93,9 +98,17 @@ export function ReviewStep({
         />
       ) : null}
       {install.error ? (
-        <Banner tone="error" role="alert" title={t("review.failed")}>
-          {t("review.failedText", { reason: install.error })}
-        </Banner>
+        <InstallFailedBanner
+          workspaceId={workspaceId}
+          title={t("review.failed")}
+          text={t("review.failedText", { reason: install.error })}
+          reused={install.reusedRequest}
+          onNewSetup={onNewSetup}
+          labels={{
+            openDashboards: t("review.openDashboards"),
+            newSetup: t("review.newSetup"),
+          }}
+        />
       ) : null}
       <KeyValueList
         items={[

@@ -24,7 +24,7 @@ import {
 } from "@/components/form-flyout";
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import { workspacePath } from "@/lib/app-nav";
-import { dashboardHref, type NewDashboardChoice } from "@/lib/build-links";
+import { studioHref, type NewDashboardChoice } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { PREVIEW_FORMAT_ORDER, formatRatio } from "@/lib/studio-formats";
 
@@ -127,7 +127,7 @@ function CreateDashboardPanel({
     event.preventDefault();
     const id = await create.submit();
     // Clean already: on to the Studio, no question on the way.
-    if (id) router.push(`${dashboardHref(workspaceId, id)}/studio`);
+    if (id) router.push(studioHref(workspaceId, id));
   }
 
   const addSource = (
@@ -195,7 +195,7 @@ function CreateDashboardPanel({
                 {common("close")}
               </Button>
               <Button asChild>
-                <Link href={`${dashboardHref(workspaceId, made.id)}/studio`}>
+                <Link href={studioHref(workspaceId, made.id)}>
                   {t("created.open", { name: made.name })}
                 </Link>
               </Button>

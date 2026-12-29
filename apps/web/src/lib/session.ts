@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { apiFetch, forwardedHeaders } from "./api-fetch";
 import { loginHref } from "./entry-links";
+import { requestPath } from "./request-path";
 
 const getSessionResponseSchema = z
   .object({
@@ -69,12 +70,37 @@ export async function getSessionUser(
 }
 
 /**
- * Guard for authenticated pages: redirects to /login when the API says
- * there is no valid session, otherwise returns the headers to forward on
+ * The session could not be checked: the API cannot be reached (or failed,
+ * or refused for another reason than the session). requireSession's own
+ * kind, so a layout can tell it from any other failure and say "netrics
+ * cannot be reached" (#1500). Its message names no address and carries no
+ * upstream text.
+ */
+export class ApiUnreachableError extends Error {
+  constructor() {
+    super("The session could not be checked: the API cannot be reached.");
+    this.name = "ApiUnreachableError";
+  }
+}
+
+/**
+ * Sign in, and back to this request's page afterwards (`next`, the
+ * address the proxy names; left out when it is no page of this origin).
+ */
+async function redirectToSignIn(): Promise<never> {
+  const next = requestPath(await headers());
+  redirect(loginHref(next ? { next } : {}));
+}
+
+/**
+ * Guard for authenticated pages: redirects to /login (with this page as
+ * `next`, so the person returns to it) when the API says there is no
+ * valid session, otherwise returns the headers to forward on
  * /v1 fetches (cookie and Accept-Language, #770) and the session user.
- * When the API cannot be asked (`unknown`) it throws instead: the page's
- * error state (or the last boundary's, with "Reload") shows on the same
- * address, and the cookie stays, so a reload once the API is back goes
+ * When the API cannot be asked (`unknown`) it throws ApiUnreachableError
+ * instead: the workspace layout says "netrics cannot be reached" (a
+ * page's own error state, or the last boundary's, where nothing catches
+ * it) on the same address, and the cookie stays, so a reload once the API is back goes
  * on where the person was; nobody is sent to sign in by an outage
  * (#1500). Once per request (React `cache`): a layout, its page and the
  * page's metadata share one check and one `forwarded`, so reads keyed by
@@ -86,12 +112,7 @@ export const requireSession = cache(async function requireSession(): Promise<{
 }> {
   const forwarded = forwardedHeaders(await headers());
   const session = await readSession(forwarded);
-  if (session.state === "unknown")
-    throw new Error(
-      "The session could not be checked: the API cannot be reached.",
-    );
-  if (session.state === "signed-out") {
-    redirect(loginHref());
-  }
+  if (session.state === "unknown") throw new ApiUnreachableError();
+  if (session.state === "signed-out") return redirectToSignIn();
   return { forwarded, user: session.user };
 });

@@ -441,6 +441,22 @@ describe("useStoreInstall: the install request", () => {
     });
   });
 
+  it("a request id answered for other choices whose install cannot be shown offers a new setup", async () => {
+    // The installs cannot be read (beforeEach): Done cannot show it.
+    installStoreTemplate.mockRejectedValueOnce(
+      new ApiError(409, "store_template_request_reused"),
+    );
+    await mount();
+    expect(hook.reusedRequest).toBe(false);
+    await run(() => hook.install());
+    expect(hook.result).toBeNull();
+    expect(hook.error).toBeTruthy();
+    expect(hook.reusedRequest).toBe(true);
+    // A new setup forgets it, as a changed choice does.
+    await run(() => hook.startOver());
+    expect(hook.reusedRequest).toBe(false);
+  });
+
   it("a request id whose install was removed (409) gets a new one: Create makes a new install", async () => {
     installStoreTemplate.mockRejectedValueOnce(
       new ApiError(409, "store_template_removed"),

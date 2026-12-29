@@ -22,10 +22,7 @@ function Step() {
   return (
     <button
       type="button"
-      onPointerDown={gate.onPointerDown}
-      onPointerCancel={gate.onPointerCancel}
-      onPointerLeave={gate.onPointerLeave}
-      onKeyDown={gate.onKeyDown}
+      {...gate.buttonProps}
       onClick={(event) => {
         if (gate.accept(event)) pressed(step);
       }}
@@ -48,6 +45,20 @@ const keyPress = () =>
     button().dispatchEvent(
       new MouseEvent("click", { bubbles: true, detail: 0 }),
     );
+  });
+/** A mouse's pointer event on `target` (the button unless named). */
+const mouse = (type: string, target: EventTarget = button()) =>
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      pointerType: "mouse",
+      relatedTarget: type === "pointerout" ? document.body : null,
+    }),
+  );
+/** The browser's next task: what a press's release leaves for after it. */
+const nextTask = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 const later = (ms: number) =>
   act(async () => {
@@ -161,20 +172,49 @@ describe("usePressGate", () => {
     expect(pressed).toHaveBeenCalledOnce();
   });
 
-  it("a mouse press dragged off the button is forgotten (N2)", async () => {
+  it("a mouse press dragged off the button and released elsewhere is forgotten (N2)", async () => {
     await act(async () => {
-      button().dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      mouse("pointerdown");
       // React hears a leave from the pointer going out to another node.
-      button().dispatchEvent(
-        new PointerEvent("pointerout", {
-          bubbles: true,
-          pointerType: "mouse",
-          relatedTarget: document.body,
-        }),
-      );
+      mouse("pointerout");
+      // Released over another node: its click is not the button's.
+      mouse("pointerup", document.body);
     });
+    await nextTask();
     await later(PRESS_SETTLE_MS);
     // A click without a pointer-down of its own (a screen reader's).
+    await act(async () => {
+      button().dispatchEvent(
+        new MouseEvent("click", { bubbles: true, detail: 1 }),
+      );
+    });
+    expect(pressed).toHaveBeenCalledOnce();
+  });
+
+  it("an early mouse press dragged off the button and back before its release does not count", async () => {
+    await act(async () => {
+      mouse("pointerdown");
+      mouse("pointerout");
+      mouse("pointerover");
+      mouse("pointerup");
+      button().dispatchEvent(
+        new MouseEvent("click", { bubbles: true, detail: 1 }),
+      );
+    });
+    expect(pressed).not.toHaveBeenCalled();
+  });
+
+  it("a mouse double click across a step change whose click never reached the button leaves no early press behind", async () => {
+    // The second press lands early on the new step; the browser sends
+    // its click to an ancestor (its pointer-down began on the button the
+    // step change replaced), never to this button.
+    await act(async () => {
+      mouse("pointerdown");
+      mouse("pointerup");
+    });
+    await nextTask();
+    await later(PRESS_SETTLE_MS);
+    // A screen reader's click later: detail 1, no pointer-down.
     await act(async () => {
       button().dispatchEvent(
         new MouseEvent("click", { bubbles: true, detail: 1 }),

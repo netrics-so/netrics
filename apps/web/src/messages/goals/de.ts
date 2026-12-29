@@ -72,17 +72,17 @@ export const goalsDe: Catalog<typeof goalsEn> = {
       emptyTitle: "Noch keine Ziele",
       emptyDescription:
         "Ein Ziel ist ein Zielwert für eine Metrik in einem Zeitraum, etwa 15.000 Downloads in diesem Monat. Anzeigen auf deinen Dashboards zeigen, wie weit es ist.",
-      filteredTitle: "Kein Ziel passt",
+      filteredTitle: "Keine passenden Ziele",
       filteredDescription: "Kein Ziel passt zu diesem Filter und dieser Suche.",
       clearFilters: "Filter zurücksetzen",
-      deleteTitle: "{name} löschen?",
+      deleteTitle: "„{name}“ löschen?",
       deleteUsedOn:
         "Anzeigen auf {names} zeigen es. Sie zeigen danach „Ziel gelöscht“.",
       deleteNotUsed: "Kein Dashboard verwendet es.",
       deleteConfirm: "Ziel löschen",
-      deleted: "{name} gelöscht",
-      created: "{name} angelegt",
-      saved: "{name} gespeichert",
+      deleted: "{name} ist gelöscht.",
+      created: "{name} ist angelegt.",
+      saved: "{name} ist gespeichert.",
       goalGone: "Dieses Ziel gibt es nicht mehr.",
     },
     flyout: {

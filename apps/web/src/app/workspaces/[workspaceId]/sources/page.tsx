@@ -14,6 +14,7 @@ import { workspacePath } from "@/lib/app-nav";
 import { displayHealth } from "@/lib/connection-health";
 import { connectorVersionLabel } from "@/lib/custom-api";
 import { getLocale, getT } from "@/lib/i18n/server";
+import { roleReason } from "@/lib/role-reason";
 import {
   activeProjectName,
   navigationQuery,
@@ -142,9 +143,10 @@ export default async function SourcesPage({
               icon="plus"
               disabled
               disabledReason={
-                role === "viewer"
-                  ? viewerHint("text")
-                  : workspaceT("cannotCreateConnections")
+                roleReason(role, "connections:create", {
+                  viewer: viewerHint("text"),
+                  other: workspaceT("cannotCreateConnections"),
+                }) ?? undefined
               }
             >
               {t("addSource")}

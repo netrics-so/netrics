@@ -156,6 +156,8 @@ export type DataTableColumn<Row> = {
    * shown, the column's `label` stands over its value (a control's name
    * over the control). Hidden from assistive technology: the value names
    * itself (a control's own label) or is read with the column's header.
+   * Left out on the primary column, a `truncate` column, in
+   * `overflow="scroll"` and for an empty `label`.
    */
   phoneLabel?: boolean;
 };
@@ -908,7 +910,10 @@ function DataRow<Row>({
             {...cellLayout(column, overflow)}
             className={cellClasses(column, overflow)}
           >
-            {column.phoneLabel && column.priority === "always" && !scroll ? (
+            {column.phoneLabel &&
+            column.label &&
+            column.priority === "always" &&
+            !scroll ? (
               // Shown in a stacked row only (styles.css).
               <span aria-hidden="true" data-slot="data-table-cell-label">
                 {column.label}

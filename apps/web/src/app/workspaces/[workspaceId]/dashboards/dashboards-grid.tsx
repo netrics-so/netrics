@@ -39,6 +39,7 @@ import { workspacePath } from "@/lib/app-nav";
 import {
   dashboardHref,
   newDashboardHref,
+  studioHref,
   templatesHref,
   type NewDashboardChoice,
 } from "@/lib/build-links";
@@ -285,7 +286,7 @@ export function DashboardsGrid({
         {can.edit ? (
           <DropdownMenuItem
             icon="pencil"
-            render={<Link href={`${href}/studio`} />}
+            render={<Link href={studioHref(workspaceId, entry.id)} />}
           >
             {t("menu.studio")}
           </DropdownMenuItem>
@@ -518,6 +519,9 @@ export function DashboardsGrid({
           active: projects.active,
           archived: projects.archived,
         })}{" "}
+        {/* Not TextLink yet (#1554): its weight moves the Admin and Build
+            pictures that show this list behind a layer, in Firefox and
+            WebKit (new-workspace-flyout, show-on-screens). */}
         <Link
           href={workspacePath(workspaceId, "settings/projects")}
           className="rounded-small font-medium text-ink underline underline-offset-2 outline-none focus-visible:focus-ring"

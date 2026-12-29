@@ -197,8 +197,6 @@ const answer = async (name: "Publish" | "Cancel") => {
 };
 
 const SAVED = "Draft saved";
-const CONFLICT =
-  "Someone changed this data. Reload the page before saving again.";
 
 describe.each<Editor>(["preparation", "model"])(
   "useDraftRecord with the %s editor's options",
@@ -595,6 +593,24 @@ describe.each<Editor>(["preparation", "model"])(
 
     it("shows a failed restore as the error banner and checks nothing", async () => {
       const api = fakeApi();
+      api.restore.mockRejectedValueOnce(new ApiError(500, "request_failed"));
+      const afterRestore = vi.fn();
+      const view = await open({
+        editor,
+        initial: record("a", { version: 3, publishedVersion: 2 }),
+        api,
+        options: { afterRestore },
+      });
+      await view.run(() => view.get().restore(1));
+      expect(view.get().error).not.toBe(null);
+      expect(queryByRole("alert", /Someone else saved/)).toBeNull();
+      expect(afterRestore).not.toHaveBeenCalled();
+      expect(view.get().record).toMatchObject({ version: 3 });
+      expect(view.get().busy).toBe(null);
+    });
+
+    it("a restore that meets someone else's save (409) opens the choice; Save mine anyway restores over theirs", async () => {
+      const api = fakeApi();
       api.restore.mockRejectedValueOnce(conflict());
       const afterRestore = vi.fn();
       const view = await open({
@@ -604,10 +620,89 @@ describe.each<Editor>(["preparation", "model"])(
         options: { afterRestore },
       });
       await view.run(() => view.get().restore(1));
-      expect(view.get().error).toBe(CONFLICT);
+      expect(view.get().error).toBe(null);
       expect(afterRestore).not.toHaveBeenCalled();
-      expect(view.get().record).toMatchObject({ version: 3 });
-      expect(view.get().busy).toBe(null);
+      const banner = byRole("alert", /Someone else saved this meanwhile/);
+      await click(byRole("button", "Save mine anyway", banner));
+      await settle();
+      expect(api.current).toHaveBeenCalledTimes(1);
+      expect(api.restore).toHaveBeenLastCalledWith(
+        expect.objectContaining({ version: 5 }),
+        1,
+      );
+      expect(view.get().record).toMatchObject({ text: "v1", version: 6 });
+      expect(afterRestore).toHaveBeenCalledOnce();
+      expect(view.get().notice).toMatch(/^Published definition restored/);
+      expect(queryByRole("alert", /Someone else saved/)).toBeNull();
+    });
+
+    it("a restore met a 409, then the draft was edited: Save mine anyway saves the edited draft, it never replays the restore over it", async () => {
+      const api = fakeApi();
+      api.restore.mockRejectedValueOnce(conflict());
+      const view = await open({
+        editor,
+        initial: record("a", { version: 3, publishedVersion: 2 }),
+        api,
+      });
+      await view.run(() => view.get().restore(1));
+      await view.type("typed after the conflict");
+      const banner = byRole("alert", /Someone else saved this meanwhile/);
+      await click(byRole("button", "Save mine anyway", banner));
+      await settle();
+      expect(api.restore).toHaveBeenCalledTimes(1);
+      expect(api.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({ version: 5 }),
+        "typed after the conflict",
+      );
+      expect(view.get().record).toMatchObject({
+        text: "typed after the conflict",
+      });
+    });
+
+    it("Use latest inputs met a 409, then the draft was edited: Save mine anyway adopts the latest inputs with the edit", async () => {
+      const api = fakeApi();
+      api.adoptLatestInputs.mockRejectedValueOnce(conflict());
+      const view = await open({
+        editor,
+        initial: record("a", { version: 3, publishedVersion: 2 }),
+        api,
+      });
+      await view.run(() => view.get().restore());
+      await view.type("typed after the conflict");
+      const banner = byRole("alert", /Someone else saved this meanwhile/);
+      await click(byRole("button", "Save mine anyway", banner));
+      await settle();
+      expect(api.adoptLatestInputs).toHaveBeenLastCalledWith(
+        expect.objectContaining({ version: 5 }),
+        "typed after the conflict",
+      );
+      expect(api.save).not.toHaveBeenCalled();
+      expect(view.get().record).toMatchObject({
+        text: "typed after the conflict",
+        version: 6,
+      });
+    });
+
+    it("Use latest inputs that meets someone else's save (409) opens the choice; Save mine anyway adopts them over theirs", async () => {
+      const api = fakeApi();
+      api.adoptLatestInputs.mockRejectedValueOnce(conflict());
+      const view = await open({
+        editor,
+        initial: record("a", { version: 3, publishedVersion: 2 }),
+        api,
+      });
+      await view.run(() => view.get().restore());
+      expect(view.get().error).toBe(null);
+      const banner = byRole("alert", /Someone else saved this meanwhile/);
+      await click(byRole("button", "Save mine anyway", banner));
+      await settle();
+      expect(api.adoptLatestInputs).toHaveBeenLastCalledWith(
+        expect.objectContaining({ version: 5 }),
+        "a",
+      );
+      expect(api.save).not.toHaveBeenCalled();
+      expect(view.get().record).toMatchObject({ version: 6 });
+      expect(queryByRole("alert", /Someone else saved/)).toBeNull();
     });
 
     it("never restores without a saved draft", async () => {

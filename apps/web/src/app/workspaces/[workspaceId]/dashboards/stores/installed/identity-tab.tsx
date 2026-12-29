@@ -17,14 +17,15 @@ import {
 } from "@netrics/ui/components/data-table";
 import { Icon } from "@netrics/ui/components/icon";
 import { Select } from "@netrics/ui/components/select";
+import { TextLink } from "@netrics/ui/components/text-link";
 
 import { ApiError, apiErrorMessage } from "@/lib/api";
 import { sourcesHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 
 import { useProductIdentity } from "./use-product-identity";
+import { useTabLeaveGuard } from "./use-tab-leave-guard";
 
 type Product = StoreTemplateProducts["products"][number];
 
@@ -55,9 +56,8 @@ export function IdentityTab({
   const locale = useLocale();
   const notify = useNotify();
   const form = useProductIdentity({ workspaceId, requestId, products });
-  const leaveDialog = useLeaveGuard(form.dirty, t("unsaved"), {
-    history: true,
-  });
+  // Asks while unsaved, and while the save is on its way.
+  const leaveDialog = useTabLeaveGuard(form);
   const busy = form.saving || form.pending !== null;
   const data = form.products;
   const store = (connectorId: string) =>
@@ -232,12 +232,9 @@ export function IdentityTab({
         // worth one, and where to add it.
         <p className="m-0 max-w-180 text-sm leading-5 text-ink">
           {t("identity.websiteConnect")}{" "}
-          <Link
-            href={sourcesHref(workspaceId)}
-            className="rounded-small font-medium underline underline-offset-2 outline-none focus-visible:focus-ring"
-          >
-            {t("identity.connect")}
-          </Link>
+          <TextLink asChild>
+            <Link href={sourcesHref(workspaceId)}>{t("identity.connect")}</Link>
+          </TextLink>
         </p>
       ) : null}
       {form.iconsMissing ? (

@@ -11,6 +11,7 @@ import { requireRouteAccess } from "@/lib/route-access";
 
 import { installRows } from "./install-rows";
 import { InstallsTable } from "./installs-table";
+import { TemplatesBanner } from "./templates-banner";
 import { TemplateCards } from "./template-cards";
 
 export const dynamic = "force-dynamic";
@@ -29,8 +30,9 @@ interface TemplatesPageProps {
  * can be started from (TemplateCards) and what is installed and whether
  * it needs the reader (InstallsTable). It reads the workspace's sources,
  * to say what a template still needs, and both install lists; a read
- * that fails hides nothing: the templates all show and the page says
- * what could not be loaded. A role without `dashboards:view` gets the
+ * that fails hides nothing: the templates all show and the page's one
+ * Banner (TemplatesBanner) says what could not be loaded, after what
+ * needs the person. A role without `dashboards:view` gets the
  * no-access state; a role that may not start dashboards sees the cards
  * disabled with the reason and row menus without what it may not do.
  */
@@ -67,6 +69,12 @@ export default async function TemplatesPage({ params }: TemplatesPageProps) {
   return (
     <Page width="full">
       <PageHeader title={t("title")} description={t("description")} />
+      <TemplatesBanner
+        rows={rows}
+        can={{ update: edit }}
+        unread={unread}
+        sourcesUnread={sources === null}
+      />
       <TemplateCards
         workspaceId={workspaceId}
         sources={sources}

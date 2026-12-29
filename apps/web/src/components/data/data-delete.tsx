@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 import type { DataUsers } from "@netrics/contracts";
 
 import { useConfirmation } from "@/components/confirm-dialog";
+import { dashboardHref } from "@/lib/build-links";
 import { ApiError } from "@/lib/api";
 import { deleteDataItem } from "@/lib/data-api";
 import { dataErrorKey } from "@/lib/data-editing";
@@ -175,7 +176,7 @@ export function DataInUseNotice({
           <li key={item.id}>
             <Link
               className="text-inherit underline"
-              href={`/workspaces/${workspaceId}/dashboards/${item.id}`}
+              href={dashboardHref(workspaceId, item.id)}
             >
               {t("delete.dashboard", { name: item.name })}
             </Link>

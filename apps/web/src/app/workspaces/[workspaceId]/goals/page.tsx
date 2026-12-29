@@ -12,6 +12,7 @@ import {
 import { workspacePath } from "@/lib/app-nav";
 import { goalMetrics } from "@/lib/goals";
 import { getT } from "@/lib/i18n/server";
+import { roleReason } from "@/lib/role-reason";
 import { requireRouteAccess } from "@/lib/route-access";
 
 import { GoalsList } from "./goals-table";
@@ -58,13 +59,11 @@ export default async function GoalsPage({ params }: GoalsPageProps) {
   const create = can(role, "dashboards:create");
   const remove = can(role, "dashboards:delete");
   // Why New goal is disabled: the role first, then the workspace's metrics.
-  const createReason = !create
-    ? role === "viewer"
-      ? viewerHint("text")
-      : t("cannotCreate")
-    : goalMetrics(metrics).length === 0
-      ? page("noMetrics")
-      : null;
+  const createReason =
+    roleReason(role, "dashboards:create", {
+      viewer: viewerHint("text"),
+      other: t("cannotCreate"),
+    }) ?? (goalMetrics(metrics).length === 0 ? page("noMetrics") : null);
 
   return (
     <Page width="full">
@@ -82,11 +81,10 @@ export default async function GoalsPage({ params }: GoalsPageProps) {
           edit: can(role, "dashboards:update"),
           remove,
           createReason,
-          removeReason: remove
-            ? null
-            : role === "viewer"
-              ? viewerHint("text")
-              : t("cannotDelete"),
+          removeReason: roleReason(role, "dashboards:delete", {
+            viewer: viewerHint("text"),
+            other: t("cannotDelete"),
+          }),
         }}
       />
     </Page>

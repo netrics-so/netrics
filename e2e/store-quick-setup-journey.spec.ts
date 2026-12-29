@@ -102,6 +102,10 @@ test("links the same app across stores and updates the screens in a few clicks",
   });
   const save = page.getByRole("button", { name: p.products.save });
   await hydrated(save);
+  // Save at the start of the row, as on the Apps and Identity tabs.
+  const saveBox = await save.boundingBox();
+  const textBox = await page.getByText(p.products.description).boundingBox();
+  expect(Math.abs(saveBox!.x - textBox!.x)).toBeLessThan(1);
   await save.click();
   await expect(
     page.getByRole("button", { name: p.products.saving }),

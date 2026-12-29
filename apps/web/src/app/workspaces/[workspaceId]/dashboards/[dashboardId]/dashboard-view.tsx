@@ -14,7 +14,7 @@ import { DashboardFilterBar } from "@/components/filters/dashboard-filter-bar";
 import { ScrollView } from "@/components/scroll/scroll-view";
 import { LiveScrollWidget } from "@/components/scroll/scroll-widgets";
 import { workspacePath } from "@/lib/app-nav";
-import { dashboardHref } from "@/lib/build-links";
+import { studioHref } from "@/lib/build-links";
 import { pickableMetrics } from "@/lib/format-metric";
 import { useT } from "@/lib/i18n/client";
 import type { ResolvedTheme } from "@/lib/studio-theme";
@@ -181,9 +181,7 @@ export function DashboardView({
             ? {
                 action: (
                   <Button icon="pencil" asChild>
-                    <Link
-                      href={`${dashboardHref(workspaceId, dashboard.id)}/studio`}
-                    >
+                    <Link href={studioHref(workspaceId, dashboard.id)}>
                       {list("menu.studio")}
                     </Link>
                   </Button>

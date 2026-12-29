@@ -6,7 +6,7 @@ import { TextLink } from "@netrics/ui/components/text-link";
 import Link from "next/link";
 
 import { ApiError } from "@/lib/api";
-import { dashboardHref } from "@/lib/build-links";
+import { studioHref } from "@/lib/build-links";
 import { useT } from "@/lib/i18n/client";
 
 /** A dashboard that still shows the theme. */
@@ -66,7 +66,7 @@ export function ThemeInUseModal({
         {dashboards.map((dashboard) => (
           <li key={dashboard.id} className="min-w-0 break-words">
             <TextLink asChild>
-              <Link href={`${dashboardHref(workspaceId, dashboard.id)}/studio`}>
+              <Link href={studioHref(workspaceId, dashboard.id)}>
                 {dashboard.name}
               </Link>
             </TextLink>

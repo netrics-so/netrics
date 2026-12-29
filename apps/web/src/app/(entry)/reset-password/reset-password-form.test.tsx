@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Locale } from "@netrics/domain";
@@ -22,6 +22,22 @@ const push = vi.fn();
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace, refresh: vi.fn() }),
+}));
+
+// A plain anchor that shows whether Next's Link replaces the history entry.
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    replace: replaceEntry,
+    prefetch: _prefetch,
+    ...props
+  }: ComponentProps<"a"> & { replace?: boolean; prefetch?: boolean }) => (
+    <a
+      href={href}
+      data-replace={replaceEntry ? "true" : undefined}
+      {...props}
+    />
+  ),
 }));
 
 const reset = vi.fn();
@@ -208,7 +224,7 @@ describe("ResetPasswordForm", () => {
     });
   }
 
-  it("Continue with this account replaces the used link's history entry, as Sign in does", async () => {
+  it("Continue with this account is a link to the start that replaces the used link's history entry, as Sign in does", async () => {
     reset.mockResolvedValue({ data: { status: true }, error: null });
     getSession.mockResolvedValue({
       data: { user: { email: OTHER } },
@@ -219,8 +235,10 @@ describe("ResetPasswordForm", () => {
     const stay = [...document.querySelectorAll<HTMLElement>("button, a")].find(
       (element) => element.textContent === authEn.passwordReset.stay,
     )!;
-    await act(async () => stay.click());
-    expect(replace).toHaveBeenCalledWith("/");
+    // A link (open in a new tab, the address on hover), not a button.
+    expect(stay.tagName).toBe("A");
+    expect(stay.getAttribute("href")).toBe("/");
+    expect(stay.dataset.replace).toBe("true");
     expect(push).not.toHaveBeenCalled();
     expect(signOut).not.toHaveBeenCalled();
   });

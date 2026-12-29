@@ -390,6 +390,55 @@ describe("DataTable", () => {
     );
   });
 
+  it("phoneLabel draws nothing for an empty label, and is left out where it cannot stand: a primary or a truncate column, a scrolling table", async () => {
+    const labelsIn = (index: number) =>
+      bodyRows().map((row) =>
+        row.cells[index]!.querySelector('[data-slot="data-table-cell-label"]'),
+      );
+    // An empty label: no padded empty block over the value.
+    const empty = await mount(
+      <Table
+        columns={[
+          COLUMNS[0]!,
+          { ...COLUMNS[2]!, label: "", priority: "always", phoneLabel: true },
+        ]}
+        rowLink={undefined}
+      />,
+    );
+    for (const label of labelsIn(1)) expect(label).toBeNull();
+    await empty.unmount();
+    // A truncate column, the primary column, and every column of a
+    // scrolling table (no stacked rows there): none.
+    const cut = await mount(
+      <Table
+        columns={[
+          { ...COLUMNS[0]!, phoneLabel: true },
+          {
+            ...COLUMNS[2]!,
+            priority: "always",
+            phoneLabel: true,
+            truncate: (row) => String(row.rows ?? "–"),
+          },
+        ]}
+        rowLink={undefined}
+      />,
+    );
+    for (const label of [...labelsIn(0), ...labelsIn(1)])
+      expect(label).toBeNull();
+    await cut.unmount();
+    await mount(
+      <Table
+        overflow="scroll"
+        columns={[
+          COLUMNS[0]!,
+          { ...COLUMNS[2]!, priority: "always", phoneLabel: true },
+        ]}
+        rowLink={undefined}
+      />,
+    );
+    for (const label of labelsIn(1)) expect(label).toBeNull();
+  });
+
   it("keeps table roles at every width", async () => {
     await mount(<Table />);
     expect(table().getAttribute("role")).toBe("table");

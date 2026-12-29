@@ -210,7 +210,9 @@ export function DeveloperInstallWizard({
         />
       ) : step === "review" ? (
         <ReviewStep
+          workspaceId={workspaceId}
           install={install}
+          onNewSetup={wizard.installAnother}
           onReveal={(target) => focusOn("sources", target)}
         />
       ) : install.result ? (

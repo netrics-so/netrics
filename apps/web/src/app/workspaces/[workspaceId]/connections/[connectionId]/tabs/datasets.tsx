@@ -11,6 +11,7 @@ import {
   listObservations,
   listWorkspaceMetrics,
 } from "@/lib/api";
+import { dataHref } from "@/lib/build-links";
 import { getConnectionDataSources } from "@/lib/data-api";
 import { observationBreakdown } from "@/lib/format-metric";
 import { getT } from "@/lib/i18n/server";
@@ -136,7 +137,7 @@ export async function DatasetsTab({
   const dataLink =
     preview && datasets.length > 0 ? (
       <Button variant="secondary" size="small" asChild>
-        <Link href={`/workspaces/${workspaceId}/data`} prefetch={false}>
+        <Link href={dataHref(workspaceId)} prefetch={false}>
           {t("openData")}
         </Link>
       </Button>

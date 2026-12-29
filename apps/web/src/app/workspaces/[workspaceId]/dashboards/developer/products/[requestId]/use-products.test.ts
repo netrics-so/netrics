@@ -427,6 +427,22 @@ describe("useProducts", () => {
     expect(notices.flatMap((notice) => notice.updates)).toEqual([]);
   });
 
+  it("once a change ran, its notice says what changeNotice says of the rows", async () => {
+    runs.prepare.mockResolvedValue({ kind: "review", reason: "drafts" });
+    await mount();
+    await act(async () => {
+      await hook.unlink(SHOP);
+    });
+    await settle();
+    const last = notices.at(-1)!.updates.at(-1);
+    // Both installs' updates wait for a review: the Banner's two.
+    expect(last).toEqual({
+      kind: "success",
+      title: p.notice.unlinked.replace("{name}", "Shop"),
+      detail: "2 dashboard updates need you.",
+    });
+  });
+
   it("a refused Unlink is told by the notice (it has no flyout)", async () => {
     const { ApiError } = await import("@/lib/api");
     api.changeDeveloperProducts.mockRejectedValueOnce(
@@ -542,7 +558,7 @@ describe("the notices say only what is true (I1, M10)", () => {
     });
   });
 
-  it("an update that needs you: saved, and how many need you; never “updated”", () => {
+  it("an update that needs you: saved, and how many need you, as the Banner counts them; never “updated”", () => {
     const notice = changeNotice(
       [
         row({ update: review }),
@@ -555,7 +571,11 @@ describe("the notices say only what is true (I1, M10)", () => {
       p.notice.saved,
       en,
     );
-    expect(notice.detail).toBe("2 dashboard updates need you.");
+    // The count is the Banner's (reviews only); a failed App Portfolio
+    // link is said in its own words.
+    expect(notice.detail).toBe(
+      "One dashboard update needs you. The apps of one App portfolio were not linked.",
+    );
     expect(`${notice.title} ${notice.detail}`).not.toMatch(/updated\./);
     expect(
       changeNotice(

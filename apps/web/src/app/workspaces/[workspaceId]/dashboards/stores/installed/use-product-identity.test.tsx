@@ -303,9 +303,9 @@ describe("the Identity tab", () => {
     // Only the app without an icon offers to get one.
     expect(allByRole("button", "Use app icon")).toHaveLength(1);
     expect(shown()).toEqual([
-      "Automatic (now paid: proceeds in the last 90 days)",
+      "Automatic: paid",
       "focus.app",
-      "Automatic (now free: no proceeds in the last 90 days)",
+      "Automatic: free",
       "No website",
     ]);
     expect(hasText("Connect Vercel Web Analytics first")).toBe(false);

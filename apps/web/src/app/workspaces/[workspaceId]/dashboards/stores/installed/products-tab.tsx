@@ -12,12 +12,12 @@ import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Heading } from "@netrics/ui/components/heading";
 
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
-import { templatesHref } from "@/lib/build-links";
+import { dataHref, templatesHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { storeUpdatePath } from "@/lib/store-updates";
 
+import { useTabLeaveGuard } from "./use-tab-leave-guard";
 import { BannerSlot } from "./banner-slot";
 import { LINK_MAX, useProductLinks } from "./use-product-links";
 
@@ -83,9 +83,8 @@ export function ProductsTab({
       alive.current = false;
     };
   }, []);
-  const leaveDialog = useLeaveGuard(form.dirty, t("unsaved"), {
-    history: true,
-  });
+  // Asks while unsaved, and while the save is on its way.
+  const leaveDialog = useTabLeaveGuard(form);
   const store = (app: App) =>
     t("products.storeLine", {
       store:
@@ -99,9 +98,7 @@ export function ProductsTab({
   const mapping = (
     <div className="flex">
       <Button variant="secondary" size="small" asChild>
-        <Link href={`/workspaces/${workspaceId}/data`}>
-          {t("products.mapping")}
-        </Link>
+        <Link href={dataHref(workspaceId)}>{t("products.mapping")}</Link>
       </Button>
     </div>
   );
@@ -139,125 +136,131 @@ export function ProductsTab({
     unlink: form.unlinking,
   }).trim();
   return (
-    <div className="flex max-w-180 min-w-0 flex-col gap-6">
-      {leaveDialog}
-      {/* The page's one Banner: a save conflict outranks the page's note. */}
-      <BannerSlot note={null} urgent={form.conflict.banner} />
-      <div className="flex min-w-0 flex-col gap-2">
-        <Heading>{t("products.title")}</Heading>
-        <p className="m-0 text-sm leading-5 text-ink-muted">
-          {t("products.description")}
-        </p>
-      </div>
-      <FieldGroup
-        label={t("products.linked")}
-        {...(form.linked.length
-          ? { description: t("products.linkedDescription") }
-          : {})}
-      >
-        {form.linked.length ? (
-          <div className="flex min-w-0 flex-col gap-1">
-            {form.linked.map((product) => (
-              <Checkbox
-                key={product.productId}
-                label={product.name}
-                description={
-                  form.keeps(product.productId)
-                    ? appsOf(product.apps)
-                    : t("products.unlinkedLine", {
-                        apps: appsOf(product.apps),
-                      })
-                }
-                checked={form.keeps(product.productId)}
-                onCheckedChange={(checked) =>
-                  form.keepLink(product.productId, checked)
-                }
-                {...(product.notEditable
-                  ? {
-                      disabled: true,
-                      disabledReason: t("products.notEditable"),
-                    }
-                  : busy
-                    ? { disabled: true }
-                    : {})}
-              />
-            ))}
-          </div>
-        ) : (
+    // The Page holds its direct children full width: the readable column
+    // is the box inside.
+    <div className="min-w-0">
+      <div className="flex max-w-180 min-w-0 flex-col gap-6">
+        {leaveDialog}
+        {/* The page's one Banner: a save conflict outranks the page's note. */}
+        <BannerSlot note={null} urgent={form.conflict.banner} />
+        <div className="flex min-w-0 flex-col gap-2">
+          <Heading>{t("products.title")}</Heading>
           <p className="m-0 text-sm leading-5 text-ink-muted">
-            {t("products.none")}
+            {t("products.description")}
           </p>
-        )}
-      </FieldGroup>
-      <FieldGroup label={t("products.suggestions")}>
-        {form.suggestions.length ? (
-          <div className="flex min-w-0 flex-col gap-1">
-            {form.suggestions.map((suggestion) => (
-              <Checkbox
-                key={suggestion.key}
-                label={t(
-                  suggestion.byDomain
-                    ? "products.suggestionDomain"
-                    : "products.suggestion",
-                  { name: suggestion.name },
-                )}
-                description={suggestion.apps.map(store).join(" · ")}
-                checked={suggestion.chosen}
-                onCheckedChange={(checked) =>
-                  form.toggleSuggestion(suggestion.key, checked)
-                }
-                {...(suggestion.tooLarge
-                  ? {
-                      disabled: true,
-                      disabledReason: t("products.tooManyApps", {
-                        count: suggestion.apps.length,
-                        max: LINK_MAX,
-                      }),
-                    }
-                  : busy
-                    ? { disabled: true }
-                    : {})}
-              />
-            ))}
-          </div>
-        ) : (
-          <p className="m-0 text-sm leading-5 text-ink-muted">
-            {t("products.noSuggestions")}
-          </p>
-        )}
-      </FieldGroup>
-      {form.overflow ? (
-        <p className="m-0 text-[13px] leading-5 text-ink-muted">
-          {t("products.overflow", form.overflow)}
-        </p>
-      ) : null}
-      {form.error ? (
-        <p role="alert" className="m-0 text-sm leading-5 text-bad">
-          {form.error}
-        </p>
-      ) : null}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p
-          role="status"
-          className="m-0 text-[13px] leading-5 text-ink-muted tabular-nums"
+        </div>
+        <FieldGroup
+          label={t("products.linked")}
+          {...(form.linked.length
+            ? { description: t("products.linkedDescription") }
+            : {})}
         >
-          {summary}
-        </p>
-        <Actions>
-          <Button
-            icon="check"
-            loading={form.saving}
-            disabled={changes === 0}
-            {...(changes === 0
-              ? { disabledReason: t("products.nothingReason") }
-              : {})}
-            onClick={() => void save()}
+          {form.linked.length ? (
+            <div className="flex min-w-0 flex-col gap-1">
+              {form.linked.map((product) => (
+                <Checkbox
+                  key={product.productId}
+                  label={product.name}
+                  description={
+                    form.keeps(product.productId)
+                      ? appsOf(product.apps)
+                      : t("products.unlinkedLine", {
+                          apps: appsOf(product.apps),
+                        })
+                  }
+                  checked={form.keeps(product.productId)}
+                  onCheckedChange={(checked) =>
+                    form.keepLink(product.productId, checked)
+                  }
+                  {...(product.notEditable
+                    ? {
+                        disabled: true,
+                        disabledReason: t("products.notEditable"),
+                      }
+                    : busy
+                      ? { disabled: true }
+                      : {})}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="m-0 text-sm leading-5 text-ink-muted">
+              {t("products.none")}
+            </p>
+          )}
+        </FieldGroup>
+        <FieldGroup label={t("products.suggestions")}>
+          {form.suggestions.length ? (
+            <div className="flex min-w-0 flex-col gap-1">
+              {form.suggestions.map((suggestion) => (
+                <Checkbox
+                  key={suggestion.key}
+                  label={t(
+                    suggestion.byDomain
+                      ? "products.suggestionDomain"
+                      : "products.suggestion",
+                    { name: suggestion.name },
+                  )}
+                  description={suggestion.apps.map(store).join(" · ")}
+                  checked={suggestion.chosen}
+                  onCheckedChange={(checked) =>
+                    form.toggleSuggestion(suggestion.key, checked)
+                  }
+                  {...(suggestion.tooLarge
+                    ? {
+                        disabled: true,
+                        disabledReason: t("products.tooManyApps", {
+                          count: suggestion.apps.length,
+                          max: LINK_MAX,
+                        }),
+                      }
+                    : busy
+                      ? { disabled: true }
+                      : {})}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="m-0 text-sm leading-5 text-ink-muted">
+              {t("products.noSuggestions")}
+            </p>
+          )}
+        </FieldGroup>
+        {form.overflow ? (
+          <p className="m-0 text-[13px] leading-5 text-ink-muted">
+            {t("products.overflow", form.overflow)}
+          </p>
+        ) : null}
+        {form.error ? (
+          <p role="alert" className="m-0 text-sm leading-5 text-bad">
+            {form.error}
+          </p>
+        ) : null}
+        {/* What Save does, then Save at the start of the row, as Review
+            changes (Apps) and Save app identity (Identity). */}
+        <div className="flex min-w-0 flex-col gap-2">
+          <p
+            role="status"
+            className="m-0 text-[13px] leading-5 text-ink-muted tabular-nums"
           >
-            {form.saving ? t("products.saving") : t("products.save")}
-          </Button>
-        </Actions>
+            {summary}
+          </p>
+          <Actions>
+            <Button
+              icon="check"
+              loading={form.saving}
+              disabled={changes === 0}
+              {...(changes === 0
+                ? { disabledReason: t("products.nothingReason") }
+                : {})}
+              onClick={() => void save()}
+            >
+              {form.saving ? t("products.saving") : t("products.save")}
+            </Button>
+          </Actions>
+        </div>
+        {mapping}
       </div>
-      {mapping}
     </div>
   );
 }

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 
-import { can } from "@netrics/domain";
 import { Page } from "@netrics/ui/components/page";
 
 import { listThemes } from "@/lib/api";
 import { workspacePath } from "@/lib/app-nav";
 import { getLocale, getT } from "@/lib/i18n/server";
+import { roleReason } from "@/lib/role-reason";
 import { requireRouteAccess } from "@/lib/route-access";
 import { builtinThemeName } from "@/lib/theme-name";
 
@@ -50,11 +50,10 @@ export default async function ThemesPage({ params }: ThemesPageProps) {
     builtinName: (key) => builtinThemeName(key, locale),
   });
   const role = membership.role;
-  const readOnlyReason = can(role, "dashboards:update")
-    ? null
-    : role === "viewer"
-      ? viewerHint("text")
-      : t("readOnly");
+  const readOnlyReason = roleReason(role, "dashboards:update", {
+    viewer: viewerHint("text"),
+    other: t("readOnly"),
+  });
 
   return (
     <Page width="full">

@@ -5,6 +5,11 @@ import { tabFromParam } from "@/components/page/tab-param";
 import {
   addSourceHref,
   appPortfolioHref,
+  customApiHref,
+  customApisHref,
+  dataRecordHref,
+  studioHref,
+  templateUpdateHref,
   connectionHref,
   dashboardHref,
   dataHref,
@@ -158,6 +163,26 @@ describe("a Developer Portfolio product's flyouts", () => {
     );
     expect(developerProductHref("w1", "r1", "p 1")).toBe(
       `${products}?product=p+1`,
+    );
+  });
+
+  it("leads into Data, the custom APIs, the Studio and an update", () => {
+    expect(dataHref("w1")).toBe(`${W}/data`);
+    expect(dataRecordHref("w1", "model", "m 1")).toBe(`${W}/data?model=m+1`);
+    expect(dataRecordHref("w1", "preparation", "p1")).toBe(
+      `${W}/data?preparation=p1`,
+    );
+    expect(customApisHref("w1")).toBe(`${W}/custom-apis`);
+    expect(customApiHref("w1", "new")).toBe(`${W}/custom-apis/new`);
+    expect(studioHref("w1", "d1")).toBe(`${W}/dashboards/d1/studio`);
+    expect(templateUpdateHref("w1", "r1")).toBe(
+      `${W}/dashboards/stores/updates/r1`,
+    );
+    expect(templateUpdateHref("w1", "r1", "developer")).toBe(
+      `${W}/dashboards/developer/updates/r1`,
+    );
+    expect(appPortfolioHref("w1", { connectionId: "c1" })).toBe(
+      `${W}/dashboards/stores?connection=c1`,
     );
   });
 });

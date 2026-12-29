@@ -7,6 +7,8 @@ import {
 } from "@playwright/test";
 import { salesEu } from "./fixtures/journey.ts";
 import { hydrated } from "./support/hydrated.ts";
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
@@ -45,6 +47,7 @@ async function setUp(page: Page, browser: Browser, locale: Locale) {
   const id = await seedReferenceTable(page, workspaceId, salesEu);
   const url = `/workspaces/${workspaceId}/data?reference=${encodeURIComponent(id)}`;
   const t = labels(locale);
+  const conflict = (locale === "de" ? commonDe : commonEn).saveConflict;
   const other = await secondBrowser(browser, page, locale);
   const b = await other.newPage();
   // A and B open the same table.
@@ -60,13 +63,13 @@ async function setUp(page: Page, browser: Browser, locale: Locale) {
   await nameA.fill("Sales EU (A)");
   await page.getByRole("button", { name: t.saveReference }).click();
   const banner = page.getByRole("alert").filter({
-    hasText: t.saveConflict.title,
+    hasText: conflict.title,
   });
   await expect(banner).toBeVisible();
   await expect(banner).toBeFocused();
   // The draft is intact.
   await expect(nameA).toHaveValue("Sales EU (A)");
-  return { url, t, other, b, nameA, banner };
+  return { url, t, conflict, other, b, nameA, banner };
 }
 
 test("a save conflict: Save mine anyway overwrites theirs, and B's reload shows A's values", async ({
@@ -74,9 +77,13 @@ test("a save conflict: Save mine anyway overwrites theirs, and B's reload shows 
   browser,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const { url, t, other, b, banner } = await setUp(page, browser, locale);
+  const { url, conflict, other, b, banner } = await setUp(
+    page,
+    browser,
+    locale,
+  );
   try {
-    await banner.getByRole("button", { name: t.saveConflict.saveMine }).click();
+    await banner.getByRole("button", { name: conflict.saveMine }).click();
     // Saved: the editor closes onto the list, no Banner left.
     await expect(banner).toHaveCount(0);
     await expect(
@@ -94,24 +101,20 @@ test("a save conflict: Load theirs asks, then shows B's values, clean", async ({
   browser,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const { t, other, nameA, banner } = await setUp(page, browser, locale);
+  const { t, conflict, other, nameA, banner } = await setUp(
+    page,
+    browser,
+    locale,
+  );
   try {
-    await banner
-      .getByRole("button", { name: t.saveConflict.loadTheirs })
-      .click();
+    await banner.getByRole("button", { name: conflict.loadTheirs }).click();
     const question = page.getByRole("alertdialog");
     // Cancel keeps the draft and the choice.
-    await question
-      .getByRole("button", { name: t.saveConflict.loadCancel })
-      .click();
+    await question.getByRole("button", { name: conflict.loadCancel }).click();
     await expect(nameA).toHaveValue("Sales EU (A)");
     await expect(banner).toBeVisible();
-    await banner
-      .getByRole("button", { name: t.saveConflict.loadTheirs })
-      .click();
-    await question
-      .getByRole("button", { name: t.saveConflict.loadConfirm })
-      .click();
+    await banner.getByRole("button", { name: conflict.loadTheirs }).click();
+    await question.getByRole("button", { name: conflict.loadConfirm }).click();
     const name = page.getByRole("textbox", { name: t.referenceName });
     await expect(name).toHaveValue("Sales EU (B)");
     await expect(banner).toHaveCount(0);

@@ -31,7 +31,9 @@ import { randomUuid } from "@/lib/uuid";
  *   Sources), and the field says which.
  * - The request id answered for other choices (409
  *   store_template_request_reused: an attempt that went out, then the
- *   choices changed): that install exists, so Done shows it. The install
+ *   choices changed): that install exists, so Done shows it; when it
+ *   cannot be shown (its list could not be read), `reusedRequest` says
+ *   so, for Review to offer a new setup. The install
  *   made with it gone (409 store_template_removed): a new request id, so
  *   Create makes a new one.
  * - "Install another": forgets the install, a new request id, the
@@ -116,6 +118,8 @@ export function useTemplateInstall<O extends InstallOptions, F extends string>(
   const [touched, setTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The last failure was a reused request id Done could not show. */
+  const [reusedRequest, setReusedRequest] = useState(false);
   const [fieldError, setFieldError] = useState<InstallFieldError<F> | null>(
     null,
   );
@@ -175,6 +179,7 @@ export function useTemplateInstall<O extends InstallOptions, F extends string>(
   const changed = useCallback(() => {
     setTouched(true);
     setError(null);
+    setReusedRequest(false);
     setFieldError(null);
   }, []);
 
@@ -213,6 +218,7 @@ export function useTemplateInstall<O extends InstallOptions, F extends string>(
     const run = (async () => {
       setSubmitting(true);
       setError(null);
+      setReusedRequest(false);
       setFieldError(null);
       try {
         // Kept before it is sent: leaving while it is on its way, and
@@ -242,6 +248,7 @@ export function useTemplateInstall<O extends InstallOptions, F extends string>(
             return true;
           }
           setRequestId(randomUuid());
+          setReusedRequest(true);
         } else if (code === "store_template_removed") {
           // Its dashboard was deleted meanwhile: a new install next time.
           writeKeptInstall(template, workspaceId, null);
@@ -276,6 +283,7 @@ export function useTemplateInstall<O extends InstallOptions, F extends string>(
     setRequestId(randomUuid());
     setTouched(false);
     setError(null);
+    setReusedRequest(false);
     setFieldError(null);
     fresh();
   }
@@ -292,6 +300,11 @@ export function useTemplateInstall<O extends InstallOptions, F extends string>(
     dirty: touched && result === null,
     submitting,
     error,
+    /**
+     * The request id was answered for other choices, and Done could not
+     * show that install: Review offers a new setup beside the error.
+     */
+    reusedRequest,
     fieldError,
     result,
     install,

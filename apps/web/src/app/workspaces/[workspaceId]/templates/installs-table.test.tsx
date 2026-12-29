@@ -171,64 +171,20 @@ describe("InstallsTable", () => {
     ]);
   });
 
-  it("names the one install that needs the person in one Banner, its action named with the install, and counts only those", async () => {
+  it("counts the installs and those that need the person (the page's Banner names them)", async () => {
     await mount();
-    const banners = [
-      ...document.querySelectorAll<HTMLElement>(
-        '[data-testid="install-attention"]',
-      ),
-    ];
-    expect(banners).toHaveLength(1);
-    expect(banners[0]!.textContent).toContain(
-      t.attention.update.replace("{name}", "Games"),
-    );
-    const action = banners[0]!.querySelector("a")!;
-    expect(action.textContent).toBe(actions.review);
-    expect(action.getAttribute("aria-label")).toBe("Review update: Games");
-    expect(action.getAttribute("href")).toBe(ROWS[0]!.updateHref);
     // Three installed; only the update needs the person (not the problem).
     expect(document.body.textContent).toContain("3 installed · 1 needs you");
   });
 
-  it("with three installs that need the person, ONE Banner counts them and links each to its own update", async () => {
-    const three: InstallRow[] = [
-      ROWS[0]!,
-      {
-        ...ROWS[0]!,
-        requestId: "r4",
-        name: "Store apps",
-        status: "progress",
-        updateAction: "continue",
-        updateHref: `${W}/dashboards/stores/updates/r4`,
-      },
-      {
-        ...ROWS[1]!,
-        requestId: "r5",
-        name: "Shop services",
-        status: "update",
-        updateAction: "review",
-        updateHref: `${W}/dashboards/developer/updates/r5`,
-      },
-    ];
-    await mount({ rows: three });
-    const banners = [
-      ...document.querySelectorAll<HTMLElement>(
-        '[data-testid="install-attention"]',
-      ),
-    ];
-    expect(banners).toHaveLength(1);
-    expect(banners[0]!.textContent).toContain(
-      "3 templates have an update for you",
-    );
-    const links = [...banners[0]!.querySelectorAll("a")];
-    expect(
-      links.map((link) => [link.textContent, link.getAttribute("href")]),
-    ).toEqual([
-      ["Review update: Games", `${W}/dashboards/stores/updates/r1`],
-      ["Continue update: Store apps", `${W}/dashboards/stores/updates/r4`],
-      ["Review update: Shop services", `${W}/dashboards/developer/updates/r5`],
-    ]);
-    expect(document.body.textContent).toContain("3 installed · 3 need you");
+  it("an unread list: neither the empty line nor a partial count, the readable rows kept", async () => {
+    await mount({ rows: [], unread: ["stores", "developer"] });
+    expect(document.body.textContent).not.toContain(t.empty);
+    await unmount?.();
+    await mount({ rows: [ROWS[0]!], unread: ["developer"] });
+    expect(bodyRows()).toHaveLength(1);
+    // A count of the readable list alone would be partial: none is shown.
+    expect(document.body.textContent).not.toContain("1 installed");
   });
 
   it("shows a viewer no update action and no count of what needs them", async () => {
@@ -252,29 +208,6 @@ describe("InstallsTable", () => {
         `button[aria-label="${t.menuLabel.replace("{name}", "Old apps")}"]`,
       ),
     ).toBeNull();
-  });
-
-  it("names each list that could not be read, with Try again, instead of the empty line", async () => {
-    await mount({ rows: [], unread: ["stores", "developer"] });
-    const text = document.body.textContent ?? "";
-    expect(text).toContain(t.unread.stores);
-    expect(text).toContain(t.unread.developer);
-    expect(text).not.toContain(t.empty);
-    const retry = [...document.querySelectorAll("button")].filter(
-      (button) => button.textContent === t.retry,
-    );
-    expect(retry).toHaveLength(2);
-    await act(async () => retry[0]!.click());
-    expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the readable list's rows beside the banner of the other", async () => {
-    await mount({ rows: [ROWS[0]!], unread: ["developer"] });
-    expect(bodyRows()).toHaveLength(1);
-    expect(document.body.textContent).toContain(t.unread.developer);
-    expect(document.body.textContent).not.toContain(t.unread.stores);
-    // A count of the readable list alone would be partial: none is shown.
-    expect(document.body.textContent).not.toContain("1 installed");
   });
 
   it("speaks German", async () => {
