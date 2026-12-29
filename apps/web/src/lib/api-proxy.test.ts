@@ -161,6 +161,31 @@ describe("api proxy requests", () => {
     expect(response.headers.get("etag")).toBe('"v1"');
   });
 
+  for (const path of [
+    "/v1/invitations/invite-token-marker",
+    "/api/auth/reset-password/reset-token-marker?callbackURL=%2Freset-password",
+  ]) {
+    it(`never passes the proxy's own address header on to the API (${path.split("/")[1]}, #1500)`, async () => {
+      vi.stubEnv("NETRICS_API_URL", "http://api.internal:3001");
+      const upstream = vi.fn(
+        async (_input: RequestInfo | URL, _init?: RequestInit) =>
+          new Response(null, { status: 204 }),
+      );
+      vi.stubGlobal("fetch", upstream);
+
+      await proxyToApi(
+        new Request(`https://netrics.example.com${path}`, {
+          // As the proxy (src/proxy.ts) names every request's address.
+          headers: { "x-netrics-path": path, accept: "application/json" },
+        }),
+      );
+
+      const sent = new Headers(upstream.mock.calls[0]![1]!.headers);
+      expect(sent.get("x-netrics-path")).toBeNull();
+      expect(sent.get("accept")).toBe("application/json");
+    });
+  }
+
   it("ends the upstream request when the browser goes away (#789)", async () => {
     vi.stubEnv("NETRICS_API_URL", "http://api.internal:3001");
     // Holds the request until its signal aborts, as the API holds a live

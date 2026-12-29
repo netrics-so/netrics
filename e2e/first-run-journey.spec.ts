@@ -474,9 +474,14 @@ test("…/welcome redirects to the Overview and …/welcome?step=screen opens th
   const { workspaceId } = await createAccount(page, locale, account, {
     workspace: "Welcome",
   });
-  // Signed out: to sign in, nothing of the old page.
+  // Signed out: to sign in, nothing of the old page but its address, to
+  // return to after signing in (#1500).
   await page.goto(`/workspaces/${workspaceId}/welcome?step=screen`);
-  await expect(page).toHaveURL(`${ORIGIN}/login`);
+  await expect(page).toHaveURL(
+    `${ORIGIN}/login?next=${encodeURIComponent(
+      `/workspaces/${workspaceId}/welcome?step=screen`,
+    )}`,
+  );
 
   await signInThroughPage(page, locale, account);
   await page.goto(`/workspaces/${workspaceId}/welcome`);

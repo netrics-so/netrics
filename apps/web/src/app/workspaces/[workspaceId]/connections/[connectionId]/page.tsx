@@ -21,7 +21,7 @@ import { displayHealth } from "@/lib/connection-health";
 import { connectorVersionLabel } from "@/lib/custom-api";
 import { getT } from "@/lib/i18n/server";
 import { requireRouteAccess } from "@/lib/route-access";
-import { requireSession } from "@/lib/session";
+import { ApiUnreachableError, requireSession } from "@/lib/session";
 
 import {
   anchorRedirects,
@@ -69,7 +69,16 @@ export async function generateMetadata({
   params,
 }: ConnectionPageProps): Promise<Metadata> {
   const { workspaceId, connectionId } = await params;
-  const { forwarded } = await requireSession();
+  // Read whatever the layout renders: while the session cannot be checked
+  // the layout says "netrics cannot be reached" and the title is the
+  // app's own; a redirect to sign in and any other failure go on (#1500).
+  let forwarded: Headers;
+  try {
+    ({ forwarded } = await requireSession());
+  } catch (error) {
+    if (error instanceof ApiUnreachableError) return {};
+    throw error;
+  }
   const data = await loadConnection(forwarded, workspaceId, connectionId);
   return data ? { title: `${data.connection.name} · netrics` } : {};
 }

@@ -8,6 +8,7 @@
 import type { ErrorResponse } from "@netrics/contracts";
 
 import { apiFetch } from "./api-fetch";
+import { REQUEST_PATH_HEADER } from "./request-path";
 
 // Same as the API's Fastify default bodyLimit, so the proxy rejects no less.
 export const MAX_PROXY_BODY_BYTES = 1_048_576;
@@ -30,6 +31,9 @@ const DROPPED_REQUEST_HEADERS = new Set([
   "x-forwarded-for",
   "x-real-ip",
 ]);
+// The web app's own: the proxy's copy of the request's address (it can
+// hold a token in its query), for the server components only (#1500).
+const WEB_ONLY_REQUEST_HEADERS = new Set([REQUEST_PATH_HEADER]);
 const DROPPED_RESPONSE_HEADERS = new Set([
   ...DROPPED_REQUEST_HEADERS,
   "content-encoding",
@@ -40,7 +44,11 @@ const DROPPED_RESPONSE_HEADERS = new Set([
 export function proxyRequestHeaders(incoming: Headers): Headers {
   const headers = new Headers();
   incoming.forEach((value, key) => {
-    if (!DROPPED_REQUEST_HEADERS.has(key.toLowerCase())) {
+    const name = key.toLowerCase();
+    if (
+      !DROPPED_REQUEST_HEADERS.has(name) &&
+      !WEB_ONLY_REQUEST_HEADERS.has(name)
+    ) {
       headers.set(key, value);
     }
   });

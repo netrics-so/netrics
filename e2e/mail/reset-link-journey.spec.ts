@@ -184,10 +184,11 @@ test("a reset finished while this browser is signed in as another account says w
   await expect(
     page.getByRole("button", { name: t.passwordReset.signIn, exact: true }),
   ).toHaveCount(0);
-  // The other way on: a button that replaces the used link's entry.
+  // The other way on: a link to the start that replaces the used link's
+  // entry (#1500).
   await expect(
-    page.getByRole("button", { name: t.passwordReset.stay, exact: true }),
-  ).toBeVisible();
+    page.getByRole("link", { name: t.passwordReset.stay, exact: true }),
+  ).toHaveAttribute("href", "/");
   // Still signed in as that account: nothing went on by itself.
   expect((await page.request.get("/v1/me")).status()).toBe(200);
 

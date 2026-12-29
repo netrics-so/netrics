@@ -5,6 +5,7 @@ import {
   GALLERY_LOCALE_HEADER,
   GALLERY_THEME_HEADER,
 } from "@/lib/gallery-request";
+import { REQUEST_PATH_HEADER } from "@/lib/request-path";
 import { proxy } from "./proxy";
 
 /** The value the proxy hands the route for a request header, if any. */
@@ -12,10 +13,11 @@ function passedOn(response: Response, name: string): string | null {
   return response.headers.get(`x-middleware-request-${name}`);
 }
 
+/** The headers the proxy changes, but the request's address it always names. */
 function overridden(response: Response): string[] {
   return (response.headers.get("x-middleware-override-headers") ?? "")
     .split(",")
-    .filter(Boolean);
+    .filter((name) => name && name !== REQUEST_PATH_HEADER);
 }
 
 describe("proxy and the gallery's query parameters", () => {
@@ -46,5 +48,35 @@ describe("proxy and the gallery's query parameters", () => {
     expect(overridden(response)).toEqual(["accept"]);
     expect(passedOn(response, "accept")).toBe("text/html");
     expect(passedOn(response, GALLERY_THEME_HEADER)).toBeNull();
+  });
+});
+
+describe("proxy and the request's address (#1500)", () => {
+  it("names the path and the query for the server components, without Next's _rsc", () => {
+    const response = proxy(
+      new NextRequest(
+        "http://localhost:3000/workspaces/w1/data?tab=fields&_rsc=abc12",
+      ),
+    );
+    expect(passedOn(response, REQUEST_PATH_HEADER)).toBe(
+      "/workspaces/w1/data?tab=fields",
+    );
+  });
+
+  it("replaces a value a client sends itself", () => {
+    const response = proxy(
+      new NextRequest("http://localhost:3000/workspaces/w1", {
+        headers: { [REQUEST_PATH_HEADER]: "//evil.example" },
+      }),
+    );
+    expect(passedOn(response, REQUEST_PATH_HEADER)).toBe("/workspaces/w1");
+  });
+
+  it("names it on /gallery too, beside the gallery's headers", () => {
+    const response = proxy(
+      new NextRequest("http://localhost:3000/gallery?theme=dark"),
+    );
+    expect(passedOn(response, GALLERY_THEME_HEADER)).toBe("dark");
+    expect(passedOn(response, REQUEST_PATH_HEADER)).toBe("/gallery?theme=dark");
   });
 });

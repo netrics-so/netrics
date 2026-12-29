@@ -28,12 +28,16 @@ test("sign up through the page, sign out, sign in", async ({
   const { workspaceId } = await nameWorkspace(page, locale, "Journey");
   await page.goto(`/workspaces/${workspaceId}`);
   await signOutThroughMenu(page, locale);
-  // Signed out: the workspace sends the browser to sign in.
-  await page.goto(`/workspaces/${workspaceId}`);
-  await expect(page).toHaveURL(/\/login(\?|$)/);
+  // Signed out: the workspace sends the browser to sign in, with the page
+  // as next, and signing in there returns to it (#1500).
+  const team = `/workspaces/${workspaceId}/team`;
+  await page.goto(team);
+  await expect(page).toHaveURL(/\/login\?next=/);
+  const next = new URL(page.url()).searchParams.get("next");
+  expect(next).toBe(team);
 
-  await signInThroughPage(page, locale, account);
-  await expect(page).toHaveURL(new RegExp(`/workspaces/${workspaceId}`));
+  await signInThroughPage(page, locale, account, next!);
+  await expect(page).toHaveURL(new RegExp(`${team}$`));
 });
 
 test("a wrong password and an unknown address show the same message", async ({
