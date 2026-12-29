@@ -45,9 +45,15 @@ let unmount: (() => Promise<void>) | null = null;
 
 const onSaved = vi.fn();
 function Harness({ theme }: { theme: WorkspaceTheme }) {
-  editor = useThemeEditor(WS, theme, { onSaved });
+  editor = useThemeEditor(WS, theme, { onSaved, leave: LEAVE });
   return editor.conflict.banner;
 }
+/** The page's way out, which every caller passes (no empty fallback). */
+const LEAVE = { label: "All themes", onLeave: () => {} };
+// The way out is required: a gone theme's Banner never has an empty
+// button.
+// @ts-expect-error `leave` is required
+void (() => useThemeEditor(WS, THEME, { onSaved }));
 
 async function mount(theme: WorkspaceTheme = THEME) {
   unmount = (await mountI18n(createElement(Harness, { theme }))).unmount;

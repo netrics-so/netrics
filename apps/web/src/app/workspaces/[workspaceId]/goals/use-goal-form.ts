@@ -305,7 +305,7 @@ export function useGoalForm(input: {
   /** A save conflict's "Save mine anyway" saved: as after a save. */
   onSaved?: (goal: Goal) => void;
   /** The flyout's way out (Close), offered when the goal is gone. */
-  leave?: { label: string; onLeave: () => void };
+  leave: { label: string; onLeave: () => void };
 }): GoalForm {
   const { workspaceId, goal, metrics } = input;
   const t = useT("goals.flyout.errors");
@@ -369,7 +369,7 @@ export function useGoalForm(input: {
     // The goal itself gone; a metric that left (tile_metric_not_found) is
     // an ordinary refusal.
     isGone: codeIs("goal_not_found"),
-    leave: input.leave ?? { label: "", onLeave: () => {} },
+    leave: input.leave,
     overwrite: async (signal) => {
       const id = current.base?.id;
       if (busy.current || !id) return kept();

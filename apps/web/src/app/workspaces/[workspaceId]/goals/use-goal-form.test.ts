@@ -229,6 +229,11 @@ describe("goalRequest", () => {
 });
 
 describe("useGoalForm", () => {
+  // The way out is required: a gone goal's Banner never has an empty
+  // button.
+  void (() =>
+    // @ts-expect-error `leave` is required
+    useGoalForm({ workspaceId: WORKSPACE, goal: null, metrics: METRICS }));
   let form: GoalForm;
   let unmount: (() => Promise<void>) | null = null;
   let setGoal: (goal: Goal | null) => void = () => {};
@@ -241,6 +246,7 @@ describe("useGoalForm", () => {
       goal,
       metrics: METRICS,
       onSaved,
+      leave: { label: "Close", onLeave: () => {} },
     });
     return form.conflict.banner;
   }
