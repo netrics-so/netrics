@@ -49,6 +49,8 @@ export const studioDe: Catalog<typeof studioEn> = {
       empty: "Diese Folie ist leer. Füg unter „Widget hinzufügen“ eins hinzu.",
       readoutNoRoom: "{w} × {h} · hier ist kein Platz",
       dragCancelled: "Ziehen abgebrochen.",
+      dragCancelledToSave:
+        "Ziehen abgebrochen, um zu speichern. Das Widget bleibt, wo es war.",
       toReview: "Zu prüfen",
       toReviewLabel: "Automatisch platziert, zu prüfen",
       keyboardHelpCustom:
@@ -95,11 +97,11 @@ export const studioDe: Catalog<typeof studioEn> = {
       primaryOnly: "Widgets fügst du im primären Format hinzu.",
       emptyTitle: "Diese Folie ist leer",
       emptyText: "Füg ein Widget aus der Liste hinzu oder zieh eins hierher.",
-      addWidget: "Widget hinzufügen",
+      addWidget: "Widget hinzu\u00ADfügen",
     },
     addMenu: {
-      group: "Widget hinzufügen",
-      add: "Widget hinzufügen",
+      group: "Widget hinzu\u00ADfügen",
+      add: "Widget hinzu\u00ADfügen",
       hint: "Klick, um es am ersten freien Platz einzufügen, oder zieh es auf die Folie",
       addType:
         "{type, select, measure {Kennzahl} items {Neueste Einträge} state {Dienststatus} rows {Zeilen} metric {Metrik} line {Liniendiagramm} bar {Balkendiagramm} table {Tabelle} review {Neueste Bewertung} compare {Vergleich} image {Bild} text {Text} clock {Uhr} status {Status} countdown {Countdown} gauge {Ziel} other {Widget}} hinzufügen",
@@ -613,6 +615,9 @@ export const studioDe: Catalog<typeof studioEn> = {
       more: "Mehr",
       discard: "Änderungen verwerfen",
       nothingToDiscard: "Keine Änderungen zum Verwerfen.",
+      nothingToUndo: "Nichts rückgängig zu machen.",
+      nothingToRedo: "Nichts zu wiederholen.",
+      noSlideToPlay: "Es gibt keine Folie zum Abspielen.",
       shortcuts: "Tastenkürzel",
       openPage: "Dashboard-Seite öffnen",
       templateUpdate: "Vorlagen-Update prüfen",
@@ -643,6 +648,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       unreachableText:
         "Es wurde nichts gespeichert. Deine Änderungen sind noch da.",
       tryAgain: "Erneut versuchen",
+      dismiss: "Schließen",
       listsTitle: "Einige Daten konnten nicht aufgelistet werden",
       listsText:
         "Felder, die ein Modell oder eine Tabelle wählen, sind vielleicht leer.",
@@ -1138,9 +1144,6 @@ export const studioDe: Catalog<typeof studioEn> = {
       noWidgets: "Diese Folie hat keine Widgets.",
       noFilters:
         "Geteilte Filter richtest du auf einem größeren Bildschirm ein.",
-      nothingToUndo: "Nichts rückgängig zu machen.",
-      nothingToRedo: "Nichts zu wiederholen.",
-      noSlideToPlay: "Es gibt keine Folie zum Abspielen.",
       heldWidget:
         "{label} von „{widget}“ ist nicht fertig. Du kannst es auf einem größeren Bildschirm fertigstellen.",
       heldFormula:

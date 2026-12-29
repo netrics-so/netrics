@@ -412,11 +412,17 @@ describe("the sheet (720 to 1,019 px)", () => {
     const expand = q<HTMLButtonElement>(
       `button[aria-label="${LABELS.sheetExpand}"]`,
     );
+    // It says whether the sheet is open, as the handle does (#1455).
+    expect(expand.getAttribute("aria-expanded")).toBe("false");
+    expect(expand.getAttribute("aria-controls")).toBe(
+      handle().getAttribute("aria-controls"),
+    );
     await act(async () => expand.click());
     expect(onChange).toHaveBeenLastCalledWith("half");
     const collapse = q<HTMLButtonElement>(
       `button[aria-label="${LABELS.sheetCollapse}"]`,
     );
+    expect(collapse.getAttribute("aria-expanded")).toBe("true");
     await act(async () => collapse.click());
     expect(onChange).toHaveBeenLastCalledWith("peek");
   });

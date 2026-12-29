@@ -7,12 +7,12 @@ import {
   appPortfolioHref,
   customApiHref,
   customApisHref,
-  dataHref,
   dataRecordHref,
   studioHref,
   templateUpdateHref,
   connectionHref,
   dashboardHref,
+  dataHref,
   dashboardsHref,
   developerPortfolioHref,
   developerProductsHref,
@@ -114,6 +114,8 @@ describe("build-links", () => {
     expect(appPortfolioHref("w1")).toBe(`${W}/dashboards/stores`);
     expect(developerPortfolioHref("w1")).toBe(`${W}/dashboards/developer`);
     expect(addSourceHref("w1")).toBe(`${W}/connections/new`);
+    expect(dataHref("w1")).toBe(`${W}/data`);
+    expect(dataHref("w 1")).toBe("/workspaces/w%201/data");
     expect(connectionHref("w1", "c 1")).toBe(`${W}/connections/c%201`);
     expect(developerProductsHref("w1", "r1")).toBe(
       `${W}/dashboards/developer/products/r1`,

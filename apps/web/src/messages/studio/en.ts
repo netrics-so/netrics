@@ -46,6 +46,8 @@ export const studioEn = {
       empty: "This slide is empty. Add a widget from “Add widget”.",
       readoutNoRoom: "{w} × {h} · no room here",
       dragCancelled: "Drag cancelled.",
+      dragCancelledToSave:
+        "Drag cancelled to save. The widget stays where it was.",
       toReview: "To review",
       toReviewLabel: "Placed automatically, to review",
       keyboardHelpCustom:
@@ -588,6 +590,9 @@ export const studioEn = {
       more: "More",
       discard: "Discard changes",
       nothingToDiscard: "No changes to discard.",
+      nothingToUndo: "Nothing to undo.",
+      nothingToRedo: "Nothing to redo.",
+      noSlideToPlay: "There is no slide to play.",
       shortcuts: "Keyboard shortcuts",
       openPage: "Open dashboard page",
       templateUpdate: "Review template update",
@@ -618,6 +623,7 @@ export const studioEn = {
       unreachableTitle: "netrics cannot be reached",
       unreachableText: "Nothing was saved. Your changes are still here.",
       tryAgain: "Try again",
+      dismiss: "Dismiss",
       listsTitle: "Some data could not be listed",
       listsText: "Fields that choose a model or table may be empty.",
       copyRefused: "The copy was not saved: {message}",
@@ -1100,9 +1106,6 @@ export const studioEn = {
       widgetTitles: "Widget titles",
       noWidgets: "This slide has no widgets.",
       noFilters: "Shared filters are set up on a larger screen.",
-      nothingToUndo: "Nothing to undo.",
-      nothingToRedo: "Nothing to redo.",
-      noSlideToPlay: "There is no slide to play.",
       heldWidget:
         "{label} of “{widget}” is not finished. You can finish it on a larger screen.",
       heldFormula:

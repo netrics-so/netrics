@@ -21,6 +21,7 @@ import { useT } from "@/lib/i18n/client";
 import type { EditStep, StudioAction } from "@/lib/studio-document";
 import { findTable, type BindableTable } from "@/lib/studio-tables";
 import type { StudioConnection } from "@/lib/studio-widgets";
+import { dataHref } from "@/lib/build-links";
 
 import {
   GroupByField,
@@ -325,7 +326,7 @@ export function ModelMeasureDataFields({
     <>
       <InlineMessage tone="muted">
         {data("publishedOnly")}{" "}
-        <TextLink href={`/workspaces/${props.workspaceId}/data`}>
+        <TextLink href={dataHref(props.workspaceId)}>
           {data("editModels")}
         </TextLink>
       </InlineMessage>

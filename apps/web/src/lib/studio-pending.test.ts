@@ -139,4 +139,27 @@ describe("pending edits", () => {
     );
     expect(chosen).toEqual(["image-2"]);
   });
+
+  it("applies an answer before it stops counting: what waits for the count finds it in the draft (#1455)", async () => {
+    const pending = pendingEdits();
+    const track = <V>(work: Promise<V>, isCurrent?: () => boolean) =>
+      pending.track(work, isCurrent);
+    const draft: string[] = [];
+    // What Save (enabled again) or a save held up would see.
+    const seenAtSettle: string[][] = [];
+    pending.subscribe(() => {
+      if (pending.count === 0) seenAtSettle.push([...draft]);
+    });
+    let answer!: (columns: string) => void;
+    const check = applyWhileCurrent(
+      track,
+      new Promise<string>((resolve) => (answer = resolve)),
+      () => true,
+      (columns) => draft.push(columns),
+    );
+    expect(pending.count).toBe(1);
+    answer("id, email");
+    await check;
+    expect(seenAtSettle).toEqual([["id, email"]]);
+  });
 });

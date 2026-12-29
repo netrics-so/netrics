@@ -20,6 +20,7 @@ import { Tooltip } from "@netrics/ui/components/tooltip";
 import { BREAKPOINTS } from "@netrics/ui/lib/breakpoints";
 
 import { ShowOnScreensFlyout } from "@/components/build/show-on-screens-flyout";
+import { dashboardHref } from "@/lib/build-links";
 import { useT } from "@/lib/i18n/client";
 
 import { useStudio } from "../context/studio-context";
@@ -137,11 +138,13 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
   // Named, so it is told apart from another retry in sight (#1470).
   const retryText = useListWords()("screens").retry;
 
-  const saving = session.saving;
   const name = draft.name.trim() || t("untitled");
   const {
     chipText,
     saveReason,
+    undoReason,
+    redoReason,
+    playReason,
     showOnScreens,
     playable,
     canDiscard,
@@ -239,8 +242,8 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
         shortcut={keys?.undo}
         aria-keyshortcuts="Control+Z Meta+Z"
         onClick={() => dispatch({ type: "undo" })}
-        disabled={state.past.length === 0 || saving}
-        disabledReason={saving ? common("saving") : undefined}
+        disabled={undoReason !== null}
+        disabledReason={undoReason ?? undefined}
       />
       <IconButton
         variant="ghost"
@@ -249,8 +252,8 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
         shortcut={keys?.redo}
         aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y"
         onClick={() => dispatch({ type: "redo" })}
-        disabled={state.future.length === 0 || saving}
-        disabledReason={saving ? common("saving") : undefined}
+        disabled={redoReason !== null}
+        disabledReason={redoReason ?? undefined}
       />
       {/* Play and Show on screens with their words where the bar has room
           for them beside a long name (from 1,360 px of bar, so a German
@@ -263,6 +266,7 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
         icon="play"
         onClick={() => setPlaying(true)}
         disabled={!playable}
+        disabledReason={playReason ?? undefined}
         className="shrink-0 max-narrow:hidden @max-[85rem]/stage-bar:hidden"
       >
         {editor("play")}
@@ -273,6 +277,7 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
         label={editor("play")}
         onClick={() => setPlaying(true)}
         disabled={!playable}
+        disabledReason={playReason ?? undefined}
         className="max-narrow:hidden @min-[85rem]/stage-bar:hidden"
       />
       <Button
@@ -319,6 +324,7 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
               <DropdownMenuItem
                 icon="play"
                 disabled={!playable}
+                disabledReason={playReason ?? undefined}
                 onClick={() => setPlaying(true)}
               >
                 {editor("play")}
@@ -348,11 +354,7 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
           </DropdownMenuItem>
           <DropdownMenuItem
             icon="external-link"
-            render={
-              <Link
-                href={`/workspaces/${workspaceId}/dashboards/${dashboardId}`}
-              />
-            }
+            render={<Link href={dashboardHref(workspaceId, dashboardId)} />}
           >
             {t("openPage")}
           </DropdownMenuItem>

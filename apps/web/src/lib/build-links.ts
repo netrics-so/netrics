@@ -212,6 +212,15 @@ export function addSourceHref(workspaceId: string): string {
  * above). The Team page's href is the Admin area's (admin-links.ts).
  */
 
+/**
+ * The Data area (Data & measures): where a Studio field that lists
+ * models or tables leads when it has none to offer, and the Build area's
+ * way into it (dataRecordHref below for one record).
+ */
+export function dataHref(workspaceId: string): string {
+  return workspacePath(workspaceId, "data");
+}
+
 /** The Connected list (`?filter=` as its tiles write it). */
 export function sourcesHref(
   workspaceId: string,
@@ -249,11 +258,6 @@ export function developerProductHref(
 /*
  * Where the Build area leads into Data & measures and the custom APIs.
  */
-
-/** Data & measures. */
-export function dataHref(workspaceId: string): string {
-  return workspacePath(workspaceId, "data");
-}
 
 /** A record's editor in Data & measures (`?model=<id>`, …). */
 export function dataRecordHref(

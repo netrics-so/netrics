@@ -107,4 +107,37 @@ describe("the slide sheet", () => {
       ).value,
     ).toBe("Greeting");
   });
+
+  it("while a save runs, review mode's slides and filter bar are inert, the bar and the banner are not (#1455)", async () => {
+    // The save is held: it runs until the test ends.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method !== undefined && init.method !== "GET"
+          ? new Promise<Response>(() => {})
+          : new Response("{}", { status: 503 }),
+      ),
+    );
+    ({ unmount } = await mountStudio(
+      testDashboard([
+        { id: ID(5), name: "Sales", widgets: [textWidget(10)] },
+        { id: ID(6), name: "Team" },
+      ]),
+    ));
+    await settle();
+    const edit = byRole("button", "Edit slide 1");
+    expect(edit.closest("[inert]")).toBeNull();
+    await click(edit);
+    const sheet = byRole("dialog", "Slide 1");
+    await type(byRole("textbox", t.slideTab.name, sheet), "Revenue");
+    await click(byRole("button", common.done, sheet));
+    await settle(300);
+    const bar = byRole("toolbar", t.bar.label);
+    await click(byRole("button", common.save, bar));
+    expect(bar.textContent).toContain(common.saving);
+    // Nothing that edits the draft takes a press or typing meanwhile.
+    expect(byRole("button", "Edit slide 1").closest("[inert]")).not.toBeNull();
+    expect(byRole("list", t.review.slides).closest("[inert]")).not.toBeNull();
+    expect(bar.closest("[inert]")).toBeNull();
+  });
 });
