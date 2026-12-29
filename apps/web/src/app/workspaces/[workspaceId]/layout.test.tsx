@@ -101,6 +101,27 @@ describe("the workspace layout", () => {
     expect(document.body.textContent).not.toMatch(/localhost|http|API/);
   });
 
+  for (const query of ["?q=%5Cx", "?q=%0Ax"]) {
+    it(`an address no next may be (${query}) still says netrics cannot be reached, Try again on the workspace`, async () => {
+      request.path = `/workspaces/${W}/team${query}`;
+      member.requireMembership.mockRejectedValue(new ApiUnreachableError());
+      const page = (await WorkspaceLayout({
+        params: params(),
+        children: null,
+      })) as ReactElement<{ children: ReactElement<{ retryHref: string }> }>;
+      expect(page.type).toBe(SiteFrame);
+      expect(page.props.children.props.retryHref).toBe(`/workspaces/${W}`);
+    });
+  }
+
+  it("TV mode with such an address keeps the wall-screen rule too", async () => {
+    request.path = `/workspaces/${W}/dashboards/d1/tv?q=%5Cx`;
+    member.requireMembership.mockRejectedValue(new ApiUnreachableError());
+    await expect(
+      WorkspaceLayout({ params: params(), children: null }),
+    ).rejects.toBeInstanceOf(ApiUnreachableError);
+  });
+
   it("TV mode keeps its wall-screen rule: the failure goes on to its boundary, no frame, no button", async () => {
     request.path = `/workspaces/${W}/dashboards/d1/tv`;
     member.requireMembership.mockRejectedValue(new ApiUnreachableError());

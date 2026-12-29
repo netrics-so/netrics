@@ -32,3 +32,14 @@ export function requestPathValue(url: {
 export function requestPath(headers: Pick<Headers, "get">): string | null {
   return safeNextPath(headers.get(REQUEST_PATH_HEADER));
 }
+
+/**
+ * The path alone of this request's address, as the proxy named it, or
+ * null without one: what decides the surface (a wall screen or not),
+ * whatever its query holds. Never a `next` or a link (requestPath is).
+ */
+export function requestPathname(headers: Pick<Headers, "get">): string | null {
+  const value = headers.get(REQUEST_PATH_HEADER);
+  if (!value?.startsWith("/")) return null;
+  return value.split(/[?#]/)[0] ?? null;
+}

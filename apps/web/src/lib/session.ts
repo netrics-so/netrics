@@ -87,7 +87,7 @@ export class ApiUnreachableError extends Error {
  * Sign in, and back to this request's page afterwards (`next`, the
  * address the proxy names; left out when it is no page of this origin).
  */
-export async function redirectToSignIn(): Promise<never> {
+async function redirectToSignIn(): Promise<never> {
   const next = requestPath(await headers());
   redirect(loginHref(next ? { next } : {}));
 }

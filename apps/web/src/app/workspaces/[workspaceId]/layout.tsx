@@ -14,7 +14,7 @@ import { getCurrentMe } from "@/lib/current-user";
 import { requireMembership, type MemberSession } from "@/lib/membership";
 import { MENU_COOKIE, parseMenu } from "@/lib/preferences";
 import { projectChoices, type ProjectList } from "@/lib/project-scope";
-import { requestPath } from "@/lib/request-path";
+import { requestPath, requestPathname } from "@/lib/request-path";
 import { isWallScreen } from "@/lib/screen-surface";
 import { ApiUnreachableError } from "@/lib/session";
 
@@ -79,11 +79,18 @@ export default async function WorkspaceLayout({
     headers(),
   ]);
   if (member === null) {
-    const here = requestPath(requestHeaders);
-    if (isWallScreen(here?.split(/[?#]/)[0])) throw new ApiUnreachableError();
+    // The surface by the path alone; "Try again" on the whole address
+    // when it is one a link may hold, else on the workspace.
+    if (isWallScreen(requestPathname(requestHeaders)))
+      throw new ApiUnreachableError();
     return (
       <SiteFrame me={me}>
-        <EntryUnavailable retryHref={here ?? `/workspaces/${workspaceId}`} />
+        <EntryUnavailable
+          retryHref={
+            requestPath(requestHeaders) ??
+            `/workspaces/${encodeURIComponent(workspaceId)}`
+          }
+        />
       </SiteFrame>
     );
   }

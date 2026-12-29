@@ -1,4 +1,9 @@
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+
 import { expect, test, type Page } from "@playwright/test";
+
+import { THEME_COOKIE } from "../apps/web/src/lib/preference-cookies.ts";
 
 import { shellDe } from "../apps/web/src/messages/shell/de.ts";
 import { shellEn } from "../apps/web/src/messages/shell/en.ts";
@@ -13,6 +18,10 @@ import {
 import { hydrated } from "./support/hydrated.ts";
 import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import {
+  expectNoA11yViolations,
+  expectNoHorizontalOverflow,
+} from "./visual/variants.ts";
 
 // The pages outside the shell (stage 4 of milestone 18, spec "Testing"):
 // status, not found, the site frame. Written against today's pages and
@@ -306,4 +315,103 @@ test("from 720 px the account menu's arrow keys move only between the rows on sc
   await expect(signOut).toBeFocused();
   await page.keyboard.press("Home");
   await expect(settings).toBeFocused();
+});
+
+/** A port nothing listens on right now. */
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() =>
+        typeof address === "object" && address
+          ? resolve(address.port)
+          : reject(new Error("no port")),
+      );
+    });
+  });
+}
+
+/**
+ * A second web app from the same build whose API cannot be reached
+ * (NETRICS_API_URL on a port nothing listens on): the only way to make
+ * the server's session check fail, which no browser route can (#1500).
+ * Its origin and a stop that ends the process this test started.
+ */
+async function webWithoutApi(): Promise<{
+  origin: string;
+  stop: () => void;
+}> {
+  const [port, deadApi] = await Promise.all([freePort(), freePort()]);
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    NETRICS_API_URL: `http://127.0.0.1:${deadApi}`,
+  };
+  // Its own origin, so no canonical-host redirect leads back to the stack's.
+  delete env.NETRICS_APP_ORIGIN;
+  delete env.NETRICS_PAIRING_HOST;
+  const child = spawn(
+    process.execPath,
+    ["node_modules/next/dist/bin/next", "start", "--port", String(port)],
+    { cwd: "apps/web", env, stdio: "ignore" },
+  );
+  const origin = `http://localhost:${port}`;
+  const stop = () => {
+    child.kill();
+  };
+  try {
+    await expect
+      .poll(
+        async () =>
+          (await fetch(`${origin}/healthz`).catch(() => null))?.status ?? 0,
+        { timeout: 60_000 },
+      )
+      .toBe(200);
+  } catch (error) {
+    stop();
+    throw error;
+  }
+  return { origin, stop };
+}
+
+test("a workspace page whose session cannot be checked says netrics cannot be reached in the site frame: Try again on the same address; axe and 320 px, light and dark (#1500)", async ({
+  page,
+}, testInfo) => {
+  test.slow();
+  const locale = testInfo.project.name as Locale;
+  const t = authText(locale).entryUnavailable;
+  const web = await webWithoutApi();
+  try {
+    const path =
+      "/workspaces/00000000-0000-4000-8000-000000001500/team?tab=members";
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const theme of ["light", "dark"] as const) {
+      await page
+        .context()
+        .addCookies([{ name: THEME_COOKIE, value: theme, url: web.origin }]);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const answer = await page.goto(`${web.origin}${path}`);
+      // Never kept by a cache: the next load asks again.
+      expect(answer?.headers()["cache-control"]).toContain("no-store");
+      await expect(page).toHaveURL(`${web.origin}${path}`);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await expect(
+        page.getByRole("heading", { level: 1, name: t.title, exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t.description, { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByTestId("site-frame").getByTestId("entry-unavailable"),
+      ).toBeVisible();
+      const retry = page.getByTestId("entry-unavailable").getByRole("link");
+      await expect(retry).toHaveAttribute("href", path);
+      await expectNoA11yViolations(page);
+      await page.setViewportSize({ width: 320, height: 700 });
+      await expectNoHorizontalOverflow(page);
+    }
+  } finally {
+    web.stop();
+  }
 });
