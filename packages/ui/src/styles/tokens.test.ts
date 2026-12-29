@@ -362,6 +362,9 @@ describe("tokens.css", () => {
       ...["--background", "--surface"].map(
         (surface): [string, string, number] => ["--accent", surface, 3],
       ),
+      // An off Switch: its thumb (the surface) on its track (--ink-faint),
+      // the track on the row (--background, the pairs above).
+      ["--surface", "--ink-faint", 3],
       // A read-only ticked checkbox: the muted ink box on the surfaces,
       // and the tick on it (its unticked box keeps the --ink-faint border).
       ...["--background", "--surface", "--subtle"].map(

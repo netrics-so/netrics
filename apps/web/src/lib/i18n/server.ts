@@ -8,6 +8,7 @@ import {
   type WebNamespace,
   type WebTranslator,
 } from "./catalogs";
+import { GALLERY_CATALOGS } from "./gallery-catalogs";
 import { instanceDefaultLocale, requestLocale } from "./locale";
 import { getCurrentMe } from "@/lib/current-user";
 import { forcedLocale } from "@/lib/gallery-request";
@@ -30,9 +31,18 @@ export const getLocale = cache(async (): Promise<Locale> => {
   });
 });
 
-/** A translator for server components: `const t = await getT("account")`. */
+/**
+ * A translator for server components: `const t = await getT("account")`.
+ * The server has every string, the gallery's too (no page ships them).
+ */
 export async function getT<N extends WebNamespace>(
   namespace: N,
 ): Promise<WebTranslator<N>> {
-  return webTranslator(await getLocale(), namespace);
+  const locale = await getLocale();
+  return webTranslator(
+    locale,
+    namespace,
+    GALLERY_CATALOGS[locale],
+    GALLERY_CATALOGS.en,
+  );
 }

@@ -6,7 +6,7 @@ import { commonEn } from "./common/en";
 import { customApiEn } from "./custom-api/en";
 import { dashboardsEn } from "./dashboards/en";
 import { formatsEn } from "./formats/en";
-import { galleryEn } from "./gallery/en";
+import type { galleryEn } from "./gallery/en";
 import { goalsEn } from "./goals/en";
 import { screenEn } from "./screen/en";
 import { screensEn } from "./screens/en";
@@ -43,7 +43,6 @@ export const EN_AREAS = {
   sources: sourcesEn,
   data: dataEn,
   customApi: customApiEn,
-  gallery: galleryEn,
 } as const;
 
 export const en = {
@@ -63,7 +62,14 @@ export const en = {
   ...sourcesEn,
   ...dataEn,
   ...customApiEn,
-  ...galleryEn,
 } as const;
 
-export type WebMessages = typeof en;
+/**
+ * The catalog every page gets: all areas but the gallery's, whose strings
+ * only /gallery reads (lib/i18n/gallery-catalogs.ts adds them there and
+ * on the server), so no other page ships them.
+ */
+export type AppMessages = typeof en;
+
+/** Every message, the gallery's included: what a translator is typed by. */
+export type WebMessages = AppMessages & typeof galleryEn;

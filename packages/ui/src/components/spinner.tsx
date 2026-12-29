@@ -1,4 +1,6 @@
-import type { ComponentProps } from "react";
+"use client";
+
+import { useEffect, useState, type ComponentProps } from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
@@ -29,8 +31,17 @@ export type SpinnerProps = Omit<ComponentProps<"span">, "children"> & {
   label: string;
 };
 
-/** Something is loading: a status that screen readers announce. */
+/**
+ * Something is loading: a status that screen readers announce. A live
+ * region is announced when its content changes, not when it arrives with
+ * its content, so the status is drawn silent (on the server and in the
+ * first render) and its words are added once it is on the page: a
+ * Spinner that is there from the start (a page's loading state) is
+ * announced too.
+ */
 export function Spinner({ label, className, ...props }: SpinnerProps) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   return (
     <span
       role="status"
@@ -39,7 +50,7 @@ export function Spinner({ label, className, ...props }: SpinnerProps) {
       {...props}
     >
       <SpinnerMark />
-      <span className="sr-only">{label}</span>
+      {mounted ? <span className="sr-only">{label}</span> : null}
     </span>
   );
 }

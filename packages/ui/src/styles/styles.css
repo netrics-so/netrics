@@ -253,6 +253,14 @@
   --animate-flip-fall: flip-fall var(--dur-flip) both;
   --animate-flip-land: flip-land var(--dur-flip) both;
 
+  /*
+   * Not motion: a tab list's snapping ends 150 ms after it is drawn (a
+   * discrete switch to scroll-snap-type: none, kept), so the server's
+   * list, placed on its selected tab at its first layout, scrolls freely
+   * before it hydrates and without scripts (tabs.tsx).
+   */
+  --animate-scroll-unsnap: scroll-unsnap 1ms 150ms forwards;
+
   @keyframes rise-in {
     from {
       opacity: 0;
@@ -298,6 +306,12 @@
   @keyframes bump {
     40% {
       scale: 1.035;
+    }
+  }
+
+  @keyframes scroll-unsnap {
+    to {
+      scroll-snap-type: none;
     }
   }
 

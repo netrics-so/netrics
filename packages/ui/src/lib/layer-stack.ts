@@ -19,9 +19,14 @@ import { useCallback, useLayoutEffect, useRef } from "react";
  *   not matter in which order the listeners hear it;
  * - one pointer press dismisses one layer: a Select closes on the press's
  *   pointerdown, a flyout on its click; once a layer has accepted an
- *   outside press, the rest of that press (until the next pointerdown) is
- *   ignored by the others. A flyout with unsaved changes therefore does
- *   not ask to discard when a press on its backdrop only closed a popup.
+ *   outside press, the rest of that press (until the next pointerdown, or
+ *   a click without a pointer) is ignored by the others. A flyout with
+ *   unsaved changes therefore does not ask to discard when a press on its
+ *   backdrop only closed a popup.
+ *
+ * A layer opened inside another one registers after it, also when both
+ * open in one render (defaultOpen): Base UI renders a popup's content
+ * only once its portal exists, a commit later than the layer around it.
  *
  * Tooltips do not register: one closes on any press, and must not swallow
  * the press that closes a flyout. Base UI closes an open tooltip alone on
@@ -61,7 +66,7 @@ export function createLayerStack() {
       if (index >= 0) open.splice(index, 1);
     },
     isTop,
-    /** A new pointer press begins (pointerdown, before any layer hears it). */
+    /** A new press begins (before any layer hears it: listenForPresses). */
     startPress() {
       pressHandled = false;
     },
@@ -105,13 +110,24 @@ export function isAnyLayerOpen(): boolean {
 
 let listening = false;
 /**
- * Marks the start of every pointer press, in the capture phase, before
- * Base UI's own outside-press listeners (added later, when a popup opens).
+ * Marks the start of every press on the window in the capture phase, so
+ * before any dismissal listener of Base UI hears it (those listen on the
+ * document), whichever was added first. A pointer press starts on its
+ * pointerdown; a click without a pointer (a key on a button, a script's
+ * click(): `detail` 0) is a press of its own, so it is never taken for
+ * the rest of a press that already closed a layer.
  */
 function listenForPresses() {
-  if (listening || typeof document === "undefined") return;
+  if (listening || typeof window === "undefined") return;
   listening = true;
-  document.addEventListener("pointerdown", () => layers.startPress(), true);
+  window.addEventListener("pointerdown", () => layers.startPress(), true);
+  window.addEventListener(
+    "click",
+    (event) => {
+      if (event.detail === 0) layers.startPress();
+    },
+    true,
+  );
 }
 
 /**
