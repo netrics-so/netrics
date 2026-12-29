@@ -55,7 +55,9 @@ export function IdentityTab({
   const locale = useLocale();
   const notify = useNotify();
   const form = useProductIdentity({ workspaceId, requestId, products });
-  const leaveDialog = useLeaveGuard(form.dirty, t("unsaved"), {
+  // While a save is on its way the work is being saved, not dropped:
+  // leaving does not ask to leave without saving (the save lands).
+  const leaveDialog = useLeaveGuard(form.dirty && !form.saving, t("unsaved"), {
     history: true,
   });
   const busy = form.saving || form.pending !== null;

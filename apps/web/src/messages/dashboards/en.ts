@@ -20,8 +20,8 @@ export const dashboardsEn = {
       "{count, plural, one {# app icon could not be loaded.} other {# app icons could not be loaded.}}",
     iconsRetry: "Retry",
     iconsRetrying: "Loading icons…",
-    pricingAutoPaid: "Automatic (now paid: proceeds in the last 90 days)",
-    pricingAutoFree: "Automatic (now free: no proceeds in the last 90 days)",
+    pricingAutoPaid: "Automatic: paid",
+    pricingAutoFree: "Automatic: free",
     pricingPaid: "Paid",
     pricingFree: "Free",
     websiteNone: "No website",
@@ -1276,7 +1276,7 @@ export const dashboardsEn = {
     identity: {
       useWebsite: "Use {name}",
       description:
-        "The icon, paid or free, and the website of each app, for the app slides; a free app’s slide leaves revenue out. Saved on their own, without a review.",
+        "The icon, paid or free, and the website of each app, for the app slides; a free app’s slide leaves revenue out. Automatic counts an app as paid while it had proceeds in the last 90 days. Saved on their own, without a review.",
       table: "App identity",
       app: "App",
       pricing: "Paid or free",

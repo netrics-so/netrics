@@ -19,7 +19,7 @@ import {
   linkStoreTemplateProducts,
 } from "@/lib/api";
 import { useLocale } from "@/lib/i18n/client";
-import { linkSuggestions } from "@/lib/product-links";
+import { byName, linkSuggestions } from "@/lib/product-links";
 import { randomUuid } from "@/lib/uuid";
 
 /*
@@ -85,26 +85,6 @@ export function linkRequest(
       apps: apps.map(({ connectionId, appId }) => ({ connectionId, appId })),
     })),
   };
-}
-
-/**
- * Products in a stable order (the API's follows ids): by name, then by
- * store, then by id.
- */
-export function byName(
-  products: readonly Product[],
-  locale: string,
-): Product[] {
-  const collator = new Intl.Collator(locale, { sensitivity: "base" });
-  return [...products].sort(
-    (a, b) =>
-      collator.compare(a.name, b.name) ||
-      collator.compare(
-        a.apps[0]?.connectorId ?? "",
-        b.apps[0]?.connectorId ?? "",
-      ) ||
-      (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0),
-  );
 }
 
 /** A suggested link: apps of no link yet that seem to be one product. */

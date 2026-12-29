@@ -4,11 +4,7 @@ import { useMemo, useState } from "react";
 
 import type { StoreTemplateOptions } from "@netrics/contracts";
 
-import {
-  installStoreTemplate,
-  listConnectionResources,
-  listStoreTemplateOptions,
-} from "@/lib/api";
+import { installStoreTemplate, listStoreTemplateOptions } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useTemplateInstall } from "@/lib/template-install";
 import {
@@ -26,6 +22,7 @@ import {
   type ProductGroup,
   type StoreInstallStep,
 } from "./install-steps";
+import { refreshStoreApps, withReadApps } from "./refresh-store-apps";
 
 /*
  * The App Portfolio install wizard's state and requests (plan Task 22),
@@ -321,21 +318,10 @@ export function useStoreInstall(input: StoreInstallInput) {
     setRefreshing(true);
     setRefreshFailed(false);
     setRefreshed(false);
-    let failed = false;
-    const targets = chosen;
-    for (let offset = 0; offset < targets.length; offset += 4) {
-      const batch = targets.slice(offset, offset + 4);
-      const results = await Promise.allSettled(
-        batch.map((connection) =>
-          listConnectionResources(workspaceId, connection.id),
-        ),
-      );
-      results.forEach((outcome, index) => {
-        if (outcome.status === "rejected") {
-          failed = true;
-          return;
-        }
-        const connectionId = batch[index]!.id;
+    const answered = await refreshStoreApps(
+      workspaceId,
+      chosen,
+      (connectionId, read) =>
         setOptions((current) =>
           current
             ? {
@@ -343,25 +329,15 @@ export function useStoreInstall(input: StoreInstallInput) {
                   connection.id === connectionId
                     ? {
                         ...connection,
-                        apps: [
-                          ...new Map(
-                            [
-                              ...connection.apps,
-                              ...outcome.value.resources.map((app) => ({
-                                id: app.id,
-                                name: app.name,
-                              })),
-                            ].map((app) => [app.id, app]),
-                          ).values(),
-                        ],
+                        apps: withReadApps(connection.apps, read),
                       }
                     : connection,
                 ),
               }
             : current,
-        );
-      });
-    }
+        ),
+    );
+    const failed = !answered;
     setRefreshFailed(failed);
     setRefreshed(!failed);
     setRefreshing(false);

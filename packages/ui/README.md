@@ -1598,7 +1598,10 @@ the page, which turns serialisable rows and catalog text into columns.
   `priority: "always"`) puts the column's `label` over its value in a
   stacked row, where no header is shown: a control's name over the
   control (hidden from assistive technology; the control keeps its own
-  name).
+  name). It is left out where it cannot stand: on the primary column
+  (the row's name needs none), on a `truncate` column (one cut line),
+  in `overflow="scroll"` (rows never stack there) and for an empty
+  `label` (no empty block over the value).
   `align: "end"` for figures (tabular numerals). `truncate` cuts a cell
   to one line with the whole text as its title while cut; nothing ever
   scrolls sideways.

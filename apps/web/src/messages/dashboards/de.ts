@@ -20,10 +20,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       "{count, plural, one {# App-Icon konnte nicht geladen werden.} other {# App-Icons konnten nicht geladen werden.}}",
     iconsRetry: "Erneut versuchen",
     iconsRetrying: "Icons werden geladen …",
-    pricingAutoPaid:
-      "Automatisch (jetzt kostenpflichtig: Erlöse in den letzten 90 Tagen)",
-    pricingAutoFree:
-      "Automatisch (jetzt kostenlos: keine Erlöse in den letzten 90 Tagen)",
+    pricingAutoPaid: "Automatisch: kostenpflichtig",
+    pricingAutoFree: "Automatisch: kostenlos",
     pricingPaid: "Kostenpflichtig",
     pricingFree: "Kostenlos",
     websiteNone: "Keine Website",
@@ -1303,7 +1301,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     identity: {
       useWebsite: "{name} übernehmen",
       description:
-        "Icon, kostenpflichtig oder kostenlos und Website jeder App, für die App-Folien; die Folie einer kostenlosen App lässt den Umsatz weg. Wird direkt gespeichert, ohne Prüfung.",
+        "Icon, kostenpflichtig oder kostenlos und Website jeder App, für die App-Folien; die Folie einer kostenlosen App lässt den Umsatz weg. Automatisch zählt eine App als kostenpflichtig, solange sie in den letzten 90 Tagen Erlöse hatte. Wird direkt gespeichert, ohne Prüfung.",
       table: "App-Identität",
       app: "App",
       pricing: "Kostenpflichtig oder kostenlos",

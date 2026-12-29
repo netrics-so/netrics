@@ -83,7 +83,9 @@ export function ProductsTab({
       alive.current = false;
     };
   }, []);
-  const leaveDialog = useLeaveGuard(form.dirty, t("unsaved"), {
+  // While a save is on its way the work is being saved, not dropped:
+  // leaving does not ask to leave without saving (the save lands).
+  const leaveDialog = useLeaveGuard(form.dirty && !form.saving, t("unsaved"), {
     history: true,
   });
   const store = (app: App) =>
@@ -236,7 +238,9 @@ export function ProductsTab({
           {form.error}
         </p>
       ) : null}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      {/* What Save does, then Save at the start of the row, as Review
+          changes (Apps) and Save app identity (Identity). */}
+      <div className="flex min-w-0 flex-col gap-2">
         <p
           role="status"
           className="m-0 text-[13px] leading-5 text-ink-muted tabular-nums"

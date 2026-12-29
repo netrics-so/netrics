@@ -12,7 +12,6 @@ import {
   apiErrorMessage,
   changeStoreTemplateScope,
   getStoreTemplateScopePlan,
-  listConnectionResources,
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import {
@@ -21,6 +20,7 @@ import {
   type Decisions,
 } from "@/lib/store-updates";
 
+import { refreshStoreApps, withReadApps } from "../refresh-store-apps";
 import { withChoice } from "../updates/[requestId]/update/decisions";
 import type { AppChoice } from "../use-store-install";
 
@@ -221,43 +221,19 @@ export function useInstallScope(input: InstallScopeInput) {
     setRefreshing(true);
     setRefreshFailed(false);
     setRefreshed(false);
-    let failed = false;
-    const targets = chosen;
-    for (let offset = 0; offset < targets.length; offset += 4) {
-      const batch = targets.slice(offset, offset + 4);
-      const results = await Promise.allSettled(
-        batch.map((connection) =>
-          listConnectionResources(workspaceId, connection.id),
-        ),
-      );
-      results.forEach((outcome, index) => {
-        if (outcome.status === "rejected") {
-          failed = true;
-          return;
-        }
-        const connectionId = batch[index]!.id;
+    const answered = await refreshStoreApps(
+      workspaceId,
+      chosen,
+      (connectionId, read) =>
         setOptions((current) => ({
           connections: current.connections.map((connection) =>
             connection.id === connectionId
-              ? {
-                  ...connection,
-                  apps: [
-                    ...new Map(
-                      [
-                        ...connection.apps,
-                        ...outcome.value.resources.map((app) => ({
-                          id: app.id,
-                          name: app.name,
-                        })),
-                      ].map((app) => [app.id, app]),
-                    ).values(),
-                  ],
-                }
+              ? { ...connection, apps: withReadApps(connection.apps, read) }
               : connection,
           ),
-        }));
-      });
-    }
+        })),
+    );
+    const failed = !answered;
     busy.current.refresh = false;
     if (!alive.current) return;
     setRefreshFailed(failed);

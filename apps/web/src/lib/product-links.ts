@@ -273,3 +273,27 @@ export function productSuggestions<T extends ProductCandidate>(
   }
   return suggested;
 }
+
+/**
+ * An App Portfolio's products in a stable order (the API's follows ids):
+ * by name, then by store, then by id, so an app's two listings stand
+ * together. The Products and Identity tabs list them so.
+ */
+export function byName<
+  P extends {
+    name: string;
+    productId: string;
+    apps: readonly { connectorId: string }[];
+  },
+>(products: readonly P[], locale: string): P[] {
+  const collator = new Intl.Collator(locale, { sensitivity: "base" });
+  return [...products].sort(
+    (a, b) =>
+      collator.compare(a.name, b.name) ||
+      collator.compare(
+        a.apps[0]?.connectorId ?? "",
+        b.apps[0]?.connectorId ?? "",
+      ) ||
+      (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0),
+  );
+}
