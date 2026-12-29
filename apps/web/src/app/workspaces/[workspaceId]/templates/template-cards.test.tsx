@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -154,17 +153,13 @@ describe("TemplateCards", () => {
     expect(card(titles.developer).textContent).not.toContain("installed");
   });
 
-  it("shows every template when the sources could not be read, says so and tries again", async () => {
+  it("shows every template when the sources could not be read (the page's Banner says so)", async () => {
     await mount({ sources: null });
     expect(card(titles.stores).getAttribute("href")).toBe(
       appPortfolioHref("w1"),
     );
-    expect(document.body.textContent).toContain(t.sourcesUnread.title);
-    const retry = [...document.querySelectorAll("button")].find(
-      (button) => button.textContent === t.retry,
-    )!;
-    await act(async () => retry.click());
-    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(card(titles.stores).textContent).not.toContain(t.cards.needsSource);
+    expect(document.querySelector('[data-slot="banner"]')).toBeNull();
   });
 
   it("a role that may not install sees the templates disabled with the reason", async () => {

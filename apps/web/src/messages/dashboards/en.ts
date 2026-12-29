@@ -833,10 +833,6 @@ export const dashboardsEn = {
         description: "One empty slide in the format you choose.",
       },
     },
-    sourcesUnread: {
-      title: "Your sources could not be checked",
-      text: "Every template is shown; what each still needs shows again once your sources load.",
-    },
     retry: "Try again",
     installed: {
       title: "Installed",
@@ -873,10 +869,14 @@ export const dashboardsEn = {
       openDashboard: "Open dashboard",
     },
     empty: "Nothing installed yet.",
+    /** What could not be read: one Banner (or a line under another). */
     unread: {
-      stores: "Installed App portfolios could not be loaded",
-      developer: "Installed Developer portfolios could not be loaded",
-      text: "The others are listed. Try again in a moment.",
+      title: "Part of this page could not be loaded",
+      text: "{parts} could not be loaded. Every template is shown, and every install that was read is listed. Try again in a moment.",
+      line: "{parts} could not be loaded.",
+      sources: "your sources",
+      stores: "the installed App portfolios",
+      developer: "the installed Developer portfolios",
     },
   },
   /** The dashboard page's and the Studio's shared filter bar (stage 5, Task 18). */

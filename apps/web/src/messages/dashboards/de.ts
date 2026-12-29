@@ -862,10 +862,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         description: "Eine leere Folie im Format deiner Wahl.",
       },
     },
-    sourcesUnread: {
-      title: "Deine Quellen konnten nicht geprüft werden",
-      text: "Alle Vorlagen sind aufgeführt; was eine Vorlage noch braucht, erscheint wieder, sobald deine Quellen laden.",
-    },
     retry: "Erneut versuchen",
     installed: {
       title: "Installiert",
@@ -900,10 +896,12 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     },
     empty: "Noch nichts installiert.",
     unread: {
-      stores: "Installierte App-Portfolios konnten nicht geladen werden",
-      developer:
-        "Installierte Developer-Portfolios konnten nicht geladen werden",
-      text: "Die anderen sind aufgeführt. Versuche es gleich noch einmal.",
+      title: "Ein Teil dieser Seite konnte nicht geladen werden",
+      text: "{parts} konnten nicht geladen werden. Alle Vorlagen sind aufgeführt, ebenso jede Installation, die gelesen wurde. Versuche es gleich noch einmal.",
+      line: "{parts} konnten nicht geladen werden.",
+      sources: "deine Quellen",
+      stores: "die installierten App-Portfolios",
+      developer: "die installierten Developer-Portfolios",
     },
   },
   /** The dashboard page's and the Studio's shared filter bar (stage 5, Task 18). */

@@ -1,7 +1,5 @@
 "use client";
 
-import { Banner } from "@netrics/ui/components/banner";
-import { Button } from "@netrics/ui/components/button";
 import {
   chipLeastWidth,
   DataTable,
@@ -15,9 +13,8 @@ import {
   type StatusTone,
 } from "@netrics/ui/components/status-chip";
 import Link from "next/link";
-import { useMemo, useTransition, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
-import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import type { InstallRow, InstallStatus } from "./install-rows";
@@ -33,21 +30,17 @@ import type { InstallRow, InstallStatus } from "./install-rows";
  * (the scope page says the update comes first), not for a problem.
  *
  * The rows that need the person (an update to review or to carry on,
- * updateAction, for a role that may) also stand above the table in ONE
- * warning Banner: one install is named with its action as a button
- * ("Review update", named with the install); several are counted, each
- * a link of its own to its update, so no install is favoured over the
- * others and the page shows one notice, not a stack. Interim: the
- * package's DataTable keeps row actions in the row menu only (#1307).
- * The section's line counts them ("4 installed · 1 needs you"); while a
- * list is unread it is left out, since any count would be partial.
+ * updateAction, for a role that may: attentionRows) stand above the page
+ * in its one Banner (templates-banner.tsx). The section's line counts
+ * them ("4 installed · 1 needs you"); while a list is unread it is left
+ * out, since any count would be partial.
  *
  * The rows keep the API's order (oldest install first); a short list
  * needs no sorting, so the keyboard goes from the cards to the rows.
  *
- * Nothing installed is one line, no frame. A list that could not be read
- * (`unread`) is named by an info Banner with Try again, and then the line
- * is not shown: "nothing installed" would not be true.
+ * Nothing installed is one line, no frame. While a list could not be
+ * read (`unread`, said by the page's Banner) the line is not shown:
+ * "nothing installed" would not be true.
  */
 
 /** A status's chip tone (Task 24's installed page uses the same). */
@@ -123,21 +116,24 @@ function useColumns(): DataTableColumn<InstallRow>[] {
   }, [t, storesT, developerT, locale]);
 }
 
+/** The rows whose update the person can review or carry on. */
+export function attentionRows(
+  rows: readonly InstallRow[],
+  can: { update: boolean },
+): InstallRow[] {
+  return can.update
+    ? rows.filter((row) => row.updateAction !== null && row.updateHref)
+    : [];
+}
+
 export function InstallsTable({ rows, unread, can }: InstallsTableProps) {
   const t = useT("templatesPage");
   const updatesT = useT("storeUpdate");
   const locale = useLocale();
-  const refreshRoute = useRouteRefresh();
-  const [retrying, startRetry] = useTransition();
   const columns = useColumns();
-  // The rows whose update the person can review or carry on.
-  const attention = can.update
-    ? rows.filter((row) => row.updateAction !== null && row.updateHref)
-    : [];
+  const attention = attentionRows(rows, can);
   const updateLabel = (row: InstallRow) =>
     updatesT(`actions.${row.updateAction ?? "review"}`);
-  const namedLabel = (row: InstallRow) =>
-    t("attention.actionLabel", { action: updateLabel(row), name: row.name });
 
   function menuOf(row: InstallRow): ReactNode {
     const items: ReactNode[] = [];
@@ -201,69 +197,6 @@ export function InstallsTable({ rows, unread, can }: InstallsTableProps) {
           }
         : {})}
     >
-      {/* Interim until the DataTable has a visible row action (#1307). */}
-      {attention.length === 1 ? (
-        <Banner
-          tone="warning"
-          title={t(
-            attention[0]!.updateAction === "continue"
-              ? "attention.progress"
-              : "attention.update",
-            { name: attention[0]!.name },
-          )}
-          data-testid="install-attention"
-          action={
-            <Button variant="secondary" size="small" icon="refresh" asChild>
-              <Link
-                href={attention[0]!.updateHref!}
-                aria-label={namedLabel(attention[0]!)}
-              >
-                {updateLabel(attention[0]!)}
-              </Link>
-            </Button>
-          }
-        />
-      ) : attention.length > 1 ? (
-        <Banner
-          tone="warning"
-          title={t("attention.several", { count: attention.length })}
-          data-testid="install-attention"
-        >
-          <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
-            {attention.map((row) => (
-              <li key={row.requestId}>
-                <Link
-                  href={row.updateHref!}
-                  className="rounded-small font-medium underline underline-offset-2 outline-none focus-visible:focus-ring"
-                >
-                  {namedLabel(row)}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Banner>
-      ) : null}
-      {unread.map((template) => (
-        <Banner
-          key={template}
-          tone="info"
-          title={t(`unread.${template}`)}
-          data-testid={`installs-unread-${template}`}
-          action={
-            <Button
-              variant="secondary"
-              size="small"
-              icon="refresh"
-              loading={retrying}
-              onClick={() => startRetry(() => refreshRoute())}
-            >
-              {t("retry")}
-            </Button>
-          }
-        >
-          {t("unread.text")}
-        </Banner>
-      ))}
       {rows.length ? (
         <DataTable
           label={t("table.label")}
