@@ -17,13 +17,10 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/w",
 }));
-const asks = vi.fn();
+// The tabs' leave guard is tab-leave-guard.test.tsx's: none here.
 vi.mock("@/lib/leave-guard", async (original) => ({
   ...(await original<typeof import("@/lib/leave-guard")>()),
-  useLeaveGuard: (dirty: boolean) => {
-    asks(dirty);
-    return null;
-  },
+  useLeaveGuard: () => null,
 }));
 let form: Partial<InstallScope> = {};
 vi.mock("./use-install-scope", () => ({

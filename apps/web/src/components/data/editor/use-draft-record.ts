@@ -327,9 +327,15 @@ export function useDraftRecord<R extends DraftRecord>(
     ...options.conflict,
     overwrite: async (signal) => {
       if (!record) return kept();
-      // A draft edited since the restore met the conflict is the reader's
-      // own now: Save mine anyway saves it, never the restore over it.
-      if (conflictedRestore.current?.signature !== signature)
+      // A draft edited since restoring a version met the conflict is the
+      // reader's own now: Save mine anyway saves it, never the version
+      // over it. "Use latest inputs" saves the draft as shown, edits
+      // included, so it is run again as it is.
+      if (
+        conflictedRestore.current &&
+        conflictedRestore.current.version !== undefined &&
+        conflictedRestore.current.signature !== signature
+      )
         conflictedRestore.current = null;
       if (conflictedRestore.current) return restoreOverTheirs(signal);
       // The checks a normal save runs (M-1): nothing unsendable is sent.

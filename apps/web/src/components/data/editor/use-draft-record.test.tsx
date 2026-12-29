@@ -659,6 +659,30 @@ describe.each<Editor>(["preparation", "model"])(
       });
     });
 
+    it("Use latest inputs met a 409, then the draft was edited: Save mine anyway adopts the latest inputs with the edit", async () => {
+      const api = fakeApi();
+      api.adoptLatestInputs.mockRejectedValueOnce(conflict());
+      const view = await open({
+        editor,
+        initial: record("a", { version: 3, publishedVersion: 2 }),
+        api,
+      });
+      await view.run(() => view.get().restore());
+      await view.type("typed after the conflict");
+      const banner = byRole("alert", /Someone else saved this meanwhile/);
+      await click(byRole("button", "Save mine anyway", banner));
+      await settle();
+      expect(api.adoptLatestInputs).toHaveBeenLastCalledWith(
+        expect.objectContaining({ version: 5 }),
+        "typed after the conflict",
+      );
+      expect(api.save).not.toHaveBeenCalled();
+      expect(view.get().record).toMatchObject({
+        text: "typed after the conflict",
+        version: 6,
+      });
+    });
+
     it("Use latest inputs that meets someone else's save (409) opens the choice; Save mine anyway adopts them over theirs", async () => {
       const api = fakeApi();
       api.adoptLatestInputs.mockRejectedValueOnce(conflict());
