@@ -9,8 +9,16 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+/** The request's headers: its cookie, and the address the proxy names. */
+const request = vi.hoisted(() => ({ path: null as string | null }));
 vi.mock("next/headers", () => ({
-  headers: async () => new Map([["cookie", "better-auth.session_token=abc"]]),
+  headers: async () =>
+    new Map([
+      ["cookie", "better-auth.session_token=abc"],
+      ...(request.path === null
+        ? []
+        : [["x-netrics-path", request.path] as [string, string]]),
+    ]),
 }));
 vi.mock("next/navigation", () => ({
   redirect: (url: string): never => {
@@ -18,13 +26,14 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-import { getSessionUser, requireSession } from "./session";
+import { ApiUnreachableError, getSessionUser, requireSession } from "./session";
 
 const fetchMock = vi.fn<typeof fetch>();
 vi.stubGlobal("fetch", fetchMock);
 
 afterEach(() => {
   fetchMock.mockReset();
+  request.path = null;
 });
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -93,8 +102,11 @@ describe("requireSession", () => {
   it("an API that cannot be reached is no reason to sign in: it throws, it does not redirect (#1500)", async () => {
     fetchMock.mockRejectedValue(new TypeError("fetch failed: ECONNREFUSED"));
     const failure = await requireSession().catch((error: Error) => error);
-    expect(failure).toBeInstanceOf(Error);
+    // Its own kind, so a layout can tell it from any other failure and
+    // say "netrics cannot be reached"; the message names no address.
+    expect(failure).toBeInstanceOf(ApiUnreachableError);
     expect((failure as Error).message).not.toMatch(/^REDIRECT/);
+    expect((failure as Error).message).not.toMatch(/localhost|http|ECONN/);
 
     fetchMock.mockResolvedValue(jsonResponse(502, { error: "bad_gateway" }));
     const failing = await requireSession().catch((error: Error) => error);
@@ -117,5 +129,27 @@ describe("requireSession", () => {
 
     fetchMock.mockResolvedValue(jsonResponse(401, null));
     await expect(requireSession()).rejects.toThrow("REDIRECT:/login");
+  });
+
+  it("a real no session signs in with the page as next, so the person returns to it (#1500)", async () => {
+    request.path = "/workspaces/w1/data?tab=fields";
+    fetchMock.mockResolvedValue(jsonResponse(401, null));
+    await expect(requireSession()).rejects.toThrow(
+      "REDIRECT:/login?next=%2Fworkspaces%2Fw1%2Fdata%3Ftab%3Dfields",
+    );
+  });
+
+  it("an address that is no page of this origin is never a next", async () => {
+    for (const path of [
+      "//evil.example/x",
+      "https://evil.example/",
+      "/api/v1",
+    ]) {
+      request.path = path;
+      fetchMock.mockResolvedValue(jsonResponse(401, null));
+      await expect(requireSession(), path).rejects.toThrow(
+        /^REDIRECT:\/login$/,
+      );
+    }
   });
 });

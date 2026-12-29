@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 
 import { Card } from "@netrics/ui/components/card";
 import { KeyValueList } from "@netrics/ui/components/key-value-list";
@@ -14,9 +13,10 @@ import { Verbatim } from "@netrics/ui/components/verbatim";
 
 import { getSetupStatus } from "@/lib/api";
 import { getCurrentSession } from "@/lib/current-user";
-import { homeHref, loginHref } from "@/lib/entry-links";
+import { homeHref } from "@/lib/entry-links";
 import { instanceDefaultLocale, requestLocale } from "@/lib/i18n/locale";
 import { getT } from "@/lib/i18n/server";
+import { redirectToSignIn } from "@/lib/session";
 
 import { CardBannerScope } from "./card-banner";
 import { LanguageCard } from "./language-card";
@@ -55,12 +55,12 @@ async function confirmationRequired(): Promise<boolean> {
  * name or the address: the address can change only before it is
  * confirmed, on the confirm step.
  *
- * Signed out: sign-in, without `next` (as before). The API not reachable:
- * the error state.
+ * Signed out: sign-in, and back here afterwards (`next`, #1500). The API
+ * not reachable: the error state.
  */
 export default async function AccountPage() {
   const session = await getCurrentSession();
-  if (session.state === "signed-out") redirect(loginHref());
+  if (session.state === "signed-out") return redirectToSignIn();
   const t = await getT("account");
   if (session.state === "unknown")
     return (

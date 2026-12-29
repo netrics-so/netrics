@@ -45,7 +45,8 @@ import { useSignOut } from "@/lib/use-sign-out";
  *   account's start. The state says whom the browser is signed in as
  *   and offers "Switch account" (the one sign-out, through the
  *   leave check, then sign-in in place of this entry) and "Continue with
- *   this account" (`/`). Nothing goes on with that account by itself.
+ *   this account" (a link to `/` that replaces this entry too). Nothing
+ *   goes on with that account by itself.
  *   When the session cannot be read after the reset, it counts as still
  *   signed in: the person chooses.
  *
@@ -228,14 +229,12 @@ function PasswordChanged({ signedIn }: { signedIn: string | null }) {
           </Button>
         }
         secondaryAction={
-          <Button
-            variant="secondary"
-            onClick={() => {
-              // In place of the used link's entry, as the ways to sign in.
-              router.replace(homeHref());
-            }}
-          >
-            {t("stay")}
+          <Button variant="secondary" asChild>
+            {/* A link to the start, in place of the used link's entry,
+                as the ways to sign in. */}
+            <Link replace href={homeHref()}>
+              {t("stay")}
+            </Link>
           </Button>
         }
         data-testid="reset-password-done"

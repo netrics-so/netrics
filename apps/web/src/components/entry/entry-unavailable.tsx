@@ -13,6 +13,11 @@ import { useT } from "@/lib/i18n/client";
  * "Try again", a full load of the same page (`retryHref`, from
  * entry-links). Rendered on the server like the rest of the page; no
  * state of its own.
+ *
+ * The same words wherever a page cannot check the session because the
+ * API cannot be reached (#1500): a workspace page (the workspace layout,
+ * in the site frame) and the pairing page, each with its own address as
+ * `retryHref`. Nothing of the API's address or of the failure is shown.
  */
 export function EntryUnavailable({
   retryHref,
