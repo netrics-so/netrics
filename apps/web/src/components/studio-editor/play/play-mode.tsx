@@ -40,6 +40,34 @@ const ESCAPE_KEY = "Esc";
 /** How long the controls stay after the opening, a pointer move, a tap or a key. */
 export const CONTROLS_SHOWN_MS = 3_000;
 
+/**
+ * How long after a press ends its click may still come: a touch tap's
+ * click can follow its pointerup in a later task. A press whose click
+ * has not come by then was a swipe or a long press.
+ */
+export const TAP_CLICK_MS = 500;
+
+/** The longest transition of `element`, in ms (its fade). */
+function transitionMs(element: HTMLElement | null): number {
+  if (!element) return 0;
+  const style = window.getComputedStyle(element);
+  const times = (value: string) =>
+    value
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) =>
+        part.endsWith("ms") ? parseFloat(part) : parseFloat(part) * 1000,
+      )
+      .map((ms) => (Number.isFinite(ms) ? ms : 0));
+  const durations = times(style.transitionDuration);
+  const delays = times(style.transitionDelay);
+  return Math.max(
+    0,
+    ...durations.map((duration, at) => duration + (delays[at] ?? 0)),
+  );
+}
+
 /** Whether the person asked for reduced motion (read once, at opening). */
 function prefersReducedMotion(): boolean {
   try {
@@ -55,10 +83,13 @@ function prefersReducedMotion(): boolean {
  * Whether the controls show (spec "Play"): for 3 s after the opening and
  * after each pointer move, tap or key, and while the pointer rests on
  * them or they hold the focus; with reduced motion always (nothing
- * fades).
+ * fades). `faded`: hidden and done fading (the fade's own length, read
+ * from the bar `group`'s transition when it starts), so a tap on a
+ * control still in sight while it fades is the control's.
  */
-function useControlsShown(): {
+function useControlsShown(group: RefObject<HTMLElement | null>): {
   shown: boolean;
+  faded: boolean;
   reveal: () => void;
   focusIn: () => void;
   focusOut: () => void;
@@ -81,8 +112,19 @@ function useControlsShown(): {
       if (timer.current) clearTimeout(timer.current);
     };
   }, [reveal]);
+  const shown = reduced || recent || focused || hovered;
+  const [faded, setFaded] = useState(false);
+  useEffect(() => {
+    if (shown) {
+      setFaded(false);
+      return;
+    }
+    const done = setTimeout(() => setFaded(true), transitionMs(group.current));
+    return () => clearTimeout(done);
+  }, [shown, group]);
   return {
-    shown: reduced || recent || focused || hovered,
+    shown,
+    faded: !shown && faded,
     reveal,
     focusIn: useCallback(() => setFocused(true), []),
     focusOut: useCallback(() => {
@@ -208,7 +250,7 @@ export function PlayMode({
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const refresh = useWidgetRefreshCycle();
-  const bar = useControlsShown();
+  const bar = useControlsShown(controlsGroup);
   // Without auto-advance a screen shows only the first slide.
   const count = settings.autoAdvance
     ? slides.length
@@ -252,7 +294,8 @@ export function PlayMode({
   // presses it (and Enter, which is not handled here).
   const onKey = (event: KeyboardEvent) => {
     bar.reveal();
-    swallowClick.current = false;
+    disarm();
+    pressedWith.current = null;
     const onButton =
       event.target instanceof HTMLElement &&
       event.target.closest("button") !== null;
@@ -294,8 +337,20 @@ export function PlayMode({
     count === 0 ? t("noneShown") : count === 1 ? t("onlyOne") : null;
 
   // A tap on the faded bar only shows it: the control under the finger
-  // (it takes no pointer while faded) does not also run.
+  // (it takes no pointer while faded) does not also run. Armed by the
+  // press, it waits for that press's click only: cleared by the click, a
+  // key, a cancelled press, or `TAP_CLICK_MS` after a press that ended
+  // without one (a swipe), so no later click is dropped.
   const swallowClick = useRef(false);
+  const swallowEnds = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const disarm = useCallback(() => {
+    swallowClick.current = false;
+    if (swallowEnds.current) clearTimeout(swallowEnds.current);
+    swallowEnds.current = null;
+  }, []);
+  useEffect(() => disarm, [disarm]);
+  // The kind of pointer of the last press (a tap's click carries none).
+  const pressedWith = useRef<string | null>(null);
   // Where the controls' tooltips draw: inside the layer, since full
   // screen shows only its subtree (PortalContainer).
   const [tooltipHost, setTooltipHost] = useState<HTMLElement | null>(null);
@@ -309,15 +364,24 @@ export function PlayMode({
       tabIndex={-1}
       className="fixed inset-0 z-(--z-layer) outline-none"
       onPointerMove={bar.reveal}
-      onPointerDownCapture={() => {
+      onPointerDownCapture={(event) => {
         // A press while the bar is faded only shows it: its click, which
         // lands on the control now shown under the finger, is dropped.
-        swallowClick.current = !bar.shown;
+        // While it still fades it is in sight: the press is the control's.
+        disarm();
+        swallowClick.current = bar.faded;
+        pressedWith.current = event.pointerType;
         bar.reveal();
       }}
+      onPointerUpCapture={() => {
+        if (!swallowClick.current) return;
+        if (swallowEnds.current) clearTimeout(swallowEnds.current);
+        swallowEnds.current = setTimeout(disarm, TAP_CLICK_MS);
+      }}
+      onPointerCancelCapture={disarm}
       onClickCapture={(event) => {
         if (!swallowClick.current) return;
-        swallowClick.current = false;
+        disarm();
         const inBar =
           event.target instanceof Node &&
           controlsGroup.current?.contains(event.target) === true;
@@ -365,13 +429,34 @@ export function PlayMode({
             )
               bar.focusOut();
           }}
+          onClick={(event) => {
+            // A tap leaves the focus on the control it pressed (Android),
+            // which would hold the bar: the focus goes back to the layer,
+            // and the bar fades as after any tap. Keys and the mouse keep
+            // it where it is; a disabled control keeps it for its reason.
+            const touched =
+              pressedWith.current === "touch" || pressedWith.current === "pen";
+            const pressed =
+              event.target instanceof Element
+                ? event.target.closest("button")
+                : null;
+            if (
+              !touched ||
+              event.detail === 0 ||
+              !pressed ||
+              pressed.getAttribute("aria-disabled") === "true"
+            )
+              return;
+            root.current?.focus();
+          }}
           // Faded out, it stays in the page: read out, reached by Tab (which
-          // shows it again).
+          // shows it again). It takes no pointer once the fade is done.
           data-hidden={bar.shown ? undefined : ""}
+          data-faded={bar.faded ? "" : undefined}
           className={cn(
             // Above the player's root (tv.css gives `.play-mode` z-index 100).
             "fixed bottom-6 left-1/2 z-[101] flex h-12 max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1 rounded-full bg-surface/90 py-1 pr-1 pl-4 text-sm text-ink shadow-layer",
-            "transition-opacity duration-base ease-standard data-hidden:pointer-events-none data-hidden:opacity-0",
+            "transition-opacity duration-base ease-standard data-faded:pointer-events-none data-hidden:opacity-0",
           )}
         >
           <span

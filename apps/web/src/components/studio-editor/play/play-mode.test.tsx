@@ -9,7 +9,7 @@ import type { StudioDocument, StudioSlide } from "@/lib/studio-document";
 import type { StudioEnv } from "@/lib/studio-widgets";
 import { studioEn } from "@/messages/studio/en";
 
-import { PlayMode } from "./play-mode";
+import { PlayMode, TAP_CLICK_MS } from "./play-mode";
 
 // Play (ADR 0015 section 9; spec "Play"; web UI redesign, stage 5, Tasks 3
 // and 19): the draft's rotation as a screen runs it, in a chrome dialog
@@ -271,6 +271,15 @@ describe("Play", () => {
       target.dispatchEvent(event);
     });
 
+  /**
+   * The 3 s pass and the fade ends: the bar is hidden, then done fading
+   * (jsdom draws no transition: it ends at once).
+   */
+  const fadeOut = async () => {
+    await act(async () => vi.advanceTimersByTime(3_000));
+    await act(async () => vi.advanceTimersByTime(0));
+  };
+
   it("a tap shows the faded controls again", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await play(document_([slide(1), slide(2)]));
@@ -284,7 +293,7 @@ describe("Play", () => {
   it("the first tap on the faded bar only shows it: the control under the finger does nothing", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await play(document_([slide(1), slide(2)]));
-    await act(async () => vi.advanceTimersByTime(3_000));
+    await fadeOut();
     const next = control(t.next)!;
     await pointer("pointerdown", next);
     await act(async () => next.click());
@@ -302,17 +311,120 @@ describe("Play", () => {
     // finger.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await play(document_([slide(1), slide(2)]));
-    await act(async () => vi.advanceTimersByTime(3_000));
+    await fadeOut();
     const next = control(t.next)!;
     await pointer("pointerdown", root());
     await act(async () => next.click());
     expect(position()).toBe("Slide 1 of 2");
     // A tap on the player (its click there) leaves the next tap alone.
-    await act(async () => vi.advanceTimersByTime(3_000));
+    await fadeOut();
     await pointer("pointerdown", root());
     await act(async () => root().click());
     await act(async () => next.click());
     expect(position()).toBe("Slide 2 of 2");
+  });
+
+  it("a swipe clears the swallowed-tap flag: a later click is the control's", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await play(document_([slide(1), slide(2)]));
+    const next = control(t.next)!;
+    // A press on the faded bar that the system takes over (a scroll):
+    // cancelled, no click.
+    await fadeOut();
+    await pointer("pointerdown", root());
+    await pointer("pointercancel", root());
+    await act(async () => next.click());
+    expect(position()).toBe("Slide 2 of 2");
+    // A swipe that ends without a click: the press's click never comes,
+    // and a click after it is the control's.
+    await fadeOut();
+    await pointer("pointerdown", root());
+    await pointer("pointermove", root());
+    await pointer("pointerup", root());
+    await act(async () => vi.advanceTimersByTime(TAP_CLICK_MS));
+    await act(async () => control(t.previous)!.click());
+    expect(position()).toBe("Slide 1 of 2");
+  });
+
+  it("a tap's click that follows its press late is still only the reveal", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await play(document_([slide(1), slide(2)]));
+    await fadeOut();
+    const next = control(t.next)!;
+    await pointer("pointerdown", root());
+    await pointer("pointerup", root());
+    // A touch tap's click can come in a later task than its pointerup.
+    await act(async () => vi.advanceTimersByTime(TAP_CLICK_MS - 100));
+    await act(async () => next.click());
+    expect(position()).toBe("Slide 1 of 2");
+  });
+
+  it("a tap during the fade is not swallowed: the control still in sight runs", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await play(document_([slide(1), slide(2)]));
+    // The bar's fade as the browser draws it (duration-base).
+    controls().style.transitionDuration = "250ms";
+    await act(async () => vi.advanceTimersByTime(3_000));
+    expect(controls().hasAttribute("data-hidden")).toBe(true);
+    // Still fading: it takes the pointer, and the tap is Next's.
+    expect(controls().hasAttribute("data-faded")).toBe(false);
+    const next = control(t.next)!;
+    await pointer("pointerdown", next);
+    await pointer("pointerup", next);
+    await act(async () => next.click());
+    expect(position()).toBe("Slide 2 of 2");
+    // Faded out after the fade: it takes no pointer, a tap only shows it.
+    await act(async () => vi.advanceTimersByTime(3_000));
+    expect(controls().hasAttribute("data-faded")).toBe(false);
+    await act(async () => vi.advanceTimersByTime(250));
+    expect(controls().hasAttribute("data-faded")).toBe(true);
+    await pointer("pointerdown", root());
+    await act(async () => control(t.previous)!.click());
+    expect(position()).toBe("Slide 2 of 2");
+    expect(controls().hasAttribute("data-faded")).toBe(false);
+  });
+
+  it("after a tap on a control (Android focuses it) the controls hide again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await play(document_([slide(1), slide(2)]));
+    const next = control(t.next)!;
+    // Android's tap: the press, the focus on the button, its click.
+    await pointer("pointerdown", next);
+    await act(async () => next.focus());
+    await pointer("pointerup", next);
+    await act(async () => {
+      next.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+      );
+    });
+    expect(position()).toBe("Slide 2 of 2");
+    // The focus left the controls for the layer: nothing holds the bar.
+    expect(window.document.activeElement).toBe(dialog());
+    await act(async () => vi.advanceTimersByTime(3_000));
+    expect(controls().hasAttribute("data-hidden")).toBe(true);
+  });
+
+  it("a click by the mouse or a key on a control keeps the focus there", async () => {
+    await play(document_([slide(1), slide(2)]));
+    const next = control(t.next)!;
+    await pointer("pointerdown", next, "mouse");
+    await act(async () => next.focus());
+    await act(async () => {
+      next.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+      );
+    });
+    expect(window.document.activeElement).toBe(next);
+    // A tap, then Enter: the key's click (detail 0) keeps it too.
+    await pointer("pointerdown", next, "touch");
+    await act(async () => next.focus());
+    await press("Enter", next);
+    await act(async () => {
+      next.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }),
+      );
+    });
+    expect(window.document.activeElement).toBe(next);
   });
 
   it("a key shows the faded controls again", async () => {
