@@ -27,7 +27,11 @@ import { NAVIGATION_GIVE_UP_MS } from "@/lib/navigation-give-up";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { copyName } from "@/lib/theme-name";
 
-import { inUseBy, ThemeInUseModal } from "./[themeId]/theme-in-use-modal";
+import {
+  inUseBy,
+  ThemeInUseModal,
+  type ThemeUser,
+} from "./[themeId]/theme-in-use-modal";
 import { NewThemeFlyout } from "./new-theme-flyout";
 import { contrastChip, type ThemeCard } from "./theme-rows";
 
@@ -101,7 +105,7 @@ export function ThemesGrid({
   // Kept while the dialog closes, so its text stays as it animates out.
   const [inUse, setInUse] = useState<{
     name: string;
-    dashboards: string[];
+    dashboards: ThemeUser[];
     open: boolean;
   } | null>(null);
   const giveUp = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -218,7 +222,6 @@ export function ThemesGrid({
       <Section title={list("custom")}>
         <CardGrid
           label={list("custom")}
-
           empty={
             <EmptyState
               icon="palette"
@@ -305,6 +308,7 @@ export function ThemesGrid({
         onOpenChange={(open) => (open ? flyout.open("1") : flyout.close())}
       />
       <ThemeInUseModal
+        workspaceId={workspaceId}
         open={inUse?.open ?? false}
         themeName={inUse?.name ?? ""}
         dashboards={inUse?.dashboards ?? []}

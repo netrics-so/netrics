@@ -392,6 +392,14 @@ export function DataTable<Row>({
   // Not while loading: nothing to sort yet (a skeleton has no dead control).
   const sortGives =
     cut && sortByLabels && !loading ? sortable.filter((c) => !c.role) : [];
+  // A sortable status column: its header gives way where the chips go
+  // under the names (narrow), so the control offers it there too.
+  const statusSorts =
+    cut &&
+    !!sortByLabels &&
+    !loading &&
+    widths.narrow !== null &&
+    sortable.some((column) => column.role === "status");
   if (process.env.NODE_ENV !== "production" && cut && widths.need > 120)
     console.error(
       `DataTable "${label}": its columns need ${widths.need} rem, more than a cut table can lay out (120 rem); it stacks its rows below that. Use overflow="scroll" for a grid this wide.`,
@@ -437,11 +445,12 @@ export function DataTable<Row>({
         data-action={cut && actionColumn ? (menu ? "menu" : "") : undefined}
         className="contents"
       >
-        {sortGives.length > 0 && sortByLabels ? (
+        {(sortGives.length > 0 || statusSorts) && sortByLabels ? (
           <div
             data-slot="data-table-sort-by"
             data-normal={sortGives.some((c) => !dropsFirst(c)) || undefined}
             data-low={sortGives.some(dropsFirst) || undefined}
+            data-narrow-sort={statusSorts || undefined}
             className="justify-end border-b border-line-soft bg-subtle px-4 py-2 phone:px-5"
           >
             <div className="w-64 max-w-full">

@@ -84,9 +84,9 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
-const settle = () =>
+const settle = (ms = 30) =>
   act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => setTimeout(resolve, ms));
   });
 const flyout = () =>
   document.querySelector<HTMLElement>('[data-testid="new-theme-flyout"]');
@@ -191,13 +191,15 @@ describe("NewThemeFlyout", () => {
     await settle();
     expect(discardQuestion()).not.toBeNull();
     expect(changes).toEqual([false]);
-    // Keep editing: the input stays.
+    // Keep editing: the question goes, the input stays.
     await act(async () =>
       button(discardQuestion()!, commonEn.common.keepEditing).click(),
     );
-    await settle();
+    await settle(400);
+    expect(discardQuestion()).toBeNull();
     expect(nameInput().value).toBe("Half done");
 
+    // Escape in the form asks the same question.
     await act(async () => {
       nameInput().dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
@@ -206,6 +208,25 @@ describe("NewThemeFlyout", () => {
     await settle();
     expect(discardQuestion()).not.toBeNull();
     expect(changes).toEqual([false]);
+    // Escape on the question is Keep editing: it goes, the work stays.
+    await act(async () => {
+      (document.activeElement ?? discardQuestion()!).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await settle(400);
+    expect(discardQuestion()).toBeNull();
+    expect(flyout()).not.toBeNull();
+    expect(nameInput().value).toBe("Half done");
+    expect(changes).toEqual([false]);
+
+    await act(async () => {
+      nameInput().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await settle();
+    expect(discardQuestion()).not.toBeNull();
     await act(async () =>
       button(discardQuestion()!, commonEn.common.discard).click(),
     );

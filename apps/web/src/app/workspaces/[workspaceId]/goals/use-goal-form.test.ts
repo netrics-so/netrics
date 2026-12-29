@@ -6,6 +6,7 @@ import type { Goal, WorkspaceMetric } from "@netrics/contracts";
 
 import { initialBinding, targetUnit, type GoalBinding } from "@/lib/goals";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { goalsEn } from "@/messages/goals/en";
 import { click } from "@/test/interact";
 import { byRole } from "@/test/roles";
 
@@ -310,6 +311,22 @@ describe("useGoalForm", () => {
     expect(createGoal).not.toHaveBeenCalled();
     act(() => form.patch({ displayCurrency: "EUR" }));
     expect(form.errors.currency).toBeUndefined();
+  });
+
+  it("a filter value too long is said as that, other filter problems in their own words", async () => {
+    const errors = goalsEn.goals.flyout.errors;
+    await mount(goal({ dimensions: { country: "D".repeat(201) } }));
+    act(() => form.setName("Long"));
+    await act(async () => {
+      expect(await form.save()).toBeNull();
+    });
+    expect(form.errors.filters).toBe(errors.filterValueTooLong);
+    act(() => form.patch({ dimensions: { "": "DE" } }));
+    await act(async () => {
+      expect(await form.save()).toBeNull();
+    });
+    expect(form.errors.filters).toBe(errors.filtersInvalid);
+    expect(updateGoal).not.toHaveBeenCalled();
   });
 
   it("a 409 sets conflict and keeps the input", async () => {
@@ -657,9 +674,17 @@ describe("what the contract refuses lands at its own field", () => {
       "currency",
       "invalid",
     ],
+    // Its value too long: said as that (#1220), not as any filter problem.
     [
       "a filter",
       { dimensions: { country: "x".repeat(201) } },
+      undefined,
+      "filters",
+      "valueTooLong",
+    ],
+    [
+      "a filter's dimension",
+      { dimensions: { "": "DE" } },
       undefined,
       "filters",
       "invalid",

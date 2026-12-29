@@ -114,6 +114,8 @@ export const goalsDe: Catalog<typeof goalsEn> = {
       currencyHelpConverted:
         "Alle Beträge zu EZB-Referenzkursen in {currency} umgerechnet.",
       currencyLoading: "Die Währungen dieses Zeitraums werden geladen …",
+      currencyFailed:
+        "Die Währungen dieses Zeitraums konnten nicht geladen werden.",
       filtersHelp: "Zähle nur, was diese Werte hat.",
       addFilter: "Filter hinzufügen",
       tooManyFilters:
@@ -149,7 +151,10 @@ export const goalsDe: Catalog<typeof goalsEn> = {
           "„{text}“ kann {small} oder {large} heißen, und {small} hat hier zu viele Nachkommastellen: Schreib {large}.",
         invalid:
           "So lässt sich das Ziel nicht speichern: Wähle Quelle, Metrik und Zeitraum noch einmal.",
-        filtersInvalid: "Prüf die Filter: Ein Wert ist zu lang.",
+        filtersInvalid:
+          "Prüf die Filter: Einer lässt sich so nicht speichern. Wähle seine Dimension noch einmal.",
+        filterValueTooLong:
+          "Prüf die Filter: Ein Wert ist zu lang (höchstens 200 Zeichen).",
         targetPrecision:
           "{count, plural, =0 {Gib einen ganzen Betrag ein.} one {Gib höchstens # Nachkommastelle ein.} other {Gib höchstens # Nachkommastellen ein.}}",
         targetTooLarge: "Gib einen kleineren Zielwert ein.",

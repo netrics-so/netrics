@@ -32,7 +32,13 @@ import {
 } from "@netrics/ui/components/status-chip";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 import { useSearchParams } from "next/navigation";
-import { useDeferredValue, useMemo, useRef, type ReactNode } from "react";
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { ShallowLink } from "@/components/page/shallow-link";
@@ -418,6 +424,13 @@ export function GoalsList({
     invalidNotice:
       raw === "new" ? (createReason ?? t("goalGone")) : t("goalGone"),
   });
+  // Once the parameter no longer names it (its flyout has closed), a goal
+  // deleted here is like any other gone id: Forward onto the flyout's
+  // entry is told and written away, not kept for the rest of the visit.
+  useEffect(() => {
+    for (const id of deletedHere.current)
+      if (id !== raw) deletedHere.current.delete(id);
+  }, [raw]);
   const open =
     flyout.value === null
       ? null
@@ -637,19 +650,23 @@ export function GoalsList({
           <ShallowLink href={flyout.href(row.goal.id)}>{content}</ShallowLink>
         )}
         {...menuProps}
-        // Stacked rows: the bar with its percent, then the value. Seen
-        // only: the Progress and Value cells, given way there, still
-        // tell assistive technology, so it hears each once.
+        // Stacked rows: the bar with its percent on a line of its own,
+        // across the row (its percent ends where the row does), then the
+        // value and the period. Seen only: the Progress and Value cells,
+        // given way there, still tell assistive technology, so it hears
+        // each once.
         phoneDetail={(row) => (
           <span
             aria-hidden="true"
             data-testid="goal-row-detail"
             className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
           >
-            <Progress
-              row={row}
-              label={t("progressLabel", { name: row.goal.name })}
-            />
+            <span className="min-w-0 basis-full">
+              <Progress
+                row={row}
+                label={t("progressLabel", { name: row.goal.name })}
+              />
+            </span>
             <Value row={row} approximate={t("approximate")} />
             <span className="text-ink-muted">{row.period}</span>
           </span>

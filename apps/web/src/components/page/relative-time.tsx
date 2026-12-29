@@ -73,6 +73,17 @@ function subscribe(listener: () => void): () => void {
 const now = () => (current ??= Date.now());
 
 /**
+ * The same clock for what ages with the words (a screen that stops being
+ * online): the request time through the server's render and hydration,
+ * then the browser's, moving on every minute; null on the server without
+ * a request time.
+ */
+export function useMinuteClock(): number | null {
+  const requested = useRequestTime();
+  return useSyncExternalStore(subscribe, now, () => requested);
+}
+
+/**
  * The least width (rem) of a column of relative times (its `minWidth`):
  * a time never wraps in a table (#1140), so the column needs its longest
  * words on one line whatever the clock says, and the cell's 2 rem of

@@ -61,6 +61,7 @@ export type GoalProblemMessage =
   | "ambiguous"
   | "precision"
   | "tooLarge"
+  | "valueTooLong"
   | "invalid";
 type Problem = {
   field: GoalFormField;
@@ -151,7 +152,14 @@ function goalProblems(input: GoalInput): Problem[] {
             ? "range"
             : field === "name" && input.name.trim() === ""
               ? "required"
-              : "invalid",
+              : // A filter's value over the contract's length; any other
+                // problem of the filters (a dimension's name) is not
+                // about a value.
+                field === "filters" &&
+                  issue.code === "too_big" &&
+                  issue.path.length === 2
+                ? "valueTooLong"
+                : "invalid",
       });
     }
   return problems;
@@ -572,7 +580,9 @@ function messageOf(
     case "filters":
       return problem.message === "tooMany"
         ? t("tooManyFilters")
-        : t("filtersInvalid");
+        : problem.message === "valueTooLong"
+          ? t("filterValueTooLong")
+          : t("filtersInvalid");
     case "form":
       return t("invalid");
     case "target":

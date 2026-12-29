@@ -290,6 +290,20 @@ test("at 375 px a row shows name, menu, and the status below the name", async ({
   expect(a!.x).toBeLessThan(c!.x);
   // The dashboard is on the row's second line.
   await expect(row).toContainText("Lobby");
+  // With every chip under its name, the Status column is no column: its
+  // header gives way (still a header for assistive technology), and the
+  // Sort by control offers it.
+  const header = $.table.getByRole("columnheader", { name: t.columns.status });
+  await expect(header).toHaveCount(1);
+  expect((await header.boundingBox())?.width ?? 0).toBeLessThanOrEqual(2);
+  const sortBy = page.getByRole("combobox", { name: t.sortBy.label });
+  await sortBy.click();
+  await expect(
+    page.getByRole("option", {
+      name: `${t.columns.status}, ${t.sortBy.ascending}`,
+    }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   await expectNoHorizontalOverflow(page);
 });
 
