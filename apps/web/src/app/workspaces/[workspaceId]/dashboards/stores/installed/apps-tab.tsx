@@ -126,6 +126,8 @@ export function AppsTab({
       router.push(storeUpdatePath(workspaceId, requestId));
   }
 
+  // The Page holds its direct children full width: each return's
+  // readable column is the box inside its root.
   if (form.step === "review" && form.plan) {
     const changes = form.plan.records.some((record) => record.items.length);
     // The review's own Banners go to the page's one slot: an apply that
@@ -145,55 +147,57 @@ export function AppsTab({
       </Banner>
     ) : null;
     return (
-      <div className="flex max-w-180 min-w-0 flex-col gap-6">
-        {leaveDialog}
-        <BannerSlot note={note} urgent={urgent} />
-        <Heading ref={reviewHeading} tabIndex={-1}>
-          {t("apps.reviewTitle")}
-        </Heading>
-        <KeyValueList
-          items={[
-            {
-              id: "sources",
-              term: t("apps.facts.sources"),
-              value: names.format(form.chosen.map((source) => source.name)),
-            },
-            {
-              id: "shows",
-              term: t("apps.facts.shows"),
-              value:
-                form.mode === "app"
-                  ? (form.scopeApp?.name ?? form.scope)
-                  : i("scope.portfolio"),
-            },
-          ]}
-        />
-        <Actions>
-          <Button
-            variant="secondary"
-            icon="chevron-left"
-            disabled={form.saving}
-            onClick={form.edit}
-          >
-            {t("apps.edit")}
-          </Button>
-        </Actions>
-        {changes ? (
-          <ReviewView
-            scopeChange
-            plan={form.plan}
-            decisions={form.decisions}
-            onDecide={form.decide}
-            onApply={() => void apply()}
-            pending={form.saving}
-            notice={null}
-            error={null}
+      <div className="min-w-0">
+        <div className="flex max-w-180 min-w-0 flex-col gap-6">
+          {leaveDialog}
+          <BannerSlot note={note} urgent={urgent} />
+          <Heading ref={reviewHeading} tabIndex={-1}>
+            {t("apps.reviewTitle")}
+          </Heading>
+          <KeyValueList
+            items={[
+              {
+                id: "sources",
+                term: t("apps.facts.sources"),
+                value: names.format(form.chosen.map((source) => source.name)),
+              },
+              {
+                id: "shows",
+                term: t("apps.facts.shows"),
+                value:
+                  form.mode === "app"
+                    ? (form.scopeApp?.name ?? form.scope)
+                    : i("scope.portfolio"),
+              },
+            ]}
           />
-        ) : (
-          <p className="m-0 text-sm leading-5 text-ink-muted">
-            {t("apps.unchanged")}
-          </p>
-        )}
+          <Actions>
+            <Button
+              variant="secondary"
+              icon="chevron-left"
+              disabled={form.saving}
+              onClick={form.edit}
+            >
+              {t("apps.edit")}
+            </Button>
+          </Actions>
+          {changes ? (
+            <ReviewView
+              scopeChange
+              plan={form.plan}
+              decisions={form.decisions}
+              onDecide={form.decide}
+              onApply={() => void apply()}
+              pending={form.saving}
+              notice={null}
+              error={null}
+            />
+          ) : (
+            <p className="m-0 text-sm leading-5 text-ink-muted">
+              {t("apps.unchanged")}
+            </p>
+          )}
+        </div>
       </div>
     );
   }
@@ -201,109 +205,113 @@ export function AppsTab({
   const reviewReason =
     locked ?? (form.reviewable ? null : t("apps.unchangedReason"));
   return (
-    <div className="flex max-w-180 min-w-0 flex-col gap-6">
-      {leaveDialog}
-      <BannerSlot note={note} />
-      <FieldGroup
-        id={SOURCES_FIELD}
-        label={i("sources.label")}
-        description={t("apps.sourcesHelp")}
-        {...(form.problemField === "noSources" && form.problem
-          ? { error: form.problem }
-          : {})}
-      >
-        <StoreSourceList
-          workspaceId={workspaceId}
-          connections={form.options.connections}
-          checked={(connection) => form.selected.includes(connection.id)}
-          onToggle={form.toggleSource}
-          canFixSources={canFixSources}
-          // While the apps are held, every choice says why, as Review does.
-          held={busy ? (locked ?? "") : null}
-        />
-        {/* One line for the group, aligned with it: each source's page
-            (its apps, sync and settings) is a row of the Connected list. */}
-        <p className="m-0 text-sm leading-5">
-          <TextLink asChild>
-            <Link href={sourcesHref(workspaceId)}>{t("apps.openSources")}</Link>
-          </TextLink>
-        </p>
-      </FieldGroup>
-      <div className="flex min-w-0 flex-col items-start gap-2">
-        <Button
-          variant="secondary"
-          icon="refresh"
-          loading={form.refreshing}
-          disabled={form.chosen.length === 0 || locked !== null}
-          onClick={() => void form.refreshApps()}
-        >
-          {i("sources.refresh")}
-        </Button>
-        <p role="status" className="m-0 text-[13px] leading-5 text-ink-muted">
-          {form.refreshFailed
-            ? common("cachedFallback")
-            : form.refreshed
-              ? i("sources.refreshed")
-              : i("sources.refreshHelp")}
-        </p>
-      </div>
-      <RadioGroup
-        label={i("scope.title")}
-        value={form.mode}
-        disabled={busy}
-        onValueChange={(value) =>
-          form.setMode(value === "app" ? "app" : "portfolio")
-        }
-        options={[
-          {
-            value: "portfolio",
-            label: i("scope.portfolio"),
-            description: i("scope.portfolioHelp"),
-          },
-          {
-            value: "app",
-            label: i("scope.single"),
-            description: i("scope.singleHelp"),
-          },
-        ]}
-      />
-      {form.mode === "app" ? (
-        <Field
-          label={i("scope.app")}
-          description={t("apps.appHelp")}
-          {...(form.problemField === "appMissing" && form.problem
+    <div className="min-w-0">
+      <div className="flex max-w-180 min-w-0 flex-col gap-6">
+        {leaveDialog}
+        <BannerSlot note={note} />
+        <FieldGroup
+          id={SOURCES_FIELD}
+          label={i("sources.label")}
+          description={t("apps.sourcesHelp")}
+          {...(form.problemField === "noSources" && form.problem
             ? { error: form.problem }
             : {})}
         >
-          <AppPicker
-            id={APP_FIELD}
-            apps={form.apps}
-            value={form.scope || null}
-            onValueChange={(value) => form.setScope(value)}
-            refreshing={form.refreshing}
-            refreshFailed={form.refreshFailed}
-            onRetry={() => void form.refreshApps()}
-            disabled={busy}
-            emptyLabel={t("apps.noApps")}
+          <StoreSourceList
+            workspaceId={workspaceId}
+            connections={form.options.connections}
+            checked={(connection) => form.selected.includes(connection.id)}
+            onToggle={form.toggleSource}
+            canFixSources={canFixSources}
+            // While the apps are held, every choice says why, as Review does.
+            held={busy ? (locked ?? "") : null}
           />
-        </Field>
-      ) : null}
-      {form.error ? (
-        <p role="alert" className="m-0 text-sm leading-5 text-bad">
-          {form.error}
-        </p>
-      ) : null}
-      <Actions>
-        <Button
-          icon="chevron-right"
-          loading={form.planning}
-          disabled={reviewReason !== null}
-          {...(reviewReason !== null ? { disabledReason: reviewReason } : {})}
-          onClick={() => void form.review()}
-        >
-          {form.planning ? t("apps.reviewing") : t("apps.review")}
-        </Button>
-      </Actions>
+          {/* One line for the group, aligned with it: each source's page
+              (its apps, sync and settings) is a row of the Connected list. */}
+          <p className="m-0 text-sm leading-5">
+            <TextLink asChild>
+              <Link href={sourcesHref(workspaceId)}>
+                {t("apps.openSources")}
+              </Link>
+            </TextLink>
+          </p>
+        </FieldGroup>
+        <div className="flex min-w-0 flex-col items-start gap-2">
+          <Button
+            variant="secondary"
+            icon="refresh"
+            loading={form.refreshing}
+            disabled={form.chosen.length === 0 || locked !== null}
+            onClick={() => void form.refreshApps()}
+          >
+            {i("sources.refresh")}
+          </Button>
+          <p role="status" className="m-0 text-[13px] leading-5 text-ink-muted">
+            {form.refreshFailed
+              ? common("cachedFallback")
+              : form.refreshed
+                ? i("sources.refreshed")
+                : i("sources.refreshHelp")}
+          </p>
+        </div>
+        <RadioGroup
+          label={i("scope.title")}
+          value={form.mode}
+          disabled={busy}
+          onValueChange={(value) =>
+            form.setMode(value === "app" ? "app" : "portfolio")
+          }
+          options={[
+            {
+              value: "portfolio",
+              label: i("scope.portfolio"),
+              description: i("scope.portfolioHelp"),
+            },
+            {
+              value: "app",
+              label: i("scope.single"),
+              description: i("scope.singleHelp"),
+            },
+          ]}
+        />
+        {form.mode === "app" ? (
+          <Field
+            label={i("scope.app")}
+            description={t("apps.appHelp")}
+            {...(form.problemField === "appMissing" && form.problem
+              ? { error: form.problem }
+              : {})}
+          >
+            <AppPicker
+              id={APP_FIELD}
+              apps={form.apps}
+              value={form.scope || null}
+              onValueChange={(value) => form.setScope(value)}
+              refreshing={form.refreshing}
+              refreshFailed={form.refreshFailed}
+              onRetry={() => void form.refreshApps()}
+              disabled={busy}
+              emptyLabel={t("apps.noApps")}
+            />
+          </Field>
+        ) : null}
+        {form.error ? (
+          <p role="alert" className="m-0 text-sm leading-5 text-bad">
+            {form.error}
+          </p>
+        ) : null}
+        <Actions>
+          <Button
+            icon="chevron-right"
+            loading={form.planning}
+            disabled={reviewReason !== null}
+            {...(reviewReason !== null ? { disabledReason: reviewReason } : {})}
+            onClick={() => void form.review()}
+          >
+            {form.planning ? t("apps.reviewing") : t("apps.review")}
+          </Button>
+        </Actions>
+      </div>
     </div>
   );
 }
