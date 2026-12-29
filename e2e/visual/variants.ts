@@ -310,12 +310,18 @@ export async function expectNoA11yViolations(
   /** Rules that do not apply to the state (say why at the call). */
   disable: string[] = [],
 ): Promise<void> {
-  let builder = new AxeBuilder({ page }).withTags([
-    "wcag2a",
-    "wcag2aa",
-    "wcag21a",
-    "wcag21aa",
-  ]);
+  // Legacy mode: axe runs in the page itself. The default runs it in
+  // parts and finishes in a new blank page of the same context; in WebKit
+  // a page whose open combobox holds the focus then sometimes stopped
+  // answering (the next evaluate on it never returned, the gallery's
+  // 10-minute timeout in CI): 3 of 22 runs with the popup open, none of
+  // 24 with it closed, none of 24 in legacy mode. This applies to every
+  // suite and engine (the visual checks' one axe helper). Legacy mode
+  // still checks same-origin frames and leaves out cross-origin ones
+  // only; the app renders no frames, so nothing is checked less.
+  let builder = new AxeBuilder({ page })
+    .setLegacyMode()
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
   if (disable.length > 0) builder = builder.disableRules(disable);
   for (const selector of exclude) builder = builder.exclude(selector);
   for (const selector of include) builder = builder.include(selector);
