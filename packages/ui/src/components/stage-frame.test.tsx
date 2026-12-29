@@ -645,7 +645,8 @@ describe("focus in a region the frame hides (Review Focus 1)", () => {
   it("opens a collapsed inspector whose field the browser blurred as it hid it, and gives the field its focus back", async () => {
     // A real window: the docked inspector's CSS hides the collapsed
     // region at the new width before the frame hears of the change, and
-    // the browser moves the focus to the body (Task 20's journey).
+    // the browser moves the focus to the body
+    // (studio-tablet-journey).
     width = 768;
     function Turned() {
       const [collapsed, setCollapsed] = useState(true);

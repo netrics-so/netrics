@@ -11,8 +11,7 @@ import { studioEn } from "@/messages/studio/en";
 
 import { PlayMode, TAP_CLICK_MS } from "./play-mode";
 
-// Play (ADR 0015 section 9; spec "Play"; web UI redesign, stage 5, Tasks 3
-// and 19): the draft's rotation as a screen runs it, in a chrome dialog
+// Play (ADR 0015 section 9; spec "Play"): the draft's rotation as a screen runs it, in a chrome dialog
 // that holds the untouched player (`.play-mode`) and, beside it, the
 // controls; the keys step, pause and end it, and the position line counts
 // the slides screens show.

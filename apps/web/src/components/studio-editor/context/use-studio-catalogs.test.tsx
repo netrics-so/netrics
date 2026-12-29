@@ -199,7 +199,7 @@ describe("useStudioCatalogs", () => {
   });
 
   it("reloadDevices reads the devices again, once more after a read that was running", async () => {
-    // Show on screens saved (stage 5, Task 19): the Studio reads the
+    // Show on screens saved: the Studio reads the
     // devices again (StudioLayers calls this from the flyout's onSaved,
     // studio-layers.test.tsx); the bar's count and live chip read the
     // list (show-on-screens-journey: "(3)" becomes "(4)").
