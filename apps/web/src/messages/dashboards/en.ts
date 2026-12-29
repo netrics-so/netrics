@@ -223,6 +223,8 @@ export const dashboardsEn = {
       unlinked: "{name} is unlinked.",
       needYou:
         "{count, plural, one {One dashboard update needs you.} other {# dashboard updates need you.}}",
+      notLinked:
+        "{count, plural, one {The apps of one App portfolio were not linked.} other {The apps of # App portfolios were not linked.}}",
       ready:
         "{count, plural, one {One updated dashboard is ready to publish.} other {# updated dashboards are ready to publish.}}",
       upToDate: "The dashboards were already up to date.",

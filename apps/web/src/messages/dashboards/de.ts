@@ -225,6 +225,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       unlinked: "Die Verknüpfung von {name} ist aufgehoben.",
       needYou:
         "{count, plural, one {Ein Update eines Dashboards braucht dich.} other {# Updates von Dashboards brauchen dich.}}",
+      notLinked:
+        "{count, plural, one {Die Apps eines App-Portfolios wurden nicht verknüpft.} other {Die Apps von # App-Portfolios wurden nicht verknüpft.}}",
       ready:
         "{count, plural, one {Ein aktualisiertes Dashboard ist bereit zum Veröffentlichen.} other {# aktualisierte Dashboards sind bereit zum Veröffentlichen.}}",
       upToDate: "Die Dashboards waren schon aktuell.",

@@ -203,27 +203,30 @@ export function outcomeOf(
   };
 }
 
-const needsYou = (row: StatusRow) =>
-  row.store?.kind === "failed" ||
-  (typeof row.update === "object" &&
-    row.update !== null &&
-    row.update.kind === "review");
+/** An update that waits on its own page: what the page's Banner lists. */
+const needsReview = (row: StatusRow) =>
+  typeof row.update === "object" &&
+  row.update !== null &&
+  row.update.kind === "review";
 
 /**
  * The notice once a change ran: what was saved (`title`), and only what is
  * true of the dashboards then: how many updates need the person (the
- * Banner's), how many are ready to publish (the question's), or that all
- * were up to date. Never "updated" before anything is published.
+ * Banner's count: reviews only), how many App Portfolios' apps were not
+ * linked (Last change names them), how many are ready to publish (the
+ * question's), or that all were up to date. Never "updated" before anything is published.
  */
 export function changeNotice(
   rows: readonly StatusRow[],
   title: string,
   t: WebTranslator<"developerProducts">,
 ): Notice {
-  const waiting = rows.filter(needsYou).length;
+  const waiting = rows.filter(needsReview).length;
+  const notLinked = rows.filter((row) => row.store?.kind === "failed").length;
   const ready = rows.filter(isReady).length;
   const detail = [
     waiting ? t("notice.needYou", { count: waiting }) : null,
+    notLinked ? t("notice.notLinked", { count: notLinked }) : null,
     ready ? t("notice.ready", { count: ready }) : null,
   ].filter((part): part is string => part !== null);
   return {

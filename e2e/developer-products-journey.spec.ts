@@ -492,6 +492,8 @@ test("a change that needs publishing for two installs asks once, in one dialog t
     await expect($.publish).toHaveCount(0);
     await expect($.row("Focus Pro")).toHaveCount(0);
     await expect(page.getByText(p.emptyTitle)).toBeVisible();
+    // The last row gone, the focus is on Add product (the header's).
+    await expect(page.locator(":focus")).toHaveAccessibleName(p.add);
     expect(await screen()).toBe(showing);
     expect(await unpublishedDrafts(page, workspaceId)).toBeGreaterThan(0);
     await expect($.decision.getByRole("link")).toHaveCount(2);
