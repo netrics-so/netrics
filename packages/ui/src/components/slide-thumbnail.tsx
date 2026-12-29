@@ -52,9 +52,9 @@ export type SlideThumbnailProps = {
   /** `default`: as wide as its container; `small`: the 40 px icon slot of a Flyout. */
   size?: "default" | "small";
   /**
-   * A slide without stubs is drawn as an empty slide: a dashed outline
-   * of its widget area in the theme's border colour, so it does not read
-   * as a dark block (a card's picture). Off, it is the background alone
+   * A slide without stubs is drawn as an empty slide: its widget area
+   * as one quiet panel with a dashed edge in the theme's border colour,
+   * so it does not read as a dark block (a card's picture). Off, it is the background alone
    * (the Studio's rail, where the slide is being made).
    */
   markEmpty?: boolean;
@@ -193,6 +193,7 @@ export function SlideThumbnail({
               className={cn(
                 "absolute inset-0 border border-dashed border-(--slide-border)",
                 STUB_RADIUS,
+                QUIET,
               )}
             />
           ) : null}

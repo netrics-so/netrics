@@ -878,8 +878,8 @@ attributes reach the group.
   a colour. `badge` ("3 slides") sits at the top end, `overlayLabel`
   ("Offline") on a scrim over it; `size="small"` is a Flyout's 40 px
   icon slot (no marks, badge or label). `markEmpty` draws a slide
-  without stubs as an empty slide, a dashed outline of its widget area
-  in the border colour, so a card's picture does not read as a dark
+  without stubs as an empty slide, its widget area one quiet panel
+  with a dashed edge in the border colour, so a card's picture does not read as a dark
   block (#1220); without it (the Studio's rail) the background alone.
   Decorative (`aria-hidden`): the
   caller names the thing and says in words what badge and overlay show.
