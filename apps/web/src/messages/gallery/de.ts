@@ -1189,7 +1189,6 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       thumbMixed: "16:9, gemischte Widgets",
       thumbTall: "9:16, mit Rändern",
       thumbEmpty: "Ohne Widgets",
-      thumbEmptyMarked: "Ohne Widgets, als leer gezeigt (eine Karte)",
       thumbBadge: "Mit Abzeichen",
       thumbOverlay: "Mit Überlagerung",
       thumbSmall: "Klein, für einen Symbolplatz",
