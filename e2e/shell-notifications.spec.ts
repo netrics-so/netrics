@@ -649,15 +649,10 @@ test.describe("in the real top bar", () => {
       );
       await expect(pill).toHaveAttribute("data-state", "notice");
       const after = await row();
-      // The same picture, give or take a re-rendered strip (#1312): in CI,
-      // with the Overview behind, a narrow strip inside the round search
-      // button is drawn again after the drawer closes, deterministically
-      // and in a place that depends on the language. Measured on the
-      // 375 x 60 picture: de, x 231-239, 32 pixels differ, 31 of them by
-      // 1-14 levels and 1 by 25; en, x 221-224, 17 pixels by 1-2 levels.
-      // Counted here: pixels more than 16 levels off in a channel; seen at
-      // most 1, allowed NOISE_PIXELS. A moved control, the pill's colour,
-      // a focus ring or a badge changes far more.
+      // The same picture, pixel for pixel. A narrow strip inside the round
+      // search button was once drawn again in CI after the drawer closed
+      // (#1312) and this compare allowed for it; both pictures taken in CI
+      // since are identical in both languages. A failure attaches both.
       const changed = await changedPixels(page, before, after);
       if (changed > 0) {
         await testInfo.attach("top-bar-before", {
@@ -669,17 +664,11 @@ test.describe("in the real top bar", () => {
           contentType: "image/png",
         });
       }
-      expect(changed).toBeLessThanOrEqual(NOISE_PIXELS);
+      expect(changed).toBe(0);
       await expectNoHorizontalOverflow(page);
     });
   });
 });
-
-/**
- * Pixels of the top bar's picture that may be more than 16 levels off
- * (#1312): the most seen in CI (1) and one more.
- */
-const NOISE_PIXELS = 2;
 
 /**
  * How many pixels of two same-sized PNGs differ by more than `tolerance`
@@ -690,7 +679,7 @@ async function changedPixels(
   page: Page,
   a: Buffer,
   b: Buffer,
-  tolerance = 16,
+  tolerance = 0,
 ): Promise<number> {
   const blank = await page.context().newPage();
   try {
