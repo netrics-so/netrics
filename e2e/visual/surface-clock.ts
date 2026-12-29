@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
+import { pauseClockSoon } from "../support/clock.ts";
+
 /**
  * The paused clock of the dashboard surfaces' checks (tv-safety and the
  * Studio's): moved unchanged out of tv-safety.visual.spec.ts, so both use
@@ -71,8 +73,17 @@ export async function stopClock(page: Page): Promise<Tick> {
         timeout: 30_000,
       })
       .toBe(true);
+  // Paused first, then set: install() starts the clock at CLOCK and lets
+  // it run, so a pause at a time fixed beforehand (CLOCK plus a second)
+  // failed with "Cannot fast-forward to the past" once a busy page took
+  // longer than that second to answer (#1424, seen on the kiosk, whose
+  // page is open and busy here). pauseClockSoon pauses a second ahead of
+  // the page's own now, read just before; setting the time while paused
+  // fires no timer and may go back, so the page stands at CLOCK plus a
+  // second as before, in every run.
   await page.clock.install({ time: CLOCK });
-  await page.clock.pauseAt(new Date(CLOCK.getTime() + 1_000));
+  await pauseClockSoon(page, 1_000);
+  await page.clock.setSystemTime(new Date(CLOCK.getTime() + 1_000));
   return async (ms, waitQuiet = true) => {
     let stood = () => {};
     moving = new Promise<void>((resolve) => (stood = resolve));
