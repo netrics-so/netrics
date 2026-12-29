@@ -461,6 +461,85 @@ test("Delete names the dashboards whose gauges use it", async ({
   await expect(page).not.toHaveURL(/\/goals/);
 });
 
+test("a goal deleted from its flyout, then Forward onto the flyout's entry: the goal is gone, said once, and no flyout opens", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const { workspaceId, goals, names } = await seedGoals(page, locale);
+  await openGoals(page, locale, goalsPath(workspaceId));
+  await rowLink(page, locale, names.signups).click();
+  const sheet = flyout(page);
+  await opened(sheet);
+  await sheet.getByRole("button", { name: t.flyout.delete }).click();
+  await question(page)
+    .getByRole("button", { name: t.list.deleteConfirm })
+    .click();
+  await expect(sheet).toHaveCount(0);
+  await expect(rowLink(page, locale, names.signups)).toHaveCount(0);
+  await expect(page).not.toHaveURL(/goal=/);
+  await expect(page.getByText(t.list.goalGone)).toHaveCount(0);
+
+  // The flyout closed by Back: its entry is ahead, with the deleted id.
+  await page.goForward();
+  await expect(page.getByText(t.list.goalGone).first()).toBeVisible();
+  await expect(flyout(page)).toHaveCount(0);
+  await expect(page).not.toHaveURL(new RegExp(`goal=${goals.signups}`));
+});
+
+test("?goal=new opened directly, a goal created, then another saved: Back never brings the empty New goal back", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const seeded = await seedGoals(page, locale);
+  const { workspaceId } = seeded;
+  const goal = await adSpendGoal(page, seeded, "Ad budget DE");
+  // The flyout is modal: the list behind it is out of reach meanwhile.
+  await openPage(page, goalsPath(workspaceId, "?goal=new"));
+  const sheet = flyout(page);
+  await opened(sheet);
+  await sheet.getByRole("textbox", { name: t.flyout.name }).fill("Ad budget");
+  await choose(
+    sheet.getByRole("combobox", { name: t.flyout.source }),
+    "Search ads",
+  );
+  await chooseMatching(
+    page,
+    sheet.getByRole("combobox", { name: t.flyout.metric }),
+    locale === "de" ? /^Werbeausgaben \(/ : /^Ad spend \(/,
+  );
+  await chooseMatching(
+    page,
+    sheet.getByRole("combobox", { name: t.flyout.currency }),
+    /^EUR/,
+  );
+  await sheet
+    .getByRole("textbox", { name: fill(t.flyout.targetIn, { unit: "EUR" }) })
+    .fill("1000");
+  await sheet.getByRole("button", { name: t.flyout.create }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).not.toHaveURL(/goal=/);
+  await expect(
+    bodyRows(table(page, locale)).filter({ hasText: "Ad budget" }),
+  ).toHaveCount(2);
+
+  // Another goal edited and saved: its flyout closes by Back.
+  await rowLink(page, locale, "Ad budget DE").click();
+  await opened(sheet);
+  await sheet
+    .getByRole("textbox", { name: fill(t.flyout.targetIn, { unit: "EUR" }) })
+    .fill("2000");
+  await sheet.getByRole("button", { name: t.flyout.save }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).not.toHaveURL(new RegExp(`goal=${goal.id}`));
+
+  // Back: never the empty New goal flyout the page was opened with.
+  await page.goBack();
+  await expect(page).not.toHaveURL(/goal=new/);
+  await expect(flyout(page)).toHaveCount(0);
+});
+
 type GoalRecord = {
   id: string;
   version: number;
@@ -863,6 +942,10 @@ test("at 375 px a row shows name, status below it, the bar and the value", async
   expect(s.y).toBeGreaterThanOrEqual(n.y + 8);
   expect(b.y).toBeGreaterThan(s.y);
   expect(v.y + v.height).toBeGreaterThan(b.y);
+  // The bar takes the row's whole line, so its percent ends at the row's
+  // end, not part-way across it.
+  const d = await box(detail);
+  expect(Math.abs(b.x + b.width - (d.x + d.width))).toBeLessThanOrEqual(1);
   // Nothing sideways.
   expect(
     await page.evaluate(

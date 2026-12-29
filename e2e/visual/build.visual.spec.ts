@@ -870,7 +870,11 @@ test.describe("theme-editor", () => {
       await colour("muted").press("Tab");
       // The line beside Save ("1 pair is below AA: …").
       await expect(
-        page.getByText("1 pair is below AA", { exact: false }).first(),
+        page
+          .getByText("1 pair is below AA", { exact: false })
+          // Save says it too, in its hidden description.
+          .filter({ visible: true })
+          .first(),
       ).toBeVisible();
       // The sample slide shows Muted below AA on purpose: its text is
       // the state, not the page's; axe checks the rest.

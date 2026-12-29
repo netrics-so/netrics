@@ -194,6 +194,11 @@ export type { Finished, HistoryGuard } from "./types";
  *   everything.
  * - Forward after a Leave can reach a state the reader saved past: the
  *   clean create form of a flyout that had moved to what it made.
+ * - Forward after a page stepped off the guard's entry before it left
+ *   (releaseHistoryGuard: a flyout opened by a direct link and closed
+ *   after its save, a theme deleted from its editor with unsaved
+ *   changes) can reach that entry once: the clean create form, or the
+ *   deleted theme's not-found page. Back never does.
  * - A finished flow, without the Navigation API (older Safari and
  *   Firefox; every engine the app supports ships it now), tells Back
  *   from Forward by its entries' ids, which only entries of one load

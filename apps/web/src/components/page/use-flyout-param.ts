@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
-import { backPageState, pageStateFrom } from "@/lib/leave-guard";
+import {
+  backPageState,
+  pageStateFrom,
+  releaseHistoryGuard,
+} from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 
 import { holdRouteRefresh } from "./use-route-refresh";
@@ -102,7 +106,12 @@ export function useFlyoutParam(
       backPageState();
       return;
     }
-    shallow(closing, "replace");
+    // Opened by a direct link: written away in place. Unsaved work held
+    // an entry of the leave guard's own above the one it opened on (the
+    // same URL); off it first, so the entry the page opened on is the one
+    // written away, and Back never opens the flyout again (a new goal
+    // created, then Back). Without such an entry it goes on at once.
+    void releaseHistoryGuard().then(() => shallow(closing, "replace"));
   }, [shallow, closing, name]);
   const { href: hrefOf } = url;
   const href = useCallback(

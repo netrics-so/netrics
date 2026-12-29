@@ -83,7 +83,15 @@ export function ThumbnailExamples() {
     },
     {
       caption: t("thumbEmpty"),
-      thumb: <SlideThumbnail aspectRatio={16 / 9} colors={DARK} stubs={[]} />,
+      // As a card draws it (the Studio's rail draws the background alone).
+      thumb: (
+        <SlideThumbnail
+          aspectRatio={16 / 9}
+          colors={DARK}
+          stubs={[]}
+          markEmpty
+        />
+      ),
     },
     {
       caption: t("thumbBadge"),

@@ -357,9 +357,11 @@ describe("DataTable", () => {
     // styles.css hides them (visually, still cells) by these attributes.
     for (const cell of cells(3)) expect(cell.dataset.give).toBe("low");
     for (const cell of cells(2)) expect(cell.dataset.give).toBe("normal");
-    // Primary and status: columns in every layout.
-    for (const cell of [...cells(0), ...cells(1)])
+    // Primary and status: their cells in every layout. The Status header
+    // alone gives way, where every chip goes under its name (narrow).
+    for (const cell of [...cells(0), ...cells(1).slice(1)])
       expect(cell.hasAttribute("data-give")).toBe(false);
+    expect(cells(1)[0]!.dataset.give).toBe("narrow");
     expect(cells(0)[1]!.dataset.place).toBe("primary");
     expect(cells(1)[1]!.dataset.place).toBe("status");
   });
@@ -1291,6 +1293,30 @@ describe("DataTable sorting by a column that gave way (#1109 N-3)", () => {
       direction: "desc",
     });
     expect(names()).toEqual(["Billing", "Crashes", "Analytics"]);
+  });
+
+  it("a sortable status: its header gives way where the chips go under the names, and the control offers it there", async () => {
+    // Only the name and the status sort: no column that gives way sorts,
+    // so the control is there for the status alone.
+    const columns = COLUMNS.map((column) =>
+      column.id === "status"
+        ? { ...column, sortValue: (row: Source) => row.status }
+        : column.id === "rows"
+          ? { ...column, sortValue: undefined }
+          : column,
+    );
+    await mount(<Table columns={columns} sortByLabels={SORT_BY} />);
+    const status = header("Status");
+    expect(status.dataset.give).toBe("narrow");
+    expect(
+      status.querySelector('[data-slot="data-table-header-text"]')?.textContent,
+    ).toBe("Status");
+    const bar = document.querySelector<HTMLElement>(
+      '[data-slot="data-table-sort-by"]',
+    )!;
+    expect(bar).not.toBeNull();
+    expect(bar.hasAttribute("data-narrow-sort")).toBe(true);
+    expect(bar.hasAttribute("data-normal")).toBe(false);
   });
 
   it("without sortBy there is no control", async () => {

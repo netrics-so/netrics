@@ -112,6 +112,7 @@ export const goalsEn = {
       currencyHelpConverted:
         "Every amount converted into {currency} at ECB reference rates.",
       currencyLoading: "Loading the currencies of this period…",
+      currencyFailed: "The currencies of this period could not be loaded.",
       filtersHelp: "Count only what has these values.",
       addFilter: "Add filter",
       tooManyFilters:
@@ -147,7 +148,10 @@ export const goalsEn = {
           "“{text}” could be {small} or {large}, and {small} has too many decimals here: write {large}.",
         invalid:
           "This goal cannot be saved as it is: choose its source, metric and period again.",
-        filtersInvalid: "Check the filters: a value is too long.",
+        filtersInvalid:
+          "Check the filters: one of them cannot be saved as it is. Choose its dimension again.",
+        filterValueTooLong:
+          "Check the filters: a value is too long (at most 200 characters).",
         targetPrecision:
           "{count, plural, =0 {Enter a whole amount.} one {Enter at most # decimal place.} other {Enter at most # decimal places.}}",
         targetTooLarge: "Enter a smaller target.",

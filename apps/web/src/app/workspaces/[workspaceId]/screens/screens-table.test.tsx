@@ -277,6 +277,34 @@ describe("ScreensTable", () => {
     expect(kitchen.textContent).toContain(t.noDashboard);
   });
 
+  it("a screen online when the page was read shows offline once its last sign of life is 15 minutes old, without a reload", async () => {
+    vi.useFakeTimers({
+      now: NOW,
+      toFake: ["Date", "setInterval", "clearInterval"],
+    });
+    try {
+      await mount();
+      const lobby = () => bodyRows().find((r) => nameOf(r) === "Lobby TV")!;
+      expect(lobby().textContent).toContain(t.status.online);
+      expect(figure(t.tiles.online)).toBe("2");
+      // Seen a minute before the page was read: online for 14 minutes more.
+      await act(async () => {
+        vi.advanceTimersByTime(13 * 60_000);
+      });
+      expect(lobby().textContent).toContain(t.status.online);
+      await act(async () => {
+        vi.advanceTimersByTime(2 * 60_000);
+      });
+      expect(lobby().textContent).toContain(t.status.offline);
+      expect(lobby().textContent).not.toContain(t.status.online);
+      expect(figure(t.tiles.online)).toBe("0");
+      expect(figure(t.tiles.offline)).toBe("4");
+      expect(header().textContent).toContain("0 of 4 online");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("Pair screen opens the pairing flyout in place (?pair=1), its filters kept", async () => {
     await mount({ query: "?show=offline" });
     const pair = buttonNamed(header(), t.pairScreen)!;

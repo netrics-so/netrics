@@ -29,12 +29,12 @@ import { ThemePreviewFrame } from "@/components/theme-preview-frame";
 import { apiErrorMessage, deleteTheme } from "@/lib/api";
 import { themesHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { useLeaveGuard } from "@/lib/leave-guard";
+import { releaseHistoryGuard, useLeaveGuard } from "@/lib/leave-guard";
 import { NAVIGATION_GIVE_UP_MS } from "@/lib/navigation-give-up";
 import { useNotify } from "@/lib/notify/notify-provider";
 
 import { contrastChip } from "../theme-rows";
-import { inUseBy, ThemeInUseModal } from "./theme-in-use-modal";
+import { inUseBy, ThemeInUseModal, type ThemeUser } from "./theme-in-use-modal";
 import {
   ratioNumber,
   useThemeEditor,
@@ -135,7 +135,7 @@ export function ThemeEditor({
     setRemoving(false);
   }, []);
   // The dashboards a refused delete named; kept while the dialog closes.
-  const [inUse, setInUse] = useState<string[]>([]);
+  const [inUse, setInUse] = useState<ThemeUser[]>([]);
   const [inUseOpen, setInUseOpen] = useState(false);
   useEffect(() => {
     const restored = (event: PageTransitionEvent) => {
@@ -178,6 +178,10 @@ export function ThemeEditor({
         return;
       }
       await deleteTheme(workspaceId, stored.id);
+      // Unsaved work held an entry of the leave guard's own above the
+      // editor's: off it first, so the editor's entry is the one Themes
+      // takes the place of.
+      await releaseHistoryGuard();
       // Gone: nothing is left unsaved. The page leaves for Themes in
       // place of its own entry, so Back from Themes never shows the
       // deleted theme; busy until it has left.
@@ -358,6 +362,10 @@ export function ThemeEditor({
               loading={editor.saving}
               disabled={blocked !== null}
               disabledReason={blocked ?? undefined}
+              // The below-AA line is said by Save itself too: the
+              // header's line scrolls away on a phone, the pinned bar's
+              // Save stays (its tooltip, and its description).
+              {...(saveWarning ? { description: saveWarning } : {})}
               onClick={() => void save()}
             >
               {t("save")}
@@ -394,6 +402,7 @@ export function ThemeEditor({
         }}
       />
       <ThemeInUseModal
+        workspaceId={workspaceId}
         open={inUseOpen}
         themeName={stored.name}
         dashboards={inUse}

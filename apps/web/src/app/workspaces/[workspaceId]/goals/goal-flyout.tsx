@@ -40,6 +40,10 @@ import {
   useResources,
 } from "@/components/studio-editor/inspector/fields/use-metric-choices";
 import type { StudioCurrency } from "@/components/studio-editor/shared/studio-types";
+import {
+  useListLoadError,
+  useListWords,
+} from "@/components/studio-editor/shared/use-option-list";
 import { metricPickerLabel } from "@/lib/format-metric";
 import { goalMetrics, type GoalBinding } from "@/lib/goals";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -337,6 +341,25 @@ function GoalFields({
     binding?.period ?? "this_month",
     resourceId,
   );
+  // A list that failed to load: said at its control, with its retry (the
+  // Studio's words for the same lists).
+  const resourcesLoadError = useListLoadError(
+    { resources: resources.list },
+    { plural: noun.plural },
+  );
+  // The currencies in the goal's own words (the Studio's say "the
+  // widget's"), the API's reason after them; the retry as the Studio's.
+  const listWords = useListWords();
+  const currenciesLoadError =
+    currencies.list.status === "failed"
+      ? {
+          label: [t("currencyFailed"), currencies.error]
+            .filter(Boolean)
+            .join(" "),
+          retryLabel: listWords("currencies").retry,
+          onRetry: currencies.list.retry,
+        }
+      : undefined;
   // Filters: every dimension filtered but the resource and the currency
   // (fields of their own), in the binding's order, then those the metric
   // offers. The rows are one ordered list (`useFilterRows`, shared with
@@ -512,17 +535,18 @@ function GoalFields({
           />
         </Field>
         {offersResourceChoice(resources.resources) ||
-        resources.error ||
+        resourcesLoadError ||
         resourceId ? (
-          <Field
-            label={resourceFieldLabel(noun)}
-            {...(resources.error ? { error: resources.error } : {})}
-          >
+          <Field label={resourceFieldLabel(noun)}>
             <Select
               options={resourceOptions}
               value={resourceId ?? ALL_RESOURCES}
-              disabled={!resources.resources && !readOnly}
+              // While they load; after a failure it opens on its retry.
+              disabled={
+                !resources.resources && !resourcesLoadError && !readOnly
+              }
               readOnly={readOnly}
+              {...(resourcesLoadError ? { loadError: resourcesLoadError } : {})}
               onValueChange={(value) => {
                 const picked =
                   resources.resources?.find((option) => option.id === value) ??
@@ -565,19 +589,21 @@ function GoalFields({
             label={t("currency")}
             {...(form.errors.currency
               ? { error: form.errors.currency }
-              : {
-                  description:
-                    currencies.error ??
-                    (currencies.totals === null && !readOnly
-                      ? t("currencyLoading")
-                      : choice.kind === "only"
-                        ? t("currencyHelpOnly", { currency: choice.currency })
-                        : choice.kind === "convert"
-                          ? t("currencyHelpConverted", {
-                              currency: choice.currency,
-                            })
-                          : t("currencyHelp")),
-                })}
+              : currenciesLoadError
+                ? // A failed read is said by the control itself.
+                  {}
+                : {
+                    description:
+                      currencies.totals === null && !readOnly
+                        ? t("currencyLoading")
+                        : choice.kind === "only"
+                          ? t("currencyHelpOnly", { currency: choice.currency })
+                          : choice.kind === "convert"
+                            ? t("currencyHelpConverted", {
+                                currency: choice.currency,
+                              })
+                            : t("currencyHelp"),
+                  })}
           >
             <Select
               options={currencyOptions}
@@ -585,6 +611,9 @@ function GoalFields({
               placeholder={t("currencyPlaceholder")}
               required
               readOnly={readOnly}
+              {...(currenciesLoadError
+                ? { loadError: currenciesLoadError }
+                : {})}
               onValueChange={(value) => {
                 const [kind, code] = (value ?? "").split(":");
                 if ((kind === "only" || kind === "convert") && code)
@@ -713,11 +742,12 @@ function FilterRowFields({
 }) {
   const t = useT("goals.flyout");
   const [search, setSearch] = useState("");
-  const { values, error } = useDimensionValues(
+  const { values, list } = useDimensionValues(
     workspaceId,
     binding,
     row.dimension,
   );
+  const loadError = useListLoadError({ values: list });
   const needle = search.trim().toLocaleLowerCase();
   const options: ComboboxOption[] = (values ?? [])
     .filter(
@@ -757,10 +787,10 @@ function FilterRowFields({
             onChange({ dimension: row.dimension, value })
           }
           search={{ value: search, onValueChange: setSearch }}
-          loading={values === null && error === null}
+          loading={list.status === "loading"}
           loadingLabel={t("valuesLoading")}
           statusLabel={t("valuesStatus", { count: values?.length ?? 0 })}
-          {...(error ? { loadError: { label: error } } : {})}
+          {...(loadError ? { loadError } : {})}
           createOption={(text) =>
             text.trim() ? { value: text.trim(), label: text.trim() } : null
           }

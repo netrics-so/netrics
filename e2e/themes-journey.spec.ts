@@ -8,6 +8,7 @@ import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { formatMessage } from "../packages/domain/src/i18n/message-format.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { hydrated } from "./support/hydrated.ts";
@@ -278,11 +279,56 @@ test("Delete of a theme in use tells which dashboards use it", async ({
     name: fill(t.editor.inUseTitle, { name }),
   });
   await expect(told).toContainText(seed.names.brand!);
+  // Each dashboard named is a link to it in the Studio, where its theme
+  // is changed.
+  await expect(
+    told.getByRole("link", { name: seed.names.brand!, exact: true }),
+  ).toHaveAttribute(
+    "href",
+    `/workspaces/${seed.workspaceId}/dashboards/${seed.dashboards.brand}/studio`,
+  );
   await expect(told.getByRole("button")).toHaveText([common(locale).close]);
   await told.getByRole("button").click();
   await expect(told).toHaveCount(0);
   await expect(card).toBeVisible();
   expect(await readThemes(page, seed.workspaceId)).toHaveLength(1);
+});
+
+test("Delete from a card's menu: the notice names the theme, the card leaves and the focus moves to the next card", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = themes(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await makeTheme(page, workspaceId, "Alpha");
+  await makeTheme(page, workspaceId, "Beta");
+  await openThemes(page, workspaceId);
+  const $ = page$(page, locale);
+
+  const card = $.card($.custom, "Alpha");
+  await card.hover();
+  await card
+    .getByRole("button", { name: fill(t.list.menuLabel, { name: "Alpha" }) })
+    .click();
+  await page.getByRole("menuitem", { name: t.list.delete }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: t.list.deleteConfirm })
+    .click();
+  // The notice, as the shell's search pill shows it.
+  await expect(
+    page
+      .getByTestId("search-pill")
+      .getByText(fill(t.list.deleted, { name: "Alpha" }), { exact: true })
+      .first(),
+  ).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(
+    $.card($.custom, "Beta").getByRole("link", { name: "Beta" }),
+  ).toBeFocused();
+  expect((await readThemes(page, workspaceId)).map((x) => x.name)).toEqual([
+    "Beta",
+  ]);
 });
 
 test("Tab reaches a card's link, then its menu; a built-in card's only stop is Customize", async ({
@@ -526,6 +572,62 @@ test("Delete of an unused theme asks and returns to Themes; Back never shows it 
   await page.goBack();
   await expect(page).toHaveURL(`${ORIGIN}${themesPath(workspaceId)}`);
   await expect($list.builtin).toBeVisible();
+});
+
+test("a changed colour, then Delete: Themes, and Back never shows the deleted theme", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = themes(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await makeTheme(page, workspaceId, "Unused");
+  await openThemes(page, workspaceId);
+  const $list = page$(page, locale);
+  await $list.card($list.custom, "Unused").getByRole("link").click();
+  await expect(page).toHaveURL(editorUrl(workspaceId));
+  const $ = editor$(page, locale);
+  await hydrated($.name);
+
+  // Unsaved work: the leave guard holds an entry of its own.
+  await $.colour("accent").fill("#ff5a1f");
+  await $.more.click();
+  await page.getByRole("menuitem", { name: t.list.delete }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: t.list.deleteConfirm })
+    .click();
+  await expect(page).toHaveURL(`${ORIGIN}${themesPath(workspaceId)}`);
+  expect(await readThemes(page, workspaceId)).toEqual([]);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page).not.toHaveURL(editorUrl(workspaceId));
+  await expect($list.builtin).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
+
+test("below AA but saveable: Save says the warning, in the header and in the pinned bar", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = themes(locale);
+  const seed = await seedBuildWorkspace(page, { locale, theme: true });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openEditor(page, locale, seed.workspaceId, seed.themeId!);
+  const $ = editor$(page, locale);
+  await $.colour("muted").fill("#6b7280");
+  await $.colour("muted").press("Tab");
+  // Both copies of Save carry it: the header's line scrolls away on a
+  // phone, the pinned bar's Save stays.
+  const warning = formatMessage(locale, t.editor.saveWarning, { count: 1 });
+  const saves = page.getByRole("button", {
+    name: t.editor.save,
+    exact: true,
+    includeHidden: true,
+  });
+  await expect(saves).toHaveCount(2);
+  for (const save of await saves.all())
+    await expect(save).toHaveAccessibleDescription(warning);
 });
 
 test("a changed colour, then Back: the leave question; Leave lands on Themes", async ({

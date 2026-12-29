@@ -92,6 +92,21 @@ describe("DashboardCard", () => {
     expect(card.textContent).toContain("Changed");
   });
 
+  it("draws an empty first slide as an empty slide, not a dark block", async () => {
+    const empty = await mount(
+      data({ preview: { ...data().preview, widgets: [] } }),
+    );
+    expect(
+      empty.querySelector('[data-slot="slide-thumbnail-empty"]'),
+    ).not.toBeNull();
+    await mounted!.unmount();
+    mounted = null;
+    const filled = await mount(data());
+    expect(
+      filled.querySelector('[data-slot="slide-thumbnail-empty"]'),
+    ).toBeNull();
+  });
+
   it("says where it is shown: On 1 screen, On 2 screens, Not shown", async () => {
     let card = await mount(data({ screenCount: 2 }));
     expect(chips(card)).toEqual([

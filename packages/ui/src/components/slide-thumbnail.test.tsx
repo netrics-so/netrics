@@ -120,6 +120,46 @@ describe("SlideThumbnail", () => {
     );
     expect(html).toContain('data-slot="slide-thumbnail-frame"');
     expect(html).not.toContain('data-slot="slide-thumbnail-stub"');
+    expect(html).not.toContain('data-slot="slide-thumbnail-empty"');
+  });
+
+  it("markEmpty draws an empty slide as a dashed outline in the border colour, and only when it has no stubs", () => {
+    const empty = renderToStaticMarkup(
+      <SlideThumbnail
+        aspectRatio={16 / 9}
+        colors={DARK}
+        stubs={[]}
+        markEmpty
+      />,
+    );
+    const outline = empty.match(
+      /<[^>]*data-slot="slide-thumbnail-empty"[^>]*>/,
+    )?.[0];
+    expect(outline).toBeTruthy();
+    expect(outline).toContain("border-dashed");
+    expect(outline).toContain("border-(--slide-border)");
+    // In the small icon slot too.
+    expect(
+      renderToStaticMarkup(
+        <SlideThumbnail
+          aspectRatio={16 / 9}
+          colors={DARK}
+          stubs={[]}
+          size="small"
+          markEmpty
+        />,
+      ),
+    ).toContain('data-slot="slide-thumbnail-empty"');
+    // A slide with widgets is drawn as it is.
+    const filled = renderToStaticMarkup(
+      <SlideThumbnail
+        aspectRatio={16 / 9}
+        colors={DARK}
+        stubs={[{ left: 0, top: 0, width: 50, height: 50 }]}
+        markEmpty
+      />,
+    );
+    expect(filled).not.toContain('data-slot="slide-thumbnail-empty"');
   });
 
   it("is aria-hidden, also when a caller passes aria-hidden false", () => {
