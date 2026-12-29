@@ -519,8 +519,9 @@ export function DashboardsGrid({
           active: projects.active,
           archived: projects.archived,
         })}{" "}
-        {/* Not TextLink yet: its weight moves Admin pictures that show
-            this list behind a layer (outside this change's pictures). */}
+        {/* Not TextLink yet (#1554): its weight moves the Admin and Build
+            pictures that show this list behind a layer, in Firefox and
+            WebKit (new-workspace-flyout, show-on-screens). */}
         <Link
           href={workspacePath(workspaceId, "settings/projects")}
           className="rounded-small font-medium text-ink underline underline-offset-2 outline-none focus-visible:focus-ring"
