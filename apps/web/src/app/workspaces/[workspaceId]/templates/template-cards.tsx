@@ -1,17 +1,13 @@
 "use client";
 
 import { DEVELOPER_TEMPLATE_CONNECTORS } from "@netrics/contracts";
-import { Banner } from "@netrics/ui/components/banner";
-import { Button } from "@netrics/ui/components/button";
 import { CardLink } from "@netrics/ui/components/card";
 import { CardGrid } from "@netrics/ui/components/card-grid";
 import { Icon, type IconName } from "@netrics/ui/components/icon";
 import { Section } from "@netrics/ui/components/section";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import Link from "next/link";
-import { useTransition } from "react";
 
-import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import {
   appPortfolioHref,
   developerPortfolioHref,
@@ -34,8 +30,8 @@ import { useT } from "@/lib/i18n/client";
  * from (the install endpoints answer 409 connection_setup_pending), so it
  * does not count: the card says "Finish setting up {source} first", and
  * the template's page lists that source with its "Finish setup" link.
- * When the sources could not be read, every card is as usual and a
- * Banner says what could not be checked, with Try again. A role that may
+ * When the sources could not be read, every card is as usual and the
+ * page's one Banner says so (templates-banner.tsx). A role that may
  * not start dashboards sees every card disabled with the reason inside.
  */
 
@@ -105,8 +101,6 @@ export function TemplateCards({
   const t = useT("templatesPage");
   const storesT = useT("storeTemplate");
   const developerT = useT("developerTemplate");
-  const refreshRoute = useRouteRefresh();
-  const [retrying, startRetry] = useTransition();
 
   const cards: {
     kind: TemplateCardKind;
@@ -148,26 +142,6 @@ export function TemplateCards({
 
   return (
     <Section title={t("start.title")}>
-      {sources === null ? (
-        <Banner
-          tone="info"
-          title={t("sourcesUnread.title")}
-          data-testid="sources-unread"
-          action={
-            <Button
-              variant="secondary"
-              size="small"
-              icon="refresh"
-              loading={retrying}
-              onClick={() => startRetry(() => refreshRoute())}
-            >
-              {t("retry")}
-            </Button>
-          }
-        >
-          {t("sourcesUnread.text")}
-        </Banner>
-      ) : null}
       {/* Two columns on a tablet, as every card grid (owner, 2026-12-20). */}
       <CardGrid label={t("start.label")}>
         {cards.map(({ kind, title, href, allowed }) => {

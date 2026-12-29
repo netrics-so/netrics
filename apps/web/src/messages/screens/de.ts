@@ -72,7 +72,7 @@ export const screensDe: Catalog<typeof screensEn> = {
       "Ein Bildschirm ist ein TV, Tablet oder Browser, der ein Dashboard zeigt. Öffne netrics darauf und kopple dann den Code, den er zeigt.",
     emptyViewer:
       "Ein Bildschirm ist ein TV, Tablet oder Browser, der ein Dashboard zeigt. Inhaber und Admins koppeln sie; sobald einer gekoppelt ist, erscheint er hier.",
-    filteredTitle: "Keine Bildschirme gefunden",
+    filteredTitle: "Keine passenden Bildschirme",
     filteredDescription:
       "Kein Bildschirm passt zu diesem Filter und dieser Suche.",
     clearFilters: "Filter zurücksetzen",

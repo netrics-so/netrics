@@ -4,28 +4,22 @@ import Link from "next/link";
 
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
-import { Checkbox } from "@netrics/ui/components/checkbox";
 import { EmptyState } from "@netrics/ui/components/empty-state";
 import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Heading } from "@netrics/ui/components/heading";
 import { Input } from "@netrics/ui/components/input";
 import { Skeleton } from "@netrics/ui/components/skeleton";
-import { StatusChip } from "@netrics/ui/components/status-chip";
 
-import { addSourceHref, connectionHref } from "@/lib/build-links";
+import { addSourceHref } from "@/lib/build-links";
 import { useT } from "@/lib/i18n/client";
 
 import type { StoreInstall } from "../use-store-install";
+import { StoreSourceList } from "./store-source-list";
 
 /** The ids the wizard focuses (an error, an item of "Before you create it"). */
 export const NAME_FIELD = "store-install-name";
 export const SOURCES_FIELD = "store-install-sources";
-
-const CONNECTORS = {
-  "app-store-connect": "App Store Connect",
-  "google-play": "Google Play",
-} as const;
 
 /*
  * Step 1, Sources: the dashboard's name and the store sources it reads,
@@ -128,46 +122,15 @@ export function SourcesStep({
         description={t("sources.help")}
         {...(groupError ? { error: groupError } : {})}
       >
-        <div className="flex min-w-0 flex-col gap-1">
-          {options.connections.map((connection) => (
-            <div key={connection.id} className="flex min-w-0 flex-col">
-              <Checkbox
-                label={connection.name}
-                description={t("sources.appsKnown", {
-                  connector: CONNECTORS[connection.connectorId],
-                  count: connection.apps.length,
-                })}
-                checked={
-                  !connection.setupPending &&
-                  state.selected.includes(connection.id)
-                }
-                onCheckedChange={(checked) =>
-                  install.toggleSource(connection.id, checked)
-                }
-                {...(connection.setupPending
-                  ? {
-                      disabled: true,
-                      disabledReason: t("sources.pendingReason"),
-                      badges: (
-                        <StatusChip tone="warning">
-                          {t("sources.pending")}
-                        </StatusChip>
-                      ),
-                    }
-                  : {})}
-              />
-              {connection.setupPending && canFixSources ? (
-                <div className="flex pb-2 pl-8">
-                  <Button variant="secondary" size="small" asChild>
-                    <Link href={connectionHref(workspaceId, connection.id)}>
-                      {t("sources.finishSetup", { name: connection.name })}
-                    </Link>
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ))}
-        </div>
+        <StoreSourceList
+          workspaceId={workspaceId}
+          connections={options.connections}
+          checked={(connection) =>
+            !connection.setupPending && state.selected.includes(connection.id)
+          }
+          onToggle={install.toggleSource}
+          canFixSources={canFixSources}
+        />
       </FieldGroup>
       <div className="flex min-w-0 flex-col items-start gap-2">
         <Button

@@ -14,7 +14,7 @@ import {
   SAVED,
   useSaveConflict,
   type SaveConflictOptions,
-} from "./use-save-conflict";
+} from "@/components/save-conflict/use-save-conflict";
 
 /**
  * A saved draft as the server returns it (a preparation, a model, later
@@ -142,7 +142,7 @@ export interface DraftRecordOptions<R extends DraftRecord> {
   api: DraftApi<R>;
   /**
    * Save conflict (#1207): which failures mean this draft's record is
-   * gone (`goneBy` its own not-found code), and the editor's way out.
+   * gone (`codeIs` its own not-found code), and the editor's way out.
    */
   conflict: Pick<SaveConflictOptions, "isGone" | "leave">;
   /** The host: what was saved, published or restored. */
@@ -173,6 +173,7 @@ export function useDraftRecord<R extends DraftRecord>(
   // The name every request sends (#1240).
   const name = options.name.trim();
   const t = useT("data");
+  const conflictT = useT("saveConflict");
   // A failed request's text, as every data editor shows it.
   const errorText = (failure: unknown) => t(`errors.${dataErrorKey(failure)}`);
   const [record, setRecord] = useState(initial);
@@ -234,7 +235,7 @@ export function useDraftRecord<R extends DraftRecord>(
     let started = false;
     try {
       // While the conflict's choice is open, only its Banner overwrites.
-      await conflict.guard(
+      const outcome = await conflict.guard(
         async () => {
           if (!name) return;
           if (options.ready && !options.ready(publish)) return;
@@ -283,6 +284,8 @@ export function useDraftRecord<R extends DraftRecord>(
         },
         { savedFirst: () => publish && savedStep },
       );
+      // The choice is about this save: Save mine anyway saves.
+      if (outcome.status === "conflict") conflictedRestore.current = null;
     } catch (failure) {
       if (options.onPersistError) options.onPersistError(failure);
       else setError(errorText(failure));
@@ -304,6 +307,16 @@ export function useDraftRecord<R extends DraftRecord>(
     options.onRestored?.(next);
     onSaved(next);
   }
+  /**
+   * The restore (a version, or with `version` undefined the latest
+   * inputs) that met someone else's save: Save mine anyway runs it again
+   * on their version. Null: the choice is about a save.
+   */
+  const conflictedRestore = useRef<{
+    version: number | undefined;
+    /** The draft as shown when the restore met the conflict. */
+    signature: string;
+  } | null>(null);
   // Someone else saved first (#1207): the draft stays; the reader loads
   // theirs or saves the draft over it, naming the version there now.
   // The editor is mounted per draft (the host keys it), so the record's
@@ -314,10 +327,21 @@ export function useDraftRecord<R extends DraftRecord>(
     ...options.conflict,
     overwrite: async (signal) => {
       if (!record) return kept();
+      // A draft edited since restoring a version met the conflict is the
+      // reader's own now: Save mine anyway saves it, never the version
+      // over it. "Use latest inputs" saves the draft as shown, edits
+      // included, so it is run again as it is.
+      if (
+        conflictedRestore.current &&
+        conflictedRestore.current.version !== undefined &&
+        conflictedRestore.current.signature !== signature
+      )
+        conflictedRestore.current = null;
+      if (conflictedRestore.current) return restoreOverTheirs(signal);
       // The checks a normal save runs (M-1): nothing unsendable is sent.
       if (!name) return kept(nameBlocked);
       if (options.ready && !options.ready(false))
-        return kept(t("saveConflict.fixFirst"));
+        return kept(conflictT("fixFirst"));
       persisting.current = true;
       setBusy("save");
       setError(null);
@@ -343,7 +367,7 @@ export function useDraftRecord<R extends DraftRecord>(
           !options.conflict.isGone(failure)
         ) {
           options.onPersistError(failure);
-          return kept(t("saveConflict.fixFirst"));
+          return kept(conflictT("fixFirst"));
         }
         throw failure;
       } finally {
@@ -353,6 +377,7 @@ export function useDraftRecord<R extends DraftRecord>(
     },
     load: async (signal) => {
       if (!record) return;
+      conflictedRestore.current = null;
       setBusy("history");
       setError(null);
       setNotice(null);
@@ -374,12 +399,56 @@ export function useDraftRecord<R extends DraftRecord>(
         setBusy(null);
       }
       options.afterRestore?.(theirs);
-      setNotice(t("saveConflict.loaded"));
+      setNotice(conflictT("loaded"));
     },
   });
+  /** The restore's own request: a published version, or the latest inputs. */
+  const sendRestore = (on: R, version: number | undefined) =>
+    version === undefined
+      ? api.adoptLatestInputs(on, name)
+      : api.restore(on, version);
+  /** A restore returned `next`: in the editor as saved, checked, told. */
+  function restored(next: R, version: number | undefined, on: R) {
+    // Restoring the live release shows the published definition.
+    take(next, version !== undefined && version === on.publishedVersion);
+  }
+  function afterRestored(next: R, version: number | undefined) {
+    options.afterRestore?.(next);
+    // After afterRestore, which may clear notices as it starts a check.
+    setNotice(
+      t(version === undefined ? "latestInputsNotice" : "restoredNotice"),
+    );
+  }
+  /**
+   * Save mine anyway after a restore met someone else's save: the same
+   * restore on the version the server has now.
+   */
+  async function restoreOverTheirs(signal: AbortSignal) {
+    const { version } = conflictedRestore.current!;
+    if (!record) return kept();
+    if (version === undefined && !name) return kept(nameBlocked);
+    setBusy("history");
+    setError(null);
+    setNotice(null);
+    options.onStart?.("history");
+    let next: R;
+    try {
+      const current = await api.current(record);
+      if (signal.aborted) return kept();
+      next = await sendRestore(current, version);
+      if (signal.aborted) return kept();
+      restored(next, version, current);
+    } finally {
+      setBusy(null);
+    }
+    conflictedRestore.current = null;
+    afterRestored(next, version);
+    return SAVED;
+  }
   /**
    * Restores a published `version` as the draft, or, without one, saves
-   * the shown draft with the latest published inputs.
+   * the shown draft with the latest published inputs. Someone else's save
+   * first (409) opens the save conflict choice, as a save's does.
    */
   async function restore(version?: number) {
     if (!record) return;
@@ -389,26 +458,21 @@ export function useDraftRecord<R extends DraftRecord>(
     setError(null);
     setNotice(null);
     options.onStart?.("history");
-    let restored: R | null = null;
+    let done: R | null = null;
     try {
-      const next =
-        version === undefined
-          ? await api.adoptLatestInputs(record, name)
-          : await api.restore(record, version);
-      // Restoring the live release shows the published definition.
-      take(next, version !== undefined && version === record.publishedVersion);
-      restored = next;
+      const outcome = await conflict.guard(() => sendRestore(record, version));
+      if (outcome.status === "conflict")
+        conflictedRestore.current = { version, signature };
+      if (outcome.status === "done") {
+        restored(outcome.value, version, record);
+        done = outcome.value;
+      }
     } catch (failure) {
       setError(errorText(failure));
     } finally {
       setBusy(null);
     }
-    if (!restored) return;
-    options.afterRestore?.(restored);
-    // After afterRestore, which may clear notices as it starts a check.
-    setNotice(
-      t(version === undefined ? "latestInputsNotice" : "restoredNotice"),
-    );
+    if (done) afterRestored(done, version);
   }
   return {
     record,

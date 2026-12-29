@@ -8,6 +8,7 @@ import type {
 } from "@netrics/contracts";
 
 import { ApiError } from "./api";
+import { dashboardHref, templateUpdateHref } from "@/lib/build-links";
 
 /**
  * Store-template updates in the web app (11E): which dashboards and data
@@ -29,7 +30,7 @@ export const storeUpdatePath = (
   workspaceId: string,
   requestId: string,
   template: "stores" | "developer" = "stores",
-) => `/workspaces/${workspaceId}/dashboards/${template}/updates/${requestId}`;
+) => templateUpdateHref(workspaceId, requestId, template);
 /** The update path of an install, whichever template it is of. */
 export const installUpdatePath = (
   workspaceId: string,
@@ -590,7 +591,7 @@ export function studioViewOnlyPath(
 ): string | null {
   return dashboard.archivedAt === null
     ? null
-    : `/workspaces/${workspaceId}/dashboards/${dashboard.id}`;
+    : dashboardHref(workspaceId, dashboard.id);
 }
 
 /** A dashboard of an update: on the copy now, or back on the original. */

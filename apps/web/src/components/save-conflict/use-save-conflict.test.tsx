@@ -8,7 +8,7 @@ import { useLeaveGuard } from "@/lib/leave-guard";
 import { click, settle } from "@/test/interact";
 import { byRole, queryByRole } from "@/test/roles";
 
-import { goneBy, kept, SAVED, useSaveConflict } from "./use-save-conflict";
+import { codeIs, kept, SAVED, useSaveConflict } from "./use-save-conflict";
 
 /** How often the editor's way out was taken. */
 let left = 0;
@@ -74,7 +74,7 @@ async function open(server: Server) {
     const conflict = useSaveConflict({
       key,
       errorText: () => "It failed",
-      isGone: goneBy("goal_not_found"),
+      isGone: codeIs("goal_not_found"),
       leave: { label: "Back to goals", onLeave: () => left++ },
       overwrite: async (signal) => {
         if (latest.current === "") return kept("Enter a text first.");

@@ -11,6 +11,7 @@ import {
   type DefinitionAccess,
   type DefinitionRef,
 } from "@/components/custom-api/definition-actions";
+import { customApisHref } from "@/lib/build-links";
 import { useT } from "@/lib/i18n/client";
 
 /**
@@ -43,7 +44,7 @@ export function DefinitionHeader({
           <Breadcrumb
             label={t("detail.breadcrumbLabel")}
             items={[
-              <Link key="list" href={`/workspaces/${workspaceId}/custom-apis`}>
+              <Link key="list" href={customApisHref(workspaceId)}>
                 {t("list.title")}
               </Link>,
             ]}

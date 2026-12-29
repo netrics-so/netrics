@@ -12,6 +12,7 @@ import { cn } from "@netrics/ui/lib/cn";
 import Link from "next/link";
 
 import { RelativeTime } from "@/components/page/relative-time";
+import { appPortfolioHref } from "@/lib/build-links";
 import { listObservations } from "@/lib/api";
 import { formatReportingDay } from "@/lib/app-store-analytics";
 import { appleAdsConnectionAccount } from "@/lib/apple-ads";
@@ -311,7 +312,9 @@ export async function OverviewTab({
           actions={
             <Button icon="dashboard" asChild>
               <Link
-                href={`/workspaces/${workspaceId}/dashboards/stores?connection=${connection.id}`}
+                href={appPortfolioHref(workspaceId, {
+                  connectionId: connection.id,
+                })}
               >
                 {stores("appDashboard")}
               </Link>

@@ -20,10 +20,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       "{count, plural, one {# App-Icon konnte nicht geladen werden.} other {# App-Icons konnten nicht geladen werden.}}",
     iconsRetry: "Erneut versuchen",
     iconsRetrying: "Icons werden geladen …",
-    pricingAutoPaid:
-      "Automatisch (jetzt kostenpflichtig: Erlöse in den letzten 90 Tagen)",
-    pricingAutoFree:
-      "Automatisch (jetzt kostenlos: keine Erlöse in den letzten 90 Tagen)",
+    pricingAutoPaid: "Automatisch: kostenpflichtig",
+    pricingAutoFree: "Automatisch: kostenlos",
     pricingPaid: "Kostenpflichtig",
     pricingFree: "Kostenlos",
     websiteNone: "Keine Website",
@@ -123,6 +121,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "{count, plural, one {Fülle zuerst # Angabe aus.} other {Fülle zuerst # Angaben aus.}}",
       failed: "Das Dashboard konnte nicht erstellt werden",
       failedText: "Deine Auswahl bleibt erhalten. {reason}",
+      openDashboards: "Dashboards öffnen",
+      newSetup: "Neue Einrichtung starten",
     },
     done: {
       title: "{name} ist bereit",
@@ -168,7 +168,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       "Ein Produkt ist ein Projekt des Workspace mit dem, was in jeder Quelle dazugehört: App, Website, Dienste und Checks. Jedes bekommt eine eigene Folie.",
     productGone:
       "Dieses Produkt ist (nicht mehr) mit diesem Dashboard verknüpft, oder es ist archiviert.",
-    unlinkTitle: "Verknüpfung von {name} aufheben?",
+    unlinkTitle: "Verknüpfung von „{name}“ aufheben?",
     unlinkText:
       "Seine Folie verschwindet aus den Dashboards, wenn sie aktualisiert werden, und seine Ressourcen lassen sich wieder verknüpfen. Das Projekt selbst bleibt.",
     unlinkStores:
@@ -225,6 +225,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       unlinked: "Die Verknüpfung von {name} ist aufgehoben.",
       needYou:
         "{count, plural, one {Ein Update eines Dashboards braucht dich.} other {# Updates von Dashboards brauchen dich.}}",
+      notLinked:
+        "{count, plural, one {Die Apps eines App-Portfolios wurden nicht verknüpft.} other {Die Apps von # App-Portfolios wurden nicht verknüpft.}}",
       ready:
         "{count, plural, one {Ein aktualisiertes Dashboard ist bereit zum Veröffentlichen.} other {# aktualisierte Dashboards sind bereit zum Veröffentlichen.}}",
       upToDate: "Die Dashboards waren schon aktuell.",
@@ -351,10 +353,10 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       switchBack: "Zurückwechseln",
     },
     duplicating: "{name} wird dupliziert …",
-    duplicated: "{name} dupliziert",
+    duplicated: "{name} ist dupliziert.",
     open: "Öffnen",
     deleting: "{name} wird gelöscht …",
-    deleteTitle: "{name} löschen?",
+    deleteTitle: "„{name}“ löschen?",
     deleteOnScreens:
       "{count, plural, one {Der Bildschirm, der es zeigt, zeigt dann nichts mehr.} other {Die # Bildschirme, die es zeigen, zeigen dann nichts mehr.}} Das lässt sich nicht rückgängig machen.",
     deleteNotShown:
@@ -362,7 +364,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     deleteScreensUnknown:
       "Jeder Bildschirm, der es zeigt, zeigt dann nichts mehr. Das lässt sich nicht rückgängig machen.",
     deleteConfirm: "Dashboard löschen",
-    deleted: "{name} gelöscht",
+    deleted: "{name} ist gelöscht.",
     empty: {
       title: "Noch keine Dashboards",
       text: "Ein Dashboard ist eine Reihe von Folien mit deinen Zahlen, die auf deinen Bildschirmen läuft. Beginne leer oder mit deinen Quellen.",
@@ -738,7 +740,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "{count, plural, one {den Entwurf dieses Updates} other {die # Entwürfe dieses Updates}}",
       publishFailed: "Veröffentlichen bei {name} angehalten",
       publishDone:
-        "{count, plural, =0 {Noch kein Entwurf ist veröffentlicht.} one {Der Entwurf darüber ist veröffentlicht.} other {Die # Entwürfe darüber sind veröffentlicht.}}",
+        "{count, plural, =0 {Kein Entwurf darüber ist veröffentlicht.} one {Der Entwurf darüber ist veröffentlicht.} other {Die # Entwürfe darüber sind veröffentlicht.}}",
       publishFix:
         "Behebe das Problem in den Dateneinstellungen und veröffentliche dann den Rest.",
       publishAgain:
@@ -776,7 +778,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "{count, plural, =0 {Noch kein Bildschirm zeigt dieses Dashboard.} one {Verschiebt # Bildschirm: {screens}} other {Verschiebt # Bildschirme: {screens}}}",
       swap: "Auf meinen Bildschirmen nutzen",
       switchScreens:
-        "{count, plural, =0 {Aktualisiertes Dashboard nutzen} one {# Bildschirm umstellen} other {# Bildschirme umstellen}}",
+        "{count, plural, =0 {Aktualisiertes Dashboard nutzen} one {# Bildschirm wechseln} other {# Bildschirme wechseln}}",
       swapping: "Bildschirme werden verschoben …",
       swapHint:
         "Alle Bildschirme wechseln in einem Schritt. Das Original wird archiviert, nicht gelöscht.",
@@ -860,10 +862,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         description: "Eine leere Folie im Format deiner Wahl.",
       },
     },
-    sourcesUnread: {
-      title: "Deine Quellen konnten nicht geprüft werden",
-      text: "Alle Vorlagen sind aufgeführt; was eine Vorlage noch braucht, erscheint wieder, sobald deine Quellen laden.",
-    },
     retry: "Erneut versuchen",
     installed: {
       title: "Installiert",
@@ -898,10 +896,12 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     },
     empty: "Noch nichts installiert.",
     unread: {
-      stores: "Installierte App-Portfolios konnten nicht geladen werden",
-      developer:
-        "Installierte Developer-Portfolios konnten nicht geladen werden",
-      text: "Die anderen sind aufgeführt. Versuche es gleich noch einmal.",
+      title: "Ein Teil dieser Seite konnte nicht geladen werden",
+      text: "{parts} konnten nicht geladen werden. Alle Vorlagen sind aufgeführt, ebenso jede Installation, die gelesen wurde. Versuche es gleich noch einmal.",
+      line: "{parts} konnten nicht geladen werden.",
+      sources: "deine Quellen",
+      stores: "die installierten App-Portfolios",
+      developer: "die installierten Developer-Portfolios",
     },
   },
   /** The dashboard page's and the Studio's shared filter bar (stage 5, Task 18). */
@@ -1161,6 +1161,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "{count, plural, one {Fülle zuerst # Angabe aus.} other {Fülle zuerst # Angaben aus.}}",
       failed: "Das Dashboard konnte nicht erstellt werden",
       failedText: "Deine Auswahl bleibt erhalten. {reason}",
+      openDashboards: "Dashboards öffnen",
+      newSetup: "Neue Einrichtung starten",
     },
     definitions: {
       downloads:
@@ -1211,6 +1213,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     tabLoading: "{tab} wird geladen …",
     unsaved:
       "Die Änderungen auf diesem Tab sind nicht gespeichert. Ohne Speichern verlassen?",
+    leaveSaving:
+      "Deine Änderungen werden noch gespeichert. Trotzdem verlassen? Ob es geklappt hat, siehst du dann hier nicht.",
     banner: {
       updateFirst:
         "Die Vorlage hat ein Update für dieses Dashboard. Prüfe es zuerst und ändere danach die Apps.",
@@ -1291,7 +1295,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "Hake zuerst einen Vorschlag an oder entferne den Haken bei einem verknüpften Produkt.",
       summary:
         "{link, plural, =0 {} one {Verknüpft # Produkt.} other {Verknüpft # Produkte.}} {unlink, plural, =0 {} one {Trennt # Produkt.} other {Trennt # Produkte.}}",
-      saved: "Verknüpfungen gespeichert",
+      saved: "Verknüpfungen sind gespeichert.",
       savedDetail:
         "Die App-Folien folgen, sobald du das Dashboard-Update anwendest.",
       review: "Update prüfen",
@@ -1299,7 +1303,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     identity: {
       useWebsite: "{name} übernehmen",
       description:
-        "Icon, kostenpflichtig oder kostenlos und Website jeder App, für die App-Folien; die Folie einer kostenlosen App lässt den Umsatz weg. Wird direkt gespeichert, ohne Prüfung.",
+        "Icon, kostenpflichtig oder kostenlos und Website jeder App, für die App-Folien; die Folie einer kostenlosen App lässt den Umsatz weg. Automatisch zählt eine App als kostenpflichtig, solange sie in den letzten 90 Tagen Erlöse hatte. Wird direkt gespeichert, ohne Prüfung.",
       table: "App-Identität",
       app: "App",
       pricing: "Kostenpflichtig oder kostenlos",
@@ -1315,7 +1319,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       suggestedDomain: "Vorschlag: {name}, auf der Website-Domain dieser App.",
       save: "App-Identität speichern",
       saving: "Wird gespeichert …",
-      saved: "App-Identität gespeichert",
+      saved: "App-Identität ist gespeichert.",
       nothingReason:
         "Ändere zuerst bei einer App die Preisart oder die Website.",
       empty:

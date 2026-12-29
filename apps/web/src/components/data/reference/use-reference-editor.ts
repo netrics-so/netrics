@@ -20,11 +20,11 @@ import {
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import {
-  goneBy,
+  codeIs,
   kept,
   SAVED,
   useSaveConflict,
-} from "../editor/use-save-conflict";
+} from "@/components/save-conflict/use-save-conflict";
 import {
   importPasted,
   NO_PASTE,
@@ -85,6 +85,7 @@ export function useReferenceEditor({
   onLoaded,
 }: ReferenceEditorProps) {
   const t = useT("data");
+  const conflictT = useT("saveConflict");
   const locale = useLocale();
   const notify = useNotify();
   const confirmation = useConfirmation();
@@ -497,12 +498,12 @@ export function useReferenceEditor({
     key: initial?.datasetId ?? "new",
     errorText: (failure) => saveErrorText(failure),
     // The table itself gone (it reads no other record).
-    isGone: goneBy("data_source_not_found"),
+    isGone: codeIs("data_source_not_found"),
     leave: { label: t("back"), onLeave: onClose },
     overwrite: async (signal) => {
       if (!initial) return kept();
       // The checks a normal save runs: they mark what stops it.
-      if (!valid()) return kept(t("saveConflict.fixFirst"));
+      if (!valid()) return kept(conflictT("fixFirst"));
       const generation = await readReferenceGeneration(
         workspaceId,
         initial.datasetId,
@@ -516,7 +517,7 @@ export function useReferenceEditor({
       const theirs = await readReference(workspaceId, initial.datasetId);
       if (signal.aborted) return;
       onDirty(false);
-      notify({ kind: "success", title: t("saveConflict.loaded") });
+      notify({ kind: "success", title: conflictT("loaded") });
       onLoaded?.(theirs);
     },
   });

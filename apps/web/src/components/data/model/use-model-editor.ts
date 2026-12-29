@@ -22,7 +22,7 @@ import { useT } from "@/lib/i18n/client";
 import { keepModelSelection, withMeasureScope } from "@/lib/model-measures";
 import type { ModelPreviewQuery } from "../model-preview-table";
 import { useDraftRecord, useUnsavedReport } from "../editor/use-draft-record";
-import { goneBy } from "../editor/use-save-conflict";
+import { codeIs } from "@/components/save-conflict/use-save-conflict";
 import { useDraftSources } from "@/lib/data-source-metadata";
 import {
   changeModelDefinition,
@@ -184,7 +184,7 @@ export function useModelEditor({
     },
     // Its own not-found is "deleted meanwhile"; a source's is not.
     conflict: {
-      isGone: goneBy("data_model_not_found"),
+      isGone: codeIs("data_model_not_found"),
       leave: { label: t("back"), onLeave: onClose },
     },
     onSaved,

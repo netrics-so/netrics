@@ -16,6 +16,7 @@ import { WizardFrame } from "@netrics/ui/components/wizard-frame";
 import { useConfirmation } from "@/components/confirm-dialog";
 import { LoadErrorBanner } from "@/components/page/load-error-banner";
 import { ShallowLink } from "@/components/page/shallow-link";
+import { customApisHref } from "@/lib/build-links";
 import { CustomApiRequestError } from "@/lib/custom-api";
 import {
   BUILDER_STEPS,
@@ -29,6 +30,7 @@ import {
 } from "@/lib/custom-api-builder";
 import { fieldIssues, fieldOfPath } from "@/lib/custom-api-field-issues";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { isPlainClick } from "@/lib/plain-click";
 import { providerText } from "@/lib/provider-text";
 
 import {
@@ -157,14 +159,7 @@ function Builder({ banner, ...props }: BuilderProps) {
                     href={b.stepHref(id)}
                     onClick={(event) => {
                       // A new tab or window opens the link as it is.
-                      if (
-                        event.button !== 0 ||
-                        event.metaKey ||
-                        event.ctrlKey ||
-                        event.shiftKey ||
-                        event.altKey
-                      )
-                        return;
+                      if (!isPlainClick(event)) return;
                       event.preventDefault();
                       void b.goTo(id);
                     }}
@@ -413,7 +408,7 @@ function Builder({ banner, ...props }: BuilderProps) {
       title={props.savedDraft?.name ?? t("title.new")}
       back={
         <Button variant="ghost" icon="chevron-left" asChild>
-          <Link href={`/workspaces/${props.workspaceId}/custom-apis`}>
+          <Link href={customApisHref(props.workspaceId)}>
             {t("nav.backToList")}
           </Link>
         </Button>

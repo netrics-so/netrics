@@ -15,7 +15,7 @@ import {
   saveStoreTemplateProducts,
 } from "@/lib/api";
 import { useLocale } from "@/lib/i18n/client";
-import { suggestedWebsite } from "@/lib/product-links";
+import { byName, suggestedWebsite } from "@/lib/product-links";
 
 /*
  * The Identity tab of an installed App Portfolio (plan Task 24; #708,
@@ -133,18 +133,9 @@ export function useProductIdentity(input: ProductIdentityInput) {
   const websiteKnown = (value: string) =>
     !value || websites.some((option) => option.value === value);
 
-  // The rows in a stable order (the API's follows ids): by name, then
-  // by store, so an app's two listings stand together.
-  const collator = new Intl.Collator(locale, { sensitivity: "base" });
-  const rows = [...data.products].sort(
-    (a, b) =>
-      collator.compare(a.name, b.name) ||
-      collator.compare(
-        a.apps[0]?.connectorId ?? "",
-        b.apps[0]?.connectorId ?? "",
-      ) ||
-      (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0),
-  );
+  // The rows in the order the Products tab lists them (byName), so an
+  // app's two listings stand together.
+  const rows = byName(data.products, locale);
 
   // Apps without an icon although one can be fetched: the fetch at
   // install or update failed (#740).

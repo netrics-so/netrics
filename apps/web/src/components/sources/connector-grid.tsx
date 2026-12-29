@@ -12,6 +12,7 @@ import { StatusChip } from "@netrics/ui/components/status-chip";
 import { ConnectorMark } from "@/components/data-area/connector-mark";
 import { searchKey } from "@/components/page/search-key";
 import { ShallowLink } from "@/components/page/shallow-link";
+import { customApiHref, customApisHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { unavailableCopy } from "@/lib/oauth-connection";
 import type { ConnectorStanding } from "@/lib/sources";
@@ -170,7 +171,7 @@ export function CustomApiCards({
       <li className="flex min-w-0">
         <CardLink
           className="w-full"
-          render={<Link href={`/workspaces/${workspaceId}/custom-apis/new`} />}
+          render={<Link href={customApiHref(workspaceId, "new")} />}
           icon={<Icon name="build" size={18} />}
           title={t("buildName")}
           description={t("description")}
@@ -180,7 +181,7 @@ export function CustomApiCards({
         <li className="flex min-w-0">
           <CardLink
             className="w-full"
-            render={<Link href={`/workspaces/${workspaceId}/custom-apis`} />}
+            render={<Link href={customApisHref(workspaceId)} />}
             icon={<Icon name="api" size={18} />}
             title={t("connectExistingName")}
             description={t("connectExistingDescription", {

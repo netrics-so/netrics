@@ -1561,6 +1561,9 @@ sees:
   reload on done does not. The walk stops on the tab's first entry (with
   the API: its first same-origin entry, so a page of another site below
   the wizard needs one more press).
+- A Forward pressed within about a millisecond of a finished wizard's
+  own Back step is lost (the walk pairs its own steps with the history
+  events in order, so it takes that Forward's event for its step's).
 - **Stage editor.** An editor that works on a picture in place (the
   Studio): `StageFrame` inside a `Page width="full" fill`, its bar the
   page's header (back, the one `h1`, a state `StatusChip`, Undo and
@@ -1595,7 +1598,10 @@ the page, which turns serialisable rows and catalog text into columns.
   `priority: "always"`) puts the column's `label` over its value in a
   stacked row, where no header is shown: a control's name over the
   control (hidden from assistive technology; the control keeps its own
-  name).
+  name). It is left out where it cannot stand: on the primary column
+  (the row's name needs none), on a `truncate` column (one cut line),
+  in `overflow="scroll"` (rows never stack there) and for an empty
+  `label` (no empty block over the value).
   `align: "end"` for figures (tabular numerals). `truncate` cuts a cell
   to one line with the whole text as its title while cut; nothing ever
   scrolls sideways.

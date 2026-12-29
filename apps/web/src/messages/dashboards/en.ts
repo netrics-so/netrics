@@ -20,8 +20,8 @@ export const dashboardsEn = {
       "{count, plural, one {# app icon could not be loaded.} other {# app icons could not be loaded.}}",
     iconsRetry: "Retry",
     iconsRetrying: "Loading icons…",
-    pricingAutoPaid: "Automatic (now paid: proceeds in the last 90 days)",
-    pricingAutoFree: "Automatic (now free: no proceeds in the last 90 days)",
+    pricingAutoPaid: "Automatic: paid",
+    pricingAutoFree: "Automatic: free",
     pricingPaid: "Paid",
     pricingFree: "Free",
     websiteNone: "No website",
@@ -119,6 +119,8 @@ export const dashboardsEn = {
         "{count, plural, one {Fill in # item first.} other {Fill in # items first.}}",
       failed: "The dashboard could not be created",
       failedText: "Your choices are kept. {reason}",
+      openDashboards: "Open dashboards",
+      newSetup: "Start a new setup",
     },
     done: {
       title: "{name} is ready",
@@ -164,7 +166,7 @@ export const dashboardsEn = {
       "A product is a workspace project with what belongs to it in each source: its app, website, services and checks. Each one gets its own slide.",
     productGone:
       "That product isn’t linked to this dashboard (any more), or it is archived.",
-    unlinkTitle: "Unlink {name}?",
+    unlinkTitle: "Unlink “{name}”?",
     unlinkText:
       "Its slide leaves the dashboards when they are updated, and its resources are free to link again. The project itself stays.",
     unlinkStores:
@@ -221,6 +223,8 @@ export const dashboardsEn = {
       unlinked: "{name} is unlinked.",
       needYou:
         "{count, plural, one {One dashboard update needs you.} other {# dashboard updates need you.}}",
+      notLinked:
+        "{count, plural, one {The apps of one App portfolio were not linked.} other {The apps of # App portfolios were not linked.}}",
       ready:
         "{count, plural, one {One updated dashboard is ready to publish.} other {# updated dashboards are ready to publish.}}",
       upToDate: "The dashboards were already up to date.",
@@ -343,17 +347,17 @@ export const dashboardsEn = {
       switchBack: "Switch back",
     },
     duplicating: "Duplicating {name}…",
-    duplicated: "Duplicated {name}",
+    duplicated: "{name} is duplicated.",
     open: "Open",
     deleting: "Deleting {name}…",
-    deleteTitle: "Delete {name}?",
+    deleteTitle: "Delete “{name}”?",
     deleteOnScreens:
       "{count, plural, one {The screen that shows it will show nothing.} other {The # screens that show it will show nothing.}} This can’t be undone.",
     deleteNotShown: "No screen shows it. This can’t be undone.",
     deleteScreensUnknown:
       "Any screen that shows it will show nothing. This can’t be undone.",
     deleteConfirm: "Delete dashboard",
-    deleted: "{name} deleted",
+    deleted: "{name} is deleted.",
     empty: {
       title: "No dashboards yet",
       text: "A dashboard is a set of slides with your numbers that runs on your screens. Start one blank or from your sources.",
@@ -714,7 +718,7 @@ export const dashboardsEn = {
         "{count, plural, one {the draft of this update} other {the # drafts of this update}}",
       publishFailed: "Publishing stopped at {name}",
       publishDone:
-        "{count, plural, =0 {No draft is published yet.} one {The draft above it is published.} other {The # drafts above it are published.}}",
+        "{count, plural, =0 {No draft above it is published.} one {The draft above it is published.} other {The # drafts above it are published.}}",
       publishFix: "Fix it in data settings, then publish the rest.",
       publishAgain: "Publish all in order again to review what changed.",
       publishedAll:
@@ -829,10 +833,6 @@ export const dashboardsEn = {
         description: "One empty slide in the format you choose.",
       },
     },
-    sourcesUnread: {
-      title: "Your sources could not be checked",
-      text: "Every template is shown; what each still needs shows again once your sources load.",
-    },
     retry: "Try again",
     installed: {
       title: "Installed",
@@ -869,10 +869,14 @@ export const dashboardsEn = {
       openDashboard: "Open dashboard",
     },
     empty: "Nothing installed yet.",
+    /** What could not be read: one Banner (or a line under another). */
     unread: {
-      stores: "Installed App portfolios could not be loaded",
-      developer: "Installed Developer portfolios could not be loaded",
-      text: "The others are listed. Try again in a moment.",
+      title: "Part of this page could not be loaded",
+      text: "{parts} could not be loaded. Every template is shown, and every install that was read is listed. Try again in a moment.",
+      line: "{parts} could not be loaded.",
+      sources: "your sources",
+      stores: "the installed App portfolios",
+      developer: "the installed Developer portfolios",
     },
   },
   /** The dashboard page's and the Studio's shared filter bar (stage 5, Task 18). */
@@ -1138,6 +1142,8 @@ export const dashboardsEn = {
         "{count, plural, one {Fill in # item first.} other {Fill in # items first.}}",
       failed: "The dashboard could not be created",
       failedText: "Your choices are kept. {reason}",
+      openDashboards: "Open dashboards",
+      newSetup: "Start a new setup",
     },
     definitions: {
       downloads:
@@ -1190,6 +1196,8 @@ export const dashboardsEn = {
     tabLoading: "Loading {tab}…",
     unsaved:
       "The changes on this tab are not saved. Leave without saving them?",
+    leaveSaving:
+      "Your changes are still being saved. Leave anyway? You won’t see here whether it worked.",
     banner: {
       updateFirst:
         "The template has an update for this dashboard. Review it first, then change the apps.",
@@ -1265,14 +1273,14 @@ export const dashboardsEn = {
       nothingReason: "Tick a suggestion or untick a linked product first.",
       summary:
         "{link, plural, =0 {} one {Links # product.} other {Links # products.}} {unlink, plural, =0 {} one {Unlinks # product.} other {Unlinks # products.}}",
-      saved: "Links saved",
+      saved: "Links are saved.",
       savedDetail: "The app slides follow once you apply the dashboard update.",
       review: "Review update",
     },
     identity: {
       useWebsite: "Use {name}",
       description:
-        "The icon, paid or free, and the website of each app, for the app slides; a free app’s slide leaves revenue out. Saved on their own, without a review.",
+        "The icon, paid or free, and the website of each app, for the app slides; a free app’s slide leaves revenue out. Automatic counts an app as paid while it had proceeds in the last 90 days. Saved on their own, without a review.",
       table: "App identity",
       app: "App",
       pricing: "Paid or free",
@@ -1288,7 +1296,7 @@ export const dashboardsEn = {
       suggestedDomain: "Suggested: {name}, on this app’s website domain.",
       save: "Save app identity",
       saving: "Saving…",
-      saved: "App identity saved",
+      saved: "App identity is saved.",
       nothingReason: "Change an app’s pricing or website first.",
       empty: "No apps yet. They appear once a source has synced.",
     },

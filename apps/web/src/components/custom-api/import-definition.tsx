@@ -30,6 +30,7 @@ import {
   type ErrorDetail,
 } from "@/components/page/load-error-banner";
 import { GuardedFlyout } from "@/components/guarded-flyout";
+import { customApiHref } from "@/lib/build-links";
 import { CustomApiRequestError, importDefinition } from "@/lib/custom-api";
 import { useLocale, useT } from "@/lib/i18n/client";
 
@@ -273,9 +274,7 @@ export function ImportDefinition({
     });
     if (sent.ok) {
       setDone(true);
-      router.push(
-        `/workspaces/${workspaceId}/custom-apis/${sent.definitionId}`,
-      );
+      router.push(customApiHref(workspaceId, sent.definitionId));
       return;
     }
     busy.current = false;

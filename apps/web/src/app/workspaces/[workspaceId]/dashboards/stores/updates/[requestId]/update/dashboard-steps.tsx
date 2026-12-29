@@ -11,6 +11,7 @@ import type { StepState } from "@netrics/ui/components/stepper";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 
 import type { Question } from "@/components/confirm-dialog";
+import { dashboardHref, studioHref } from "@/lib/build-links";
 import { ApiError, apiErrorMessage } from "@/lib/api";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -170,7 +171,6 @@ export function DashboardSteps({
   const moving =
     screens && state !== "swapped" ? screensOn(screens, entry.originalId) : [];
   const list = new Intl.ListFormat(locale, { type: "conjunction" });
-  const base = `/workspaces/${workspaceId}/dashboards`;
   /**
    * A step's button: busy while its own request runs; disabled with the
    * reason when the role or the update does not allow it, or while
@@ -259,19 +259,19 @@ export function DashboardSteps({
                 {state === "swappedBack" ? (
                   // Archived since the switch back: read-only, not the Studio.
                   <Button variant="secondary" asChild>
-                    <Link href={`${base}/${entry.copyId}`}>
+                    <Link href={dashboardHref(workspaceId, entry.copyId!)}>
                       {t("progress.viewArchivedCopy")}
                     </Link>
                   </Button>
                 ) : (
                   <Button variant="secondary" asChild>
-                    <Link href={`${base}/${entry.copyId}/studio`}>
+                    <Link href={studioHref(workspaceId, entry.copyId!)}>
                       {t("progress.openCopy")}
                     </Link>
                   </Button>
                 )}
                 <Button variant="secondary" asChild>
-                  <Link href={`${base}/${entry.originalId}`}>
+                  <Link href={dashboardHref(workspaceId, entry.originalId)}>
                     {t("progress.openOriginal")}
                   </Link>
                 </Button>

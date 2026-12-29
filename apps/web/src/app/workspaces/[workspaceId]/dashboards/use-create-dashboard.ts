@@ -26,7 +26,7 @@ import type { NewDashboardChoice } from "@/lib/build-links";
 import { brandAccent } from "@/lib/dominant-color";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { READ_TIMEOUT_MS, readIconPixels } from "@/lib/icon-pixels";
-import { NAVIGATION_GIVE_UP_MS } from "@/lib/navigation-give-up";
+import { useUntilLeft } from "@/lib/use-until-left";
 import { inProject } from "@/lib/project-scope";
 
 /*
@@ -407,23 +407,12 @@ export function useCreateDashboard(input: {
   // Busy until the page has left: released when the browser restores
   // this page from its back/forward cache, or when the navigation never
   // lands.
-  const giveUp = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Released when the page stays after all (useUntilLeft).
+  const waitToLeave = useUntilLeft();
   const release = useCallback(() => {
-    if (giveUp.current) clearTimeout(giveUp.current);
-    giveUp.current = null;
     busy.current = false;
     setSubmitting(false);
   }, []);
-  useEffect(() => {
-    const restored = (event: PageTransitionEvent) => {
-      if (event.persisted) release();
-    };
-    window.addEventListener("pageshow", restored);
-    return () => {
-      window.removeEventListener("pageshow", restored);
-      if (giveUp.current) clearTimeout(giveUp.current);
-    };
-  }, [release]);
 
   async function submit(): Promise<string | null> {
     if (busy.current || createdRef.current) return null;
@@ -478,7 +467,7 @@ export function useCreateDashboard(input: {
       setDone(true);
       createdRef.current = true;
       setCreated({ id: dashboard.id, name: dashboard.name });
-      giveUp.current = setTimeout(release, NAVIGATION_GIVE_UP_MS);
+      waitToLeave(release);
       return dashboard.id;
     } catch (cause) {
       busy.current = false;

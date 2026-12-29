@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Page } from "@netrics/ui/components/page";
 import { Breadcrumb, PageHeader } from "@netrics/ui/components/page-header";
 
+import { customApiHref, customApisHref } from "@/lib/build-links";
 import { getCustomApiDefinition, listProjects } from "@/lib/api";
 import { getT } from "@/lib/i18n/server";
 import { requireRouteAccess } from "@/lib/route-access";
@@ -34,7 +35,7 @@ export default async function ConnectCustomApiPage({
 }) {
   const { workspaceId, definitionId } = await params;
   if (!UUID.test(definitionId)) notFound();
-  const definitionPath = `/workspaces/${workspaceId}/custom-apis/${definitionId}`;
+  const definitionPath = customApiHref(workspaceId, definitionId);
   const access = await requireRouteAccess(
     workspaceId,
     "connections:create",
@@ -56,7 +57,7 @@ export default async function ConnectCustomApiPage({
           <Breadcrumb
             label={t("detail.breadcrumbLabel")}
             items={[
-              <Link key="list" href={`/workspaces/${workspaceId}/custom-apis`}>
+              <Link key="list" href={customApisHref(workspaceId)}>
                 {t("list.title")}
               </Link>,
               <Link key="definition" href={definitionPath}>

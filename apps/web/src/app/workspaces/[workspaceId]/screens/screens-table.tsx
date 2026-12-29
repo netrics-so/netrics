@@ -38,7 +38,7 @@ import {
 } from "@/components/page/relative-time";
 import { ShallowLink } from "@/components/page/shallow-link";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
-import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
+import { useRowFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useListQuery } from "@/components/page/use-list-query";
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { useUrlState } from "@/components/page/use-url-state";
@@ -373,13 +373,13 @@ export function ScreensTable({
   // (the question, the flyout) have given the focus back, the next row's
   // link, the one before, or Pair screen.
   const table = useRef<DataTableHandle>(null);
-  const moveFocusAfter = useFocusAfterRemoval(
-    sorted,
-    (row) => row.id,
-    // The link of row `next`, else Pair screen.
-    (next) =>
-      next ? (table.current?.rowControl(next) ?? null) : reachablePairScreen(),
-  );
+  const { neighbourOf, moveFocusAfter } = useRowFocusAfterRemoval({
+    table,
+    items: sorted,
+    idOf: (row) => row.id,
+    // The link of the row after (else before), else Pair screen.
+    fallback: reachablePairScreen,
+  });
   // After pairing: the new screen's row link takes the focus once the
   // page's data has it and the flyout is closed, unless the person has
   // moved on. Not moved on: the focus is still in the closing flyout, on
@@ -405,9 +405,7 @@ export function ScreensTable({
    * one before), else Pair screen.
    */
   function revoked(row: ScreenRow) {
-    const at = sorted.findIndex((other) => other.id === row.id);
-    const next = sorted[at + 1] ?? sorted[at - 1] ?? null;
-    moveFocusAfter(row.id, next?.id ?? null);
+    moveFocusAfter(row.id, neighbourOf(row.id));
     markRevoked(row.id);
     notify({ kind: "success", title: t("revoked", { name: row.name }) });
     refreshRoute();
@@ -420,10 +418,8 @@ export function ScreensTable({
    * nothing is marked or said here.
    */
   function revokedElsewhere(id: string) {
-    const at = sorted.findIndex((other) => other.id === id);
-    if (at < 0) return;
-    const next = sorted[at + 1] ?? sorted[at - 1] ?? null;
-    moveFocusAfter(id, next?.id ?? null);
+    if (!sorted.some((other) => other.id === id)) return;
+    moveFocusAfter(id, neighbourOf(id));
   }
 
   /**

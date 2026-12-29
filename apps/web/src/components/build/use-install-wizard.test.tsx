@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mountI18n } from "@/lib/i18n/test-render";
 
-import { useInstallWizard } from "./use-install-wizard";
+import {
+  useInstallWizard,
+  type InstallWizardShell,
+} from "./use-install-wizard";
 
 /*
  * The URL rule of the shell both install wizards share: the URL follows
@@ -31,8 +34,12 @@ vi.mock("@/lib/leave-guard", async (original) => ({
 type Step = "sources" | "review" | "done";
 const STEPS: readonly Step[] = ["sources", "review", "done"];
 
+/** The shell of the last render, and what Create's install answers. */
+let shell: InstallWizardShell<Step> | null = null;
+let install: () => Promise<boolean> = async () => true;
+
 function Probe({ step, installed }: { step: Step; installed: boolean }) {
-  useInstallWizard<Step>({
+  shell = useInstallWizard<Step>({
     steps: STEPS,
     step,
     requested: new URLSearchParams(search).get("step") ?? undefined,
@@ -42,7 +49,7 @@ function Probe({ step, installed }: { step: Step; installed: boolean }) {
     installed,
     dirty: false,
     focusTarget: null,
-    install: async () => true,
+    install: () => install(),
     startOver: () => {},
     leaveTo: "/templates",
     labels: {
@@ -69,6 +76,7 @@ async function mount(step: Step, installed = false) {
 }
 
 beforeEach(() => {
+  install = async () => true;
   replacePageState.mockReset();
   pushPageState.mockReset();
 });
@@ -106,5 +114,35 @@ describe("useInstallWizard: the URL follows the step shown", () => {
     search = "step=sources";
     await act(async () => setProps({ step: "done", installed: true }));
     expect(replacePageState).not.toHaveBeenCalled();
+  });
+});
+
+describe("useInstallWizard: Create", () => {
+  /** Create pressed by the keyboard (a click of detail 0). */
+  const createByKey = () =>
+    act(async () =>
+      shell!.create(
+        { detail: 0 } as Parameters<InstallWizardShell<Step>["create"]>[0],
+        false,
+      ),
+    );
+
+  it("goes to Done once the install is made", async () => {
+    search = "step=review";
+    await mount("review");
+    await createByKey();
+    expect(pushPageState).toHaveBeenCalledWith("/w?step=done");
+  });
+
+  it("a wizard left while Create runs pushes no Done URL onto the page that follows", async () => {
+    let answer: (made: boolean) => void = () => {};
+    install = () => new Promise<boolean>((resolve) => (answer = resolve));
+    search = "step=review";
+    await mount("review");
+    await createByKey();
+    await view!.unmount();
+    view = null;
+    await act(async () => answer(true));
+    expect(pushPageState).not.toHaveBeenCalled();
   });
 });

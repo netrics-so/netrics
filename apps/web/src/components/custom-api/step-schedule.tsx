@@ -32,6 +32,7 @@ import {
 } from "@/lib/custom-api-builder";
 import { FIELD_IDS } from "@/lib/custom-api-field-issues";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { isPlainClick } from "@/lib/plain-click";
 
 import { issueProps, useFieldIssue } from "./field-issues";
 import { ReadOnlySave } from "./read-only-confirm";
@@ -66,14 +67,7 @@ function StepLink({
   children: ReactNode;
 }) {
   const follow = (event: MouseEvent<HTMLElement>) => {
-    if (
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    )
-      return;
+    if (!isPlainClick(event)) return;
     event.preventDefault();
     onGoTo(step);
   };

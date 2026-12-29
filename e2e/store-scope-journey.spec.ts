@@ -69,6 +69,11 @@ test("a customer adds and removes a store connection of a template dashboard", a
   const box = (connection: string) =>
     page.getByRole("checkbox", { name: new RegExp(connection) });
   await expect(box("Apple team")).toBeChecked();
+  // A readable column (720 px), not the window's width.
+  const sources = await page
+    .getByRole("group", { name: catalog(locale).storeInstall.sources.label })
+    .boundingBox();
+  expect(sources!.width).toBeLessThanOrEqual(720);
   await expect(box("Play account")).toBeChecked();
   await expect(box("Second Play")).not.toBeChecked();
   // No product links here: the install page links products on its own.

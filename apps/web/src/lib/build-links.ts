@@ -96,6 +96,11 @@ export function screenHref(workspaceId: string, deviceId: string): string {
   return withQuery(workspacePath(workspaceId, "screens"), { screen: deviceId });
 }
 
+/** A dashboard in the Studio (where it is edited). */
+export function studioHref(workspaceId: string, dashboardId: string): string {
+  return `${dashboardHref(workspaceId, dashboardId)}/studio`;
+}
+
 /** A dashboard's own page (read-only, with live data). */
 export function dashboardHref(
   workspaceId: string,
@@ -130,9 +135,17 @@ export function themeHref(workspaceId: string, themeId: string): string {
   );
 }
 
-/** The App Portfolio template's page (its install wizard). */
-export function appPortfolioHref(workspaceId: string): string {
-  return workspacePath(workspaceId, "dashboards/stores");
+/**
+ * The App Portfolio template's page (its install wizard), with one source
+ * chosen when given (`?connection=`: a source's "Create app dashboard").
+ */
+export function appPortfolioHref(
+  workspaceId: string,
+  options: { connectionId?: string } = {},
+): string {
+  return withQuery(workspacePath(workspaceId, "dashboards/stores"), {
+    connection: options.connectionId,
+  });
 }
 
 /** The tabs of an installed App Portfolio's page, in their order. */
@@ -158,6 +171,18 @@ export function installedAppPortfolioHref(
     install: requestId,
     tab: tab === DEFAULT_INSTALL_TAB ? null : tab,
   });
+}
+
+/** An install's template update (its review and its steps). */
+export function templateUpdateHref(
+  workspaceId: string,
+  requestId: string,
+  template: "stores" | "developer" = "stores",
+): string {
+  return workspacePath(
+    workspaceId,
+    `dashboards/${template}/updates/${encodeURIComponent(requestId)}`,
+  );
 }
 
 /** The Developer Portfolio template's page. */
@@ -188,8 +213,9 @@ export function addSourceHref(workspaceId: string): string {
  */
 
 /**
- * The Data area (its datasets): where a Studio field that lists models
- * or tables leads when it has none to offer.
+ * The Data area (Data & measures): where a Studio field that lists
+ * models or tables leads when it has none to offer, and the Build area's
+ * way into it (dataRecordHref below for one record).
  */
 export function dataHref(workspaceId: string): string {
   return workspacePath(workspaceId, "data");
@@ -227,4 +253,33 @@ export function developerProductHref(
   product: string,
 ): string {
   return withQuery(developerProductsHref(workspaceId, requestId), { product });
+}
+
+/*
+ * Where the Build area leads into Data & measures and the custom APIs.
+ */
+
+/** A record's editor in Data & measures (`?model=<id>`, …). */
+export function dataRecordHref(
+  workspaceId: string,
+  kind: "preparation" | "model" | "measure" | "reference",
+  recordId: string,
+): string {
+  return withQuery(dataHref(workspaceId), { [kind]: recordId });
+}
+
+/** The custom APIs list. */
+export function customApisHref(workspaceId: string): string {
+  return workspacePath(workspaceId, "custom-apis");
+}
+
+/** A custom API's page (`new` for the builder of a new one). */
+export function customApiHref(
+  workspaceId: string,
+  definitionId: string,
+): string {
+  return workspacePath(
+    workspaceId,
+    `custom-apis/${encodeURIComponent(definitionId)}`,
+  );
 }

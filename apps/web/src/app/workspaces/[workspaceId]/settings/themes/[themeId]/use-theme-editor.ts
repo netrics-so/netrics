@@ -16,11 +16,11 @@ import {
 import { isFullHex, parseHex } from "@netrics/ui/lib/hex-color";
 
 import {
-  goneBy,
+  codeIs,
   kept,
   SAVED,
   useSaveConflict,
-} from "@/components/data/editor/use-save-conflict";
+} from "@/components/save-conflict/use-save-conflict";
 import { ApiError, apiErrorMessage, loadTheme, updateTheme } from "@/lib/api";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -118,13 +118,13 @@ export function useThemeEditor(
     /** "Save mine anyway" saved: what the page does after a save. */
     onSaved?: (theme: WorkspaceTheme) => void;
     /** The page's way back (All themes), offered when the theme is gone. */
-    leave?: { label: string; onLeave: () => void };
-  } = {},
+    leave: { label: string; onLeave: () => void };
+  },
 ) {
   const t = useT("themes.editor");
   const list = useT("themes.list");
   const tokenText = useT("themes.tokens");
-  const conflictText = useT("data");
+  const conflictText = useT("saveConflict");
   const locale = useLocale();
   const [stored, setStored] = useState(theme);
   const [name, setNameState] = useState(theme.name);
@@ -279,8 +279,8 @@ export function useThemeEditor(
   const conflict = useSaveConflict({
     key: theme.id,
     errorText: (cause) => apiErrorMessage(cause, locale),
-    isGone: goneBy("theme_not_found"),
-    leave: options.leave ?? { label: "", onLeave: () => {} },
+    isGone: codeIs("theme_not_found"),
+    leave: options.leave,
     overwrite: async (signal) => {
       // Why a normal Save could not run either (a pair below 3:1).
       if (saveBlockedReason) return kept(saveBlockedReason);
@@ -295,8 +295,7 @@ export function useThemeEditor(
         return SAVED;
       } catch (cause) {
         // A refusal of a field (a taken name) goes to its field.
-        if (placeRefusal(cause))
-          return kept(conflictText("saveConflict.fixFirst"));
+        if (placeRefusal(cause)) return kept(conflictText("fixFirst"));
         throw cause;
       } finally {
         busy.current = false;

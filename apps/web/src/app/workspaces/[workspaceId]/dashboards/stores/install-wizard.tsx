@@ -302,7 +302,9 @@ export function InstallWizard({
         />
       ) : step === "review" ? (
         <ReviewStep
+          workspaceId={workspaceId}
           install={install}
+          onNewSetup={wizard.installAnother}
           onReveal={(target) => {
             const item = install.missing.find(
               (entry) => missingTarget(entry) === target,

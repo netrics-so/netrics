@@ -18,6 +18,7 @@ import {
   listCustomApiVersions,
   listProjects,
 } from "@/lib/api";
+import { customApiHref } from "@/lib/build-links";
 import { workspacePath } from "@/lib/app-nav";
 import { displayHealth } from "@/lib/connection-health";
 import { getT } from "@/lib/i18n/server";
@@ -107,7 +108,7 @@ export default async function CustomApiPage({
   const archived = definition.archivedAt !== null;
   const canEdit = access.canCreate && access.canUpdate && !archived;
   const tab = tabFromParam(query.tab, DEFINITION_TABS, DEFAULT_DEFINITION_TAB);
-  const basePath = `/workspaces/${workspaceId}/custom-apis/${definition.id}`;
+  const basePath = customApiHref(workspaceId, definition.id);
   const t = await getT("customApi");
   const tabLabel = (each: (typeof DEFINITION_TABS)[number]) =>
     each === "builder" && !canEdit

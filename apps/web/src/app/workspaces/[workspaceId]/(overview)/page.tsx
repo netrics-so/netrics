@@ -17,6 +17,7 @@ import {
 } from "@netrics/ui/components/page-header";
 import { Section } from "@netrics/ui/components/section";
 import { StatusChip } from "@netrics/ui/components/status-chip";
+import { TextLink } from "@netrics/ui/components/text-link";
 
 import { DashboardCard } from "@/components/build/dashboard-card";
 import { teamHref } from "@/lib/admin-links";
@@ -105,10 +106,6 @@ const settle = <T,>(request: Promise<T>): Promise<Read<T>> =>
     (value): Read<T> => ({ ok: true, value }),
     (): Read<T> => ({ ok: false }),
   );
-
-/** An inline link in running text (the viewer's Team link). */
-const TEXT_LINK =
-  "rounded-small font-medium text-ink underline underline-offset-2 outline-none focus-visible:focus-ring";
 
 /**
  * The Overview (spec "Overview", the workspace's first page): what the
@@ -567,9 +564,9 @@ export default async function OverviewPage({
           {" "}
           <span role="note">
             {viewerHint("text")}{" "}
-            <Link href={teamHref(workspaceId)} className={TEXT_LINK}>
-              {viewerHint("team")}
-            </Link>
+            <TextLink asChild>
+              <Link href={teamHref(workspaceId)}>{viewerHint("team")}</Link>
+            </TextLink>
           </span>
         </>
       ) : null}

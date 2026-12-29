@@ -161,14 +161,18 @@ describe("ProductsList", () => {
       document.querySelector(`a[href="/workspaces/${W}/templates"]`)
         ?.textContent,
     ).toBe(p.templates);
-    const headers = [...table().querySelectorAll("thead th")].map(
-      (cell) => cell.textContent,
-    );
+    // A source's header: its connector, the source's name on one quiet
+    // line under it (never three lines of a long name).
+    const headers = [...table().querySelectorAll("thead th")].map((cell) => [
+      cell.querySelector('[data-slot="data-table-header-label"]')?.textContent,
+      cell.querySelector('[data-slot="data-table-header-description"]')
+        ?.textContent ?? null,
+    ]);
     expect(headers).toEqual(
       expect.arrayContaining([
-        p.product,
-        "Railway · Railway team",
-        "Vercel · Sites",
+        [p.product, null],
+        ["Railway", "Railway team"],
+        ["Vercel", "Sites"],
       ]),
     );
     expect(rows()).toHaveLength(1);
@@ -178,7 +182,7 @@ describe("ProductsList", () => {
     // The row opens its Change flyout, as Goals and Screens rows do.
     expect(
       rows()[0]!
-        .querySelector(`a[data-product-id="${SHOP}"]:not([aria-hidden="true"])`)
+        .querySelector('a:not([aria-hidden="true"])')
         ?.getAttribute("href"),
     ).toBe(
       `/workspaces/${W}/dashboards/developer/products/${REQUEST}?product=${SHOP}`,
