@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 import { screenEn } from "../../apps/web/src/messages/screen/en.ts";
@@ -16,6 +16,7 @@ import {
   WIDGETS_SCREEN,
   widgetsDashboard,
 } from "./values-dashboard.ts";
+import { holdResizeDuringSnaps, test } from "./capture-resize.ts";
 import { settle, stopClock } from "./surface-clock.ts";
 import { snapSurface } from "./surface-snap.ts";
 
@@ -210,6 +211,8 @@ for (const board of BOARDS) {
       timezoneId: "UTC",
       viewport: board.screen ?? WALL,
     });
+    // A context of its own: the hold of the test's context is not in it.
+    await holdResizeDuringSnaps(context);
     try {
       const kiosk = await context.newPage();
       await kiosk.goto("/kiosk");

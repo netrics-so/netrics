@@ -1,4 +1,5 @@
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { test } from "./capture-resize.ts";
 import postgres from "postgres";
 import { workspaceDe } from "../../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../../apps/web/src/messages/workspace/en.ts";

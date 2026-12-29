@@ -1,10 +1,10 @@
 import {
   expect,
-  test,
   type BrowserContext,
   type Locator,
   type Page,
 } from "@playwright/test";
+import { test } from "./capture-resize.ts";
 
 import { dashboardsEn } from "../../apps/web/src/messages/dashboards/en.ts";
 import { screensEn } from "../../apps/web/src/messages/screens/en.ts";

@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { axeFindings } from "./axe-findings.ts";
+import { whileResizeHeld } from "./capture-resize.ts";
 
 /**
  * The visual check matrix (ADR 0033, spec "Testing"): every size, theme and
@@ -290,11 +291,14 @@ export async function snap(
     mask,
   };
   const file = v ? `${name}-${v.id}.png` : `${name}.png`;
-  if (target) {
-    await expect(target).toHaveScreenshot(file, options);
-  } else {
-    await expect(page).toHaveScreenshot(file, options);
-  }
+  // The screenshot's own resizes do not reach the page (capture-resize.ts).
+  await whileResizeHeld(page, async () => {
+    if (target) {
+      await expect(target).toHaveScreenshot(file, options);
+    } else {
+      await expect(page).toHaveScreenshot(file, options);
+    }
+  });
 }
 
 /**

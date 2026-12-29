@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { test } from "./capture-resize.ts";
 import postgres from "postgres";
 
 import { BREAKPOINTS } from "../../packages/ui/src/lib/breakpoints.ts";
