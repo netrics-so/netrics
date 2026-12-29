@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
@@ -25,14 +27,55 @@ import { seedValuesDashboard } from "./visual/values-dashboard.ts";
  * saves.
  */
 
-/** Presses Tab until `target` has the focus (at most `max` times). */
-async function tabTo(page: Page, target: Locator, max = 120): Promise<void> {
+/**
+ * Presses Tab until `target` has the focus (at most `max` times). Each
+ * stop on the way is checked: it is in sight and has a name a screen
+ * reader says (a stop without one, or one hidden, fails here and names
+ * the stops before it). The stops, as their accessibility trees' first
+ * lines, are returned.
+ */
+async function tabTo(
+  page: Page,
+  target: Locator,
+  max = 120,
+): Promise<string[]> {
+  const stops: string[] = [];
   for (let press = 0; press < max; press++) {
     if (await target.evaluate((node) => node === document.activeElement))
-      return;
+      return stops;
     await page.keyboard.press("Tab");
+    const stop = page.locator("*:focus");
+    // Past the page's last stop the focus leaves for the browser (the
+    // body is the active element) and the next Tab starts again.
+    const left = await page.evaluate(
+      () =>
+        document.activeElement === document.body ||
+        document.activeElement === null,
+    );
+    if (left) {
+      stops.push("(the page's end)");
+      continue;
+    }
+    await expect(stop).toHaveCount(1);
+    const said = (await stop.ariaSnapshot()).split("\n")[0]!;
+    const where = `stop ${stops.length + 1} (${said}) after: ${stops.join(" | ")}`;
+    await expect(stop, where).toBeVisible();
+    await expect(stop, where).toHaveAccessibleName(/\S/);
+    stops.push(said);
   }
   await expect(target).toBeFocused();
+  return stops;
+}
+
+/**
+ * A stop's name, from its accessibility tree's first line (`- button
+ * "Save" [disabled]`); a soft hyphen, which no one hears, left out.
+ */
+function nameOf(stop: string): string {
+  return (/"((?:[^"\\]|\\.)*)"/.exec(stop)?.[1] ?? stop).replaceAll(
+    "\u00AD",
+    "",
+  );
 }
 
 /** `text` as a regular expression that matches it literally. */
@@ -106,7 +149,34 @@ test("without a pointer: Tab to a widget, arrows move it, Shift+Arrow resizes, D
       }),
     );
   await expect(widget).toHaveAccessibleName(at(1, 4));
-  await tabTo(page, widget);
+  const toWidget = (await tabTo(page, widget)).map(nameOf);
+  // The Studio's stops in order, each by its name: the bar from its
+  // first control, the rail, the stage head, then the widget.
+  const common = (locale === "de" ? commonDe : commonEn)
+    .common as typeof commonEn.common;
+  const barStart = toWidget.indexOf(studio.bar.hideSlides);
+  expect(barStart, toWidget.join(" | ")).toBeGreaterThan(0);
+  expect(toWidget.slice(barStart)).toEqual([
+    studio.bar.hideSlides,
+    studio.bar.back,
+    studio.editor.undo,
+    studio.editor.redo,
+    studio.editor.play,
+    studio.editor.showOnTvs,
+    common.save,
+    studio.bar.more,
+    studio.bar.hideInspector,
+    studio.rail.add,
+    expect.stringMatching(/^1 \S+ 3: Alpha,/),
+    expect.stringMatching(/^2 \S+ 3: Beta,/),
+    expect.stringMatching(/^3 \S+ 3: Gamma,/),
+    studio.addMenu.add.replaceAll("\u00AD", ""),
+    expect.stringMatching(
+      new RegExp(`16:9.*${literal(studio.stage.layout.primary)}`),
+    ),
+    studio.stage.allFormats,
+    expect.stringMatching(at(1, 4)),
+  ]);
 
   // The Studio's live region, by its attributes: what it says, whole.
   const live = page.locator('[aria-live="polite"][aria-atomic="true"]');
